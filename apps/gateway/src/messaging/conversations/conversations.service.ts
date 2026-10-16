@@ -22,6 +22,7 @@ import { UtilityService } from '@/platform/utility/utility.service';
 import { buildConversationTitle } from './conversation-title';
 import { buildLastMessagePreview, resolveLastMessageAuthor } from './last-message';
 import { messengerExternalId } from '@/platform/common/utils/messenger-external-id';
+import { telegramExternalId } from '@/platform/common/utils/telegram-external-id';
 import { normalizePhone } from '@/platform/common/utils/normalize-phone';
 import { KmsService } from '@/automation/tools/core/kms.service';
 import { firstValueFrom } from 'rxjs';
@@ -84,6 +85,7 @@ export class ConversationsService {
       API: ConversationChannel.API,
       CRON: ConversationChannel.CRON,
       MESSENGER: ConversationChannel.MESSENGER,
+      TELEGRAM: ConversationChannel.TELEGRAM,
     };
     return map[channel?.toUpperCase()] ?? ConversationChannel.API;
   }
@@ -559,6 +561,118 @@ export class ConversationsService {
         // Igual que el alta genérica y la de WhatsApp: el listado ordena por
         // `lastMessageAt` con los NULL al final, así que dejarlo vacío mandaría la
         // conversación recién creada al fondo y la pintaría como "hora desconocida".
+        lastMessageAt: new Date(),
+        isInternalWorkflow,
+      },
+    });
+
+    return newConversation;
+  }
+
+  /**
+   * Conversación activa de un chat de Telegram, sin crearla si no existe.
+   *
+   * Gemela de `findActiveMessengerConversation`/`findActiveWhatsappConversation`: mismo
+   * predicado que usa `findOrCreateConversationFromTelegramMessage`, para que el webhook
+   * y el worker nunca decidan sobre conversaciones distintas. `deletedAt: null` es
+   * obligatorio por la misma razón que ahí: sin él se reutiliza una conversación
+   * borrada desde la UI.
+   */
+  async findActiveTelegramConversation(telegramConfigId: string, chatId: string) {
+    return this.prisma.conversation.findFirst({
+      where: {
+        channel: ConversationChannel.TELEGRAM,
+        telegramConfigId,
+        telegramChatId: chatId,
+        status: ConversationStatus.ACTIVE,
+        deletedAt: null,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /**
+   * Busca o crea la conversación de un usuario de Telegram.
+   *
+   * Gemela de `findOrCreateConversationFromMessengerMessage`: la pareja (bot, chat id)
+   * hace el papel de (página, PSID). A diferencia de Messenger, `telegramConfigId` ya
+   * es nuestro id interno (no un identificador público que haya que resolver contra la
+   * organización) — Telegram no manda ninguno en el webhook, así que la cuenta siempre
+   * se resuelve antes, por la URL del webhook (ver `TelegramConfig` en schema.prisma).
+   *
+   * `displayName` es best-effort: a diferencia del PSID de Messenger (que exige una
+   * llamada a la Graph API para resolver un nombre), Telegram lo manda en el propio
+   * mensaje, así que quien llama ya lo tiene en mano y no hace falta resolverlo aparte.
+   */
+  async findOrCreateConversationFromTelegramMessage(
+    workflowId: string,
+    telegramConfigId: string,
+    chatId: string,
+    displayName?: string,
+    isInternalWorkflow = false,
+  ) {
+    const workflow = await this.prisma.workflow.findUnique({
+      where: { id: workflowId },
+      select: { organizationId: true },
+    });
+
+    if (!workflow) {
+      throw new Error(`Workflow no encontrado: ${workflowId}`);
+    }
+
+    // El telegramConfigId es nuestro, pero igual se confirma que es de la misma
+    // organización que el workflow: mismo criterio que Messenger con el pageId, para
+    // que un dato que viaje por la metadata del execute() no pueda operar con la
+    // config (y las credenciales) de otro tenant.
+    const telegramConfig = await this.prisma.telegramConfig.findFirst({
+      where: { id: telegramConfigId, organizationId: workflow.organizationId },
+    });
+    if (!telegramConfig) {
+      throw new Error(`Telegram config no encontrada: ${telegramConfigId}`);
+    }
+
+    const existing = await this.findActiveTelegramConversation(telegramConfig.id, chatId);
+
+    if (existing) {
+      this.logger.debug(
+        `Usando conversación existente para Telegram ${chatId} -> bot ${telegramConfig.id}`,
+      );
+      return existing;
+    }
+
+    const externalId = telegramExternalId(telegramConfig.id, chatId);
+
+    const endUser = await this.prisma.endUser.upsert({
+      where: {
+        organizationId_externalId: {
+          organizationId: workflow.organizationId,
+          externalId,
+        },
+      },
+      create: {
+        organizationId: workflow.organizationId,
+        externalId,
+        name: displayName,
+        lastSeenAt: new Date(),
+      },
+      update: {
+        lastSeenAt: new Date(),
+        ...(displayName && { name: displayName }),
+      },
+    });
+
+    const newConversation = await this.prisma.conversation.create({
+      data: {
+        workflowId,
+        organizationId: workflow.organizationId,
+        channel: ConversationChannel.TELEGRAM,
+        telegramConfigId: telegramConfig.id,
+        telegramChatId: chatId,
+        endUserId: endUser.id, // Requerido por constraint conversations_user_xor_enduser
+        status: ConversationStatus.ACTIVE,
+        messageCount: 0,
+        totalTokens: 0,
+        totalCost: 0,
         lastMessageAt: new Date(),
         isInternalWorkflow,
       },

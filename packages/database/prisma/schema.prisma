@@ -126,6 +126,7 @@ enum ConversationChannel {
   API
   CRON
   MESSENGER
+  TELEGRAM
 }
 
 enum ChatRole {
@@ -186,6 +187,12 @@ enum WhatsAppConnectionStatus {
 }
 
 enum MessengerConnectionStatus {
+  DISCONNECTED
+  CONNECTED
+  ERROR
+}
+
+enum TelegramConnectionStatus {
   DISCONNECTED
   CONNECTED
   ERROR
@@ -268,6 +275,7 @@ model Organization {
   tenantTools     TenantTool[]
   whatsappConfigs WhatsAppConfig[]
   messengerConfigs MessengerConfig[]
+  telegramConfigs TelegramConfig[]
   auditLogs       AuditLog[]
   endUsers        EndUser[]
   cronTriggers    WorkflowCronTrigger[]
@@ -711,6 +719,13 @@ model Conversation {
   // `phoneNumberSender` en WhatsApp y lo que permite reencontrar la conversación.
   messengerSenderId String?
 
+  // Configuración de Telegram (opcional - solo si el canal es telegram)
+  telegramConfigId String?
+  telegramConfig   TelegramConfig? @relation(fields: [telegramConfigId], references: [id])
+  // Chat id de Telegram: identificador del usuario, único por bot. Equivalente a
+  // `phoneNumberSender`/`messengerSenderId` y lo que permite reencontrar la conversación.
+  telegramChatId String?
+
   // Metadata de la conversación
   title   String? // "Consulta sobre productos", "Testing agente ventas"
   channel ConversationChannel
@@ -762,6 +777,7 @@ model Conversation {
   @@index([workflowId])
   @@index([whatsappConfigId])
   @@index([messengerConfigId])
+  @@index([telegramConfigId])
   @@index([status])
   @@index([channel])
   @@index([needsFollowUp]) // El listado ordena y filtra por esto
@@ -1438,6 +1454,7 @@ model Workflow {
   executions      Execution[]
   whatsappConfigs WhatsAppConfig[]
   messengerConfigs MessengerConfig[]
+  telegramConfigs TelegramConfig[]
   tags            Tag[]            @relation("TagToWorkflow")
   conversations   Conversation[]
   apiKeys         ApiKey[]
@@ -1782,6 +1799,73 @@ model MessengerConfig {
   @@index([organizationId])
   @@index([deletedAt])
   @@map("messenger_configs")
+}
+
+/// Bot de Telegram dado de alta por una organización (BotFather → Bot API token).
+///
+/// A diferencia de WhatsApp/Messenger, el webhook de Telegram no trae ningún
+/// identificador de cuenta en el body: Telegram solo entrega al endpoint que se
+/// registró con `setWebhook` para ESE bot. Por eso la cuenta se resuelve por el
+/// propio `id` de esta fila, que viaja como segmento de la URL del webhook
+/// (`/telegram-config/webhook/:id`), y no por una columna "externa" como
+/// `phoneNumber`/`pageId`.
+model TelegramConfig {
+  id String @id @default(uuid())
+
+  // Identificación / presentación. `botUsername` lo informa Telegram (`getMe`) al
+  // validar el token, no lo escribe el usuario.
+  botUsername String?
+  displayName String?
+  description String?
+
+  /// Credencial con la que el bot HABLA: autoriza a llamar la Bot API en nombre de esta
+  /// organización (mandar mensajes, registrar/borrar el webhook). La emite BotFather.
+  /// Se guarda cifrada con KMS, nunca en claro, y no sale nunca por la API.
+  botToken String?
+
+  /// Credencial con la que el bot ESCUCHA: secreto que nosotros generamos al registrar el
+  /// webhook y que Telegram nos devuelve tal cual en el header
+  /// `X-Telegram-Bot-Api-Secret-Token` de cada entrega, para distinguir una entrega legítima
+  /// de un POST cualquiera contra la URL pública (que SÍ es adivinable: es solo el id de
+  /// esta fila). Se guarda cifrado con KMS; NULL mientras el webhook no se haya registrado.
+  webhookSecretToken String?
+  /// URL que se le dio a `setWebhook`. Se escribe al registrar, se limpia al borrar el
+  /// webhook; nunca se lee para tomar decisiones, solo para mostrarla en el panel.
+  webhookUrl String?
+
+  // Estado de conexión
+  connectionStatus TelegramConnectionStatus @default(DISCONNECTED)
+  lastConnectedAt  DateTime?
+  connectionError  String?
+
+  // Estado
+  isActive Boolean @default(true)
+
+  /// Cuándo un super admin confirmó que el bot es de esta organización. NULL = pendiente:
+  /// no recibe ni envía nada. Mismo criterio que `WhatsAppConfig.approvedAt`: el token lo
+  /// autoemite la organización en BotFather, sin verificación de negocio de por medio.
+  approvedAt DateTime?
+
+  // Workflow por defecto para mensajes entrantes
+  defaultWorkflowId String?
+  defaultWorkflow   Workflow? @relation(fields: [defaultWorkflowId], references: [id])
+
+  // Timestamps
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Relación
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Conversaciones por este bot de Telegram
+  conversations Conversation[]
+
+  @@index([connectionStatus])
+  @@index([organizationId])
+  @@index([deletedAt])
+  @@map("telegram_configs")
 }
 
 // ============================================

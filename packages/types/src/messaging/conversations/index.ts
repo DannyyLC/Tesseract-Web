@@ -13,6 +13,7 @@ export interface MessageMetadata {
 export const CONVERSATION_CHANNELS = [
   'WHATSAPP',
   'MESSENGER',
+  'TELEGRAM',
   'DASHBOARD',
   'WEB',
   'API',
@@ -33,6 +34,7 @@ export type ConversationChannelValue = (typeof CONVERSATION_CHANNELS)[number];
 export const CHANNEL_FILTER_GROUPS = {
   whatsapp: ['WHATSAPP'],
   messenger: ['MESSENGER'],
+  telegram: ['TELEGRAM'],
   appApi: ['DASHBOARD', 'WEB', 'API', 'CRON'],
 } as const satisfies Record<string, readonly ConversationChannelValue[]>;
 
