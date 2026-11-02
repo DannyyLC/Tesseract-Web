@@ -39,3 +39,14 @@ export function isFieldError(value: unknown): value is FieldError {
 export function isToastHandled(error: unknown): boolean {
   return toApiError(error).toastHandled === true;
 }
+
+/**
+ * Mensaje listo para un toast: el que mandó el backend, luego el del error y, si no hay
+ * ninguno, `fallback`. Evita repetir esa cascada en cada pantalla con formulario.
+ */
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  const apiError = toApiError(error);
+  const backendMessage = apiError.response?.data?.message;
+  if (typeof backendMessage === 'string' && backendMessage.trim()) return backendMessage.trim();
+  return apiError.message.trim() || fallback;
+}

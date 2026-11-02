@@ -10,15 +10,17 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { ApiResponse, ApiResponseBuilder, UserRole } from '@tesseract/types';
+import { TelegramConfig } from '@tesseract/database';
 import { JwtAuthGuard } from '@/identity/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { TelegramConfigService } from '../../telegram-config.service';
 import { toPublicTelegramConfig } from '../../telegram-config.presenter';
-import { CreateTelegramConfigDto, UpdateTelegramConfigDto } from '../../dto';
+import { CreateTelegramConfigDto, SetTelegramActiveDto, UpdateTelegramConfigDto } from '../../dto';
 
 /**
  * Bots de Telegram de una organización, para el super admin — tab "Canales" en
@@ -53,6 +55,17 @@ export class TelegramConfigAdminController {
     return config;
   }
 
+  private async registerWebhookOrRecordError(config: TelegramConfig): Promise<void> {
+    try {
+      await this.telegramConfigService.registerWebhook(config);
+    } catch (error) {
+      await this.telegramConfigService.updateConnectionError(
+        config.id,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
+
   @Get()
   @ApiOperation({ summary: 'Listar los bots de Telegram de la organización' })
   async list(@Param('id') organizationId: string): Promise<ApiResponse> {
@@ -77,7 +90,12 @@ export class TelegramConfigAdminController {
         { displayName: dto.displayName, description: dto.description },
         true,
       );
-      return new ApiResponseBuilder().setData(toPublicTelegramConfig(record)).build();
+      // Nace aprobado, así que ya puede operar: se le registra el webhook en el acto, o
+      // quedaría mudo sin que exista otra vía para conectarlo. Si falla, el alta sigue
+      // en pie y el error queda en la fila para reintentar.
+      await this.registerWebhookOrRecordError(record);
+      const created = await this.telegramConfigService.getTelegramConfigById(record.id);
+      return new ApiResponseBuilder().setData(toPublicTelegramConfig(created ?? record)).build();
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
       throw new BadRequestException('Failed to create Telegram config');
@@ -106,8 +124,8 @@ export class TelegramConfigAdminController {
     @Param('id') organizationId: string,
     @Param('configId') configId: string,
   ): Promise<ApiResponse> {
-    await this.getOwnedConfigOrThrow(organizationId, configId);
-    const success = await this.telegramConfigService.deleteRecord(configId);
+    const config = await this.getOwnedConfigOrThrow(organizationId, configId);
+    const success = await this.telegramConfigService.deleteRecordAndWebhook(config);
     return new ApiResponseBuilder().setData(success).build();
   }
 
@@ -116,7 +134,7 @@ export class TelegramConfigAdminController {
   async setActive(
     @Param('id') organizationId: string,
     @Param('configId') configId: string,
-    @Body('isActive') isActive: boolean,
+    @Body() { isActive }: SetTelegramActiveDto,
   ): Promise<ApiResponse> {
     await this.getOwnedConfigOrThrow(organizationId, configId);
     const success = await this.telegramConfigService.updateIsActive(configId, isActive);
@@ -132,5 +150,24 @@ export class TelegramConfigAdminController {
     await this.getOwnedConfigOrThrow(organizationId, configId);
     const success = await this.telegramConfigService.approve(configId);
     return new ApiResponseBuilder().setData(success).build();
+  }
+
+  // Cada llamada rota el secreto del webhook y consume la cuota de la Bot API.
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post(':configId/webhook/register')
+  @ApiOperation({ summary: 'Registrar (o reintentar) el webhook de un bot ante Telegram' })
+  async registerWebhook(
+    @Param('id') organizationId: string,
+    @Param('configId') configId: string,
+  ): Promise<ApiResponse> {
+    const config = await this.getOwnedConfigOrThrow(organizationId, configId);
+    try {
+      const result = await this.telegramConfigService.registerWebhook(config);
+      return new ApiResponseBuilder().setData(result).build();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await this.telegramConfigService.updateConnectionError(configId, message);
+      throw new BadRequestException(`No se pudo registrar el webhook: ${message}`);
+    }
   }
 }

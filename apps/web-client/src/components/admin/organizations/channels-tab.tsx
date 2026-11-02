@@ -23,6 +23,7 @@ import {
 import { useApiErrorMessage } from '@/hooks/shared/use-api-error-message';
 import type { WhatsAppConfig } from '@tesseract/types';
 import { btnGhost, btnPrimary, inputClass, labelClass } from '@/app/[locale]/admin/_styles';
+import { TelegramChannelsSection } from './telegram-channels-section';
 import { WhatsappTemplatesAdminModal } from './whatsapp-templates-admin-modal';
 import {
   EMPTY_PROVIDER_VALUE,
@@ -310,6 +311,8 @@ export function ChannelsTab({ organizationId }: Props) {
           </ul>
         )}
       </section>
+
+      <TelegramChannelsSection organizationId={organizationId} />
 
       {/* Crear */}
       <Modal isOpen={isCreateOpen} onClose={closeCreate} title={t('createModalTitle')}>

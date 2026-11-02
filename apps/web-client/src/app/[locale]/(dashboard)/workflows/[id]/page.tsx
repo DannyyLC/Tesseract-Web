@@ -27,12 +27,13 @@ import { useRouter, Link } from '@/i18n/routing';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import MessengerPageCard from '../_components/messenger-page-card';
+import { TelegramBotsSection } from '../_components/telegram-bots-section';
 import WhatsappNumberCard from '../_components/whatsapp-number-card';
 import WorkflowAnalyticsPanel from '../_components/workflow-analytics-panel';
 import WorkflowApiKeysSection from '../_components/workflow-api-keys-section';
 import WorkflowExecutionsTable from '../_components/workflow-executions-table';
 import { useTranslations } from 'next-intl';
-import { FaFacebookMessenger } from 'react-icons/fa6';
+import { FaFacebookMessenger, FaTelegram } from 'react-icons/fa6';
 import {
   DEFAULT_TIMEZONE,
   SUPPORTED_TIMEZONES,
@@ -381,6 +382,12 @@ export default function WorkflowDetailPage() {
                   />
 
                   <ExpandingActionButton
+                    href={`/workflows/${workflow.id}/telegram`}
+                    label={t('linkTelegram')}
+                    icon={<FaTelegram className="h-4 w-4 text-brand-telegram" />}
+                  />
+
+                  <ExpandingActionButton
                     onClick={() => setIsWhatsappModalOpen(true)}
                     label={t('linkWhatsapp')}
                     icon={<WhatsappIcon className="h-4 w-4" />}
@@ -525,6 +532,8 @@ export default function WorkflowDetailPage() {
               )}
             </div>
           </div>
+
+          <TelegramBotsSection workflowId={id} />
 
           <div className="mb-8 rounded-2xl border border-border bg-[var(--surface-subtle)] p-4">
             <h3 className="ml-1 text-sm font-semibold text-text-primary">

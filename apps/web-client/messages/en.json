@@ -394,6 +394,7 @@
     "toolsWithoutAccess": "{count, plural, one {1 without access} other {{count} without access}}",
     "toolNoAccess": "No access — reconnect it",
     "linkMessenger": "Link to Messenger",
+    "linkTelegram": "Link to Telegram",
     "messengerPagesTitle": "Associated Messenger Pages",
     "noMessengerPages": "No Messenger pages associated with this workflow. Link one to start receiving messages.",
     "messengerDeleteSuccess": "Messenger page removed successfully",
@@ -402,6 +403,97 @@
     "messengerDisconnected": "Messenger page disconnected successfully",
     "messengerConnectError": "Error connecting the Messenger page",
     "messengerDisconnectError": "Error disconnecting the Messenger page"
+  },
+  "TelegramSetup": {
+    "title": "Telegram Channel",
+    "description": "Connect a Telegram bot to this workflow so it can answer your customers on Telegram.",
+    "webhookPendingWarning": "The bot was linked, but its webhook could not be registered. Register it from the bot menu."
+  },
+  "TelegramChannelEdit": {
+    "title": "Edit Telegram bot",
+    "description": "Update the details of this bot connected to the workflow.",
+    "notFoundTitle": "We couldn't find this bot",
+    "notFoundBody": "The Telegram bot you are trying to edit no longer exists or belongs to another workflow.",
+    "backToWorkflow": "Back to workflow"
+  },
+  "TelegramBotForm": {
+    "stepsTitle": "How to get your bot token",
+    "stepOpenBotFather": "Open Telegram and chat with <bot>@BotFather</bot>.",
+    "stepCreateBot": "Send /newbot and follow the steps to name your bot.",
+    "stepCopyToken": "Copy the token BotFather gives you and paste it below.",
+    "credentialsTitle": "Bot credentials",
+    "credentialsIntro": "The stored token is never shown. Leave the field blank to keep it, or paste a new one to replace it. Switching to a different bot sends it back to approval.",
+    "botTokenLabel": "Bot token",
+    "unchangedSuffix": "(Leave blank to keep it)",
+    "botTokenHint": "Treat it like a password: anyone with this token can control your bot.",
+    "botTokenPlaceholder": "e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ",
+    "displayNameLabel": "Display name",
+    "displayNamePlaceholder": "e.g. Support bot",
+    "descriptionLabel": "Description",
+    "optionalSuffix": "(Optional)",
+    "descriptionPlaceholder": "Internal notes for this channel configuration",
+    "cancelButton": "Cancel",
+    "createButton": "Link bot",
+    "saveButton": "Save changes",
+    "savingButton": "Saving...",
+    "tokenRequiredError": "The bot token is required.",
+    "tokenFormatError": "That doesn't look like a bot token. It should look like 123456789:ABC…",
+    "createSuccess": "Bot sent for approval. Our team will review it shortly.",
+    "createError": "Unable to link the Telegram bot.",
+    "updateSuccess": "Telegram bot updated successfully.",
+    "updateError": "Unable to update the Telegram bot."
+  },
+  "TelegramBotsSection": {
+    "title": "Associated Telegram Bots",
+    "empty": "No Telegram bots associated with this workflow. Link one to start receiving messages.",
+    "deleteSuccess": "Telegram bot removed successfully",
+    "deleteError": "Error removing the Telegram bot",
+    "pauseSuccess": "Telegram bot paused",
+    "pauseError": "Error pausing the Telegram bot",
+    "resumeSuccess": "Telegram bot resumed",
+    "resumeError": "Error resuming the Telegram bot",
+    "registerWebhookSuccess": "Webhook registered. The bot can now receive messages.",
+    "registerWebhookError": "Error registering the webhook",
+    "unregisterWebhookSuccess": "Webhook removed. The bot no longer receives messages.",
+    "unregisterWebhookError": "Error removing the webhook"
+  },
+  "TelegramBotCard": {
+    "subtitle": "Telegram bot",
+    "unnamedBot": "Telegram bot",
+    "addedOn": "Added on {date}",
+    "pendingApproval": "Pending approval",
+    "webhookRegistered": "Webhook registered",
+    "webhookNotRegistered": "Webhook not registered",
+    "webhookError": "Error",
+    "active": "Active",
+    "paused": "Paused",
+    "hintPendingApproval": "Our team is verifying that this bot is yours. It starts working once approved.",
+    "hintRegisterWebhook": "Register the webhook from the menu so the bot can receive messages.",
+    "menuAriaLabel": "Bot actions",
+    "edit": "Edit bot",
+    "registerWebhook": "Register webhook",
+    "unregisterWebhook": "Remove webhook",
+    "pause": "Pause bot",
+    "resume": "Resume bot",
+    "delete": "Delete",
+    "cancelButton": "Cancel",
+    "confirm": {
+      "delete": {
+        "title": "Delete Telegram bot",
+        "message": "The bot will be unlinked from this workflow and stop answering. This can't be undone.",
+        "confirm": "Yes, delete"
+      },
+      "unregisterWebhook": {
+        "title": "Remove webhook",
+        "message": "Telegram will stop sending messages to this bot until you register the webhook again.",
+        "confirm": "Yes, remove"
+      },
+      "pause": {
+        "title": "Pause Telegram bot",
+        "message": "While paused, new messages are ignored and not recorded in conversations. Resume it any time.",
+        "confirm": "Yes, pause"
+      }
+    }
   },
   "LegalLayout": {
     "backAriaLabel": "Go back",
@@ -2315,6 +2407,63 @@
       "deletedSuccess": "Number deleted",
       "deleteError": "Could not delete",
       "updateError": "Could not update"
+    },
+    "TelegramChannels": {
+      "title": "Telegram bots",
+      "subtitle": "Bots the organization linked to its workflows. A bot doesn't receive or send anything until you approve it.",
+      "addBot": "Add bot",
+      "loading": "Loading bots",
+      "empty": "There are no Telegram bots in this organization yet.",
+      "deletedWorkflow": "Deleted workflow",
+      "inactiveBadge": "deactivated",
+      "pendingBadge": "pending approval",
+      "routesTo": "Routes to {workflow}",
+      "noWorkflowAssigned": "No workflow assigned",
+      "webhook": {
+        "CONNECTED": "Webhook registered",
+        "DISCONNECTED": "Webhook not registered",
+        "ERROR": "Webhook error"
+      },
+      "approveTitle": "Approve",
+      "registerWebhookTitle": "Register webhook",
+      "editTitle": "Edit",
+      "deactivateTitle": "Deactivate",
+      "activateTitle": "Activate",
+      "deleteTitle": "Delete",
+      "createModalTitle": "New Telegram bot",
+      "editModalTitle": "Edit bot",
+      "tokenLabel": "Bot token",
+      "tokenKeepPlaceholder": "•••••••• (set — leave empty to keep)",
+      "tokenInvalid": "That doesn't look like a bot token. It should look like 123456789:ABC…",
+      "createTokenHint": "Issued by @BotFather. Created by you, so it's approved right away and its webhook is registered.",
+      "editTokenHint": "Never shown. Leave empty to keep it. Switching to a different bot moves the webhook to the new one.",
+      "displayNameLabel": "Display name",
+      "descriptionLabel": "Description",
+      "workflowLabel": "Workflow",
+      "selectWorkflow": "Select a workflow",
+      "unassigned": "Unassigned",
+      "cancel": "Cancel",
+      "create": "Create",
+      "save": "Save",
+      "createdSuccess": "Bot created and connected",
+      "savedSuccess": "Changes saved",
+      "saveError": "Could not save the changes",
+      "approvedSuccess": "Bot approved: it now sends and receives messages",
+      "deletedSuccess": "Bot deleted",
+      "webhookRegistered": "Webhook registered",
+      "webhookError": "Could not register the webhook",
+      "confirm": {
+        "approve": {
+          "title": "Approve Telegram bot",
+          "message": "Approve {bot}? Confirm that it belongs to this organization: once approved it receives customer messages and spends their credits.",
+          "confirm": "Yes, approve"
+        },
+        "delete": {
+          "title": "Delete Telegram bot",
+          "message": "Delete {bot}? Its webhook is removed from Telegram and it stops answering. This can't be undone.",
+          "confirm": "Yes, delete"
+        }
+      }
     },
     "CreditsTab": {
       "loading": "Loading credits",

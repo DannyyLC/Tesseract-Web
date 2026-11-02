@@ -67,18 +67,38 @@ export class TelegramConfigService {
     method: string,
     body?: Record<string, unknown>,
   ): Promise<T> {
-    const { data } = await firstValueFrom(
-      this.httpService.post<TelegramApiResponse<T>>(
-        `${TELEGRAM_API_BASE}/bot${botToken}/${method}`,
-        body ?? {},
-      ),
-    );
+    let data: TelegramApiResponse<T>;
+    try {
+      ({ data } = await firstValueFrom(
+        this.httpService.post<TelegramApiResponse<T>>(
+          `${TELEGRAM_API_BASE}/bot${botToken}/${method}`,
+          body ?? {},
+        ),
+      ));
+    } catch (error) {
+      throw this.withoutToken(error, botToken, method);
+    }
 
     if (!data.ok) {
       throw new Error(data.description ?? `Telegram rechazó ${method}`);
     }
 
     return data.result as T;
+  }
+
+  /**
+   * El token viaja en la URL de la Bot API, y un error de axios la lleva dentro (`config.url`,
+   * `request.path`): loguearlo o guardar su mensaje filtraría la credencial a los logs y a
+   * `connectionError`, que la API sí devuelve. Se relanza un error nuevo, sin esas
+   * referencias, con el motivo que dio Telegram.
+   */
+  private withoutToken(error: unknown, botToken: string, method: string): Error {
+    if (isAxiosError<{ description?: string }>(error)) {
+      const reason = error.response?.data?.description ?? error.message;
+      return new Error(reason.split(botToken).join('[token]') || `Telegram rechazó ${method}`);
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    return new Error(message.split(botToken).join('[token]'));
   }
 
   /**
@@ -165,6 +185,26 @@ export class TelegramConfigService {
     }
   }
 
+  /**
+   * Borra el bot y, antes, su webhook en Telegram: sin eso Telegram sigue entregando
+   * updates a una URL cuya fila ya no existe. De mejor esfuerzo: un token revocado o una
+   * caída de Telegram no deben impedir que se elimine el bot.
+   */
+  async deleteRecordAndWebhook(config: TelegramConfig): Promise<boolean> {
+    if (config.webhookUrl) {
+      try {
+        await this.unregisterWebhook(config);
+      } catch (error) {
+        this.logger.warn(
+          `No se pudo borrar el webhook del bot ${config.id} antes de eliminarlo: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+    return this.deleteRecord(config.id);
+  }
+
   async getConfigsByOrganization(organizationId: string): Promise<TelegramConfig[]> {
     try {
       return await this.prismaService.telegramConfig.findMany({
@@ -208,14 +248,20 @@ export class TelegramConfigService {
       workflowId?: string | null;
       botToken?: string;
     },
+    options: { requireReapprovalOnBotChange?: boolean } = {},
   ): Promise<boolean> {
     try {
+      let reregisterWebhook = false;
       const data: {
         displayName?: string | null;
         description?: string | null;
         defaultWorkflowId?: string | null;
         botUsername?: string;
         botToken?: string;
+        approvedAt?: null;
+        webhookUrl?: string | null;
+        webhookSecretToken?: string | null;
+        connectionStatus?: TelegramConnectionStatus;
       } = {};
 
       if (fields.displayName !== undefined) {
@@ -235,15 +281,68 @@ export class TelegramConfigService {
         const bot = await this.assertBotTokenIsValid(trimmedToken);
         data.botUsername = bot.username;
         data.botToken = await this.kmsService.encrypt(trimmedToken);
+
+        // Rotar el token del MISMO bot no toca su webhook (vive en Telegram, ligado al bot).
+        // Cambiarlo por el de OTRO bot sí: el webhook viejo seguiría entregando mensajes al
+        // bot anterior y el nuevo nacería sin ninguno.
+        const current = await this.getTelegramConfigById(configId);
+        const isDifferentBot = (current?.botUsername ?? null) !== (bot.username ?? null);
+
+        // La aprobación del super admin avala UN bot. Si el cliente lo cambia por otro, esa
+        // aprobación ya no aplica: vuelve a pendiente hasta que se revise el nuevo.
+        if (isDifferentBot && options.requireReapprovalOnBotChange) {
+          data.approvedAt = null;
+        }
+
+        if (isDifferentBot && current?.webhookUrl) {
+          await this.dropWebhookOfReplacedBot(current);
+          data.webhookUrl = null;
+          data.webhookSecretToken = null;
+          data.connectionStatus = TelegramConnectionStatus.DISCONNECTED;
+          reregisterWebhook = true;
+        }
       }
 
       if (Object.keys(data).length === 0) return true;
 
-      await this.prismaService.telegramConfig.update({ where: { id: configId }, data });
+      const updated = await this.prismaService.telegramConfig.update({ where: { id: configId }, data });
+      if (reregisterWebhook) await this.reregisterWebhook(updated);
       return true;
     } catch (error) {
       this.logger.error('Error updating Telegram config:', error);
       return false;
+    }
+  }
+
+  /**
+   * Borra el webhook que el bot reemplazado tenía en Telegram, con SU token (el nuevo no
+   * tiene permiso sobre ese bot). De mejor esfuerzo: si el token viejo ya está revocado no
+   * hay nada que borrar y no debe impedir el cambio.
+   */
+  private async dropWebhookOfReplacedBot(previous: TelegramConfig): Promise<void> {
+    try {
+      await this.callBotApi(await this.decryptBotToken(previous), 'deleteWebhook');
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo borrar el webhook del bot reemplazado en ${previous.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  /**
+   * El workflow ya recibía mensajes por este canal, así que el bot nuevo queda conectado
+   * sin pedirle otro paso al usuario. Si falla, el token ya se guardó: el error queda en
+   * la fila y la tarjeta ofrece reintentar.
+   */
+  private async reregisterWebhook(config: TelegramConfig): Promise<void> {
+    try {
+      await this.registerWebhook(config);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`No se pudo registrar el webhook del bot nuevo en ${config.id}: ${message}`);
+      await this.updateConnectionError(config.id, message);
     }
   }
 
@@ -378,9 +477,10 @@ export class TelegramConfigService {
     }
 
     const secretToken = crypto.randomBytes(32).toString('hex');
-    // Incluye el prefijo global `api` que fija `main.ts`: Telegram llama a esta URL
-    // directo, sin pasar por el enrutado de Nest, así que tiene que ser la ruta real.
-    const webhookUrl = `${domainBaseUrl}/api/telegram-config/webhook/${config.id}`;
+    // `DOMAIN_BASE_URL` ya termina en el prefijo global `api` que fija `main.ts` (así lo
+    // usan WhatsApp y el OAuth de tools), así que no se vuelve a añadir: con `/api/api`
+    // la ruta no existe y Telegram nunca entregaría un mensaje.
+    const webhookUrl = `${domainBaseUrl}/telegram-config/webhook/${config.id}`;
 
     await this.callBotApi(botToken, 'setWebhook', {
       url: webhookUrl,

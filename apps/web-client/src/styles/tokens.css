@@ -169,6 +169,7 @@
   --brand-google: #4285f4;
   --brand-whatsapp: #67c15e;
   --brand-messenger: #0084ff;
+  --brand-telegram: #26a5e4;
 
   /* Avatares determinísticos */
   --avatar-blue: #3b82f6;
@@ -502,6 +503,7 @@
   --color-brand-google: var(--brand-google);
   --color-brand-whatsapp: var(--brand-whatsapp);
   --color-brand-messenger: var(--brand-messenger);
+  --color-brand-telegram: var(--brand-telegram);
   --color-avatar-blue: var(--avatar-blue);
   --color-avatar-success: var(--avatar-success);
   --color-avatar-purple: var(--avatar-purple);

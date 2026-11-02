@@ -22,7 +22,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { ApiResponse, ApiResponseBuilder, UserRole } from '@tesseract/types';
 import { ChatRole, TelegramConfig } from '@tesseract/database';
 import { Response } from 'express';
@@ -30,7 +30,7 @@ import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
-import { CreateTelegramConfigDto, UpdateTelegramConfigDto } from '../../dto';
+import { CreateTelegramConfigDto, SetTelegramActiveDto, UpdateTelegramConfigDto } from '../../dto';
 import { TelegramMessage, TelegramUpdate } from '../../dto/telegram-inbound-event.dto';
 import { interpretTelegramMessage, telegramTranscriptOf } from '../../telegram-message-interpreter';
 import { PublicTelegramConfig, toPublicTelegramConfig } from '../../telegram-config.presenter';
@@ -322,8 +322,9 @@ export class TelegramConfigController {
     @CurrentUser() currUser: UserPayload,
     @Body() body: CreateTelegramConfigDto,
     @Res() res: Response,
-  ): Promise<Response<ApiResponse<boolean>>> {
-    const apiResponse = new ApiResponseBuilder<boolean>();
+  ): Promise<Response<ApiResponse<{ id: string } | null>>> {
+    // Devuelve el id para que la pantalla pueda registrar el webhook sin otra consulta.
+    const apiResponse = new ApiResponseBuilder<{ id: string } | null>();
 
     if (body.workflowId) {
       const workflow = await this.workflowsService.getRoutingState(
@@ -333,7 +334,7 @@ export class TelegramConfigController {
       if (!workflow) {
         apiResponse
           .setStatusCode(HttpStatus.BAD_REQUEST)
-          .setData(false)
+          .setData(null)
           .setMessage('Workflow not found in this organization');
         return res.status(HttpStatus.BAD_REQUEST).json(apiResponse.build());
       }
@@ -350,18 +351,18 @@ export class TelegramConfigController {
       await this.telegramConfigService.notifyBotRequested(record, currUser);
       apiResponse
         .setStatusCode(HttpStatus.CREATED)
-        .setData(true)
+        .setData({ id: record.id })
         .setMessage('Telegram bot requested; pending approval');
       return res.status(HttpStatus.CREATED).json(apiResponse.build());
     } catch (error) {
       if (error instanceof BadRequestException) {
-        apiResponse.setStatusCode(HttpStatus.BAD_REQUEST).setData(false).setMessage(error.message);
+        apiResponse.setStatusCode(HttpStatus.BAD_REQUEST).setData(null).setMessage(error.message);
         return res.status(HttpStatus.BAD_REQUEST).json(apiResponse.build());
       }
       this.logger.error('Error creating Telegram config:', error);
       apiResponse
         .setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR)
-        .setData(false)
+        .setData(null)
         .setMessage('Failed to create Telegram config');
       return res.status(HttpStatus.INTERNAL_SERVER_ERROR).json(apiResponse.build());
     }
@@ -376,10 +377,11 @@ export class TelegramConfigController {
     @Res() res: Response,
   ): Promise<Response<ApiResponse<boolean>>> {
     const apiResponse = new ApiResponseBuilder<boolean>();
-    if (!(await this.findOwnedConfig(currUser.organizationId, id))) {
+    const config = await this.findOwnedConfig(currUser.organizationId, id);
+    if (!config) {
       return this.configNotFound(res);
     }
-    const deleted = await this.telegramConfigService.deleteRecord(id);
+    const deleted = await this.telegramConfigService.deleteRecordAndWebhook(config);
     if (deleted) {
       apiResponse.setStatusCode(HttpStatus.OK).setData(true).setMessage('Telegram config deleted successfully');
       return res.status(HttpStatus.OK).json(apiResponse.build());
@@ -440,7 +442,9 @@ export class TelegramConfigController {
       }
     }
 
-    const success = await this.telegramConfigService.updateConfig(id, body);
+    const success = await this.telegramConfigService.updateConfig(id, body, {
+      requireReapprovalOnBotChange: true,
+    });
     if (success) {
       apiResponse.setStatusCode(HttpStatus.OK).setData(true).setMessage('Telegram config updated successfully');
       return res.status(HttpStatus.OK).json(apiResponse.build());
@@ -459,7 +463,7 @@ export class TelegramConfigController {
   async setIsActive(
     @CurrentUser() currUser: UserPayload,
     @Param('id') id: string,
-    @Body('isActive') isActive: boolean,
+    @Body() { isActive }: SetTelegramActiveDto,
     @Res() res: Response,
   ): Promise<Response<ApiResponse<boolean>>> {
     const apiResponse = new ApiResponseBuilder<boolean>();
@@ -481,6 +485,8 @@ export class TelegramConfigController {
 
   // ─── Webhook register / unregister ────────────────────────────────────
 
+  // Cada llamada rota el secreto del webhook y consume la cuota de la Bot API.
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post(':id/webhook/register')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
@@ -511,6 +517,7 @@ export class TelegramConfigController {
     }
   }
 
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Delete(':id/webhook')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
