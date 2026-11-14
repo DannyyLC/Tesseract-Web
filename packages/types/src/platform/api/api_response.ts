@@ -45,8 +45,15 @@ export class ApiResponseBuilder<T = any> {
     this.response.errors = errors;
     return this;
   }
+  /**
+   * Fija el status HTTP y deriva `success` de él (< 400). Antes `success` arrancaba en
+   * `true` y solo cambiaba con `setSuccess(false)`, así que una respuesta 4xx/5xx armada
+   * solo con `setStatusCode` salía con `success: true`. Un `setSuccess` posterior sigue
+   * pudiendo sobrescribirlo.
+   */
   setStatusCode(statusCode: number): ApiResponseBuilder<T> {
     this.response.statusCode = statusCode;
+    this.response.success = statusCode < 400;
     return this;
   }
   build(): ApiResponse<T> {

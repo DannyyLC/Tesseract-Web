@@ -42,6 +42,8 @@ import {
   WEBHOOK_PROVIDER_TELEGRAM,
 } from '../../telegram-worker.constants';
 
+const INVALID_SECRET_ERROR = 'Secreto inválido en webhook de Telegram';
+
 @Controller('telegram-config')
 export class TelegramConfigController {
   constructor(
@@ -99,11 +101,13 @@ export class TelegramConfigController {
     );
     if (!secretValid) {
       this.logger.warn(`Secreto inválido en webhook de Telegram para el bot ${configId}`);
-      await this.telegramConfigService.updateConnectionStatus(configId, 'DISCONNECTED');
-      await this.telegramConfigService.updateConnectionError(
-        configId,
-        'Secreto inválido en webhook de Telegram',
-      );
+      if (
+        config.connectionStatus !== 'DISCONNECTED' ||
+        config.connectionError !== INVALID_SECRET_ERROR
+      ) {
+        await this.telegramConfigService.updateConnectionStatus(configId, 'DISCONNECTED');
+        await this.telegramConfigService.updateConnectionError(configId, INVALID_SECRET_ERROR);
+      }
       return res.status(HttpStatus.UNAUTHORIZED).send({ received: false });
     }
 

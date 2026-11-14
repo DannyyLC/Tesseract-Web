@@ -210,6 +210,140 @@ describe('TelegramConfigController (config CRUD)', () => {
     });
   });
 
+  describe('ramas de error de la API de configuración', () => {
+    const own = { id: 'c-1', organizationId: ORG };
+
+    it('createConfig: un BadRequestException del servicio (token inválido) contesta 400 con su mensaje', async () => {
+      const { BadRequestException } = jest.requireActual('@nestjs/common');
+      service.createRecord.mockRejectedValue(new BadRequestException('Token inválido'));
+      const res = response();
+
+      await controller.createConfig(user, { botToken: 'x' }, res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json.mock.calls[0][0].message).toBe('Token inválido');
+      expect(service.notifyBotRequested).not.toHaveBeenCalled();
+    });
+
+    it('createConfig: un fallo inesperado contesta 500', async () => {
+      service.createRecord.mockRejectedValue(new Error('db'));
+      const res = response();
+
+      await controller.createConfig(user, { botToken: '1:abc' }, res);
+
+      expect(res.status).toHaveBeenCalledWith(500);
+    });
+
+    it('createConfig: notifica la solicitud de aprobación al crear', async () => {
+      service.createRecord.mockResolvedValue({ id: 'new-1' });
+
+      await controller.createConfig(user, { botToken: '1:abc' }, response());
+
+      expect(service.notifyBotRequested).toHaveBeenCalledWith({ id: 'new-1' }, user);
+    });
+
+    it('deleteConfig: contesta 500 si el servicio no pudo borrar', async () => {
+      service.getTelegramConfigById.mockResolvedValue(own);
+      service.deleteRecordAndWebhook.mockResolvedValue(false);
+      const res = response();
+
+      await controller.deleteConfig(user, 'c-1', res);
+
+      expect(res.status).toHaveBeenCalledWith(500);
+    });
+
+    it('deleteConfig: contesta 200 con data true al borrar', async () => {
+      service.getTelegramConfigById.mockResolvedValue(own);
+      const res = response();
+
+      await controller.deleteConfig(user, 'c-1', res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json.mock.calls[0][0].data).toBe(true);
+    });
+
+    it('deleteConfig: un bot inexistente contesta 404', async () => {
+      service.getTelegramConfigById.mockResolvedValue(null);
+      const res = response();
+
+      await controller.deleteConfig(user, 'nope', res);
+
+      expect(res.status).toHaveBeenCalledWith(404);
+    });
+
+    it('updateConfig: contesta 404 si el bot es de otra organización', async () => {
+      service.getTelegramConfigById.mockResolvedValue({ id: 'c-1', organizationId: 'otra' });
+      const res = response();
+
+      await controller.updateConfig(user, 'c-1', { displayName: 'x' }, res);
+
+      expect(res.status).toHaveBeenCalledWith(404);
+      expect(service.updateConfig).not.toHaveBeenCalled();
+    });
+
+    it('updateConfig: contesta 500 si el servicio falla', async () => {
+      service.getTelegramConfigById.mockResolvedValue(own);
+      service.updateConfig.mockResolvedValue(false);
+      const res = response();
+
+      await controller.updateConfig(user, 'c-1', { displayName: 'x' }, res);
+
+      expect(res.status).toHaveBeenCalledWith(500);
+    });
+
+    it('updateConfig: workflowId null (desasignar) no valida workflow', async () => {
+      service.getTelegramConfigById.mockResolvedValue(own);
+      service.updateConfig.mockResolvedValue(true);
+      const res = response();
+
+      await controller.updateConfig(user, 'c-1', { workflowId: null }, res);
+
+      expect(workflowsService.findOne).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it('setIsActive: contesta 500 si el servicio falla', async () => {
+      service.getTelegramConfigById.mockResolvedValue(own);
+      service.updateIsActive.mockResolvedValue(false);
+      const res = response();
+
+      await controller.setIsActive(user, 'c-1', { isActive: true }, res);
+
+      expect(res.status).toHaveBeenCalledWith(500);
+    });
+
+    it('registerWebhook: devuelve la URL registrada en el camino feliz', async () => {
+      service.getTelegramConfigById.mockResolvedValue(own);
+      service.registerWebhook.mockResolvedValue({ webhookUrl: 'https://x/api/telegram-config/webhook/c-1' });
+      const res = response();
+
+      await controller.registerWebhook(user, 'c-1', res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json.mock.calls[0][0].data).toEqual({ webhookUrl: 'https://x/api/telegram-config/webhook/c-1' });
+    });
+
+    it('unregisterWebhook: contesta 404 si el bot es de otra organización', async () => {
+      service.getTelegramConfigById.mockResolvedValue({ id: 'c-1', organizationId: 'otra' });
+      const res = response();
+
+      await controller.unregisterWebhook(user, 'c-1', res);
+
+      expect(res.status).toHaveBeenCalledWith(404);
+      expect(service.unregisterWebhook).not.toHaveBeenCalled();
+    });
+
+    it('unregisterWebhook: contesta 400 si Telegram rechaza', async () => {
+      service.getTelegramConfigById.mockResolvedValue(own);
+      service.unregisterWebhook.mockRejectedValue(new Error('Unauthorized'));
+      const res = response();
+
+      await controller.unregisterWebhook(user, 'c-1', res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+    });
+  });
+
   // ─── Webhook entrante ────────────────────────────────────────────────
 
   describe('handleWebhook', () => {
@@ -247,8 +381,43 @@ describe('TelegramConfigController (config CRUD)', () => {
 
       expect(res.status).toHaveBeenCalledWith(401);
       expect(service.updateConnectionStatus).toHaveBeenCalledWith(CONFIG_ID, 'DISCONNECTED');
-      expect(service.updateConnectionError).toHaveBeenCalled();
+      expect(service.updateConnectionError).toHaveBeenCalledWith(
+        CONFIG_ID,
+        'Secreto inválido en webhook de Telegram',
+      );
       expect(webhookDedup.claim).not.toHaveBeenCalled();
+    });
+
+    it('secreto inválido repetido: si la fila ya está marcada, contesta 401 sin volver a escribir', async () => {
+      service.getTelegramConfigById.mockResolvedValue({
+        ...approvedActiveConfig,
+        connectionStatus: 'DISCONNECTED',
+        connectionError: 'Secreto inválido en webhook de Telegram',
+      });
+      service.verifyWebhookSecret.mockResolvedValue(false);
+      const res = response();
+
+      await controller.handleWebhook(CONFIG_ID, telegramUpdate(telegramMessage()), res, 'malo');
+
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(service.updateConnectionStatus).not.toHaveBeenCalled();
+      expect(service.updateConnectionError).not.toHaveBeenCalled();
+    });
+
+    it('secreto inválido: si estaba DISCONNECTED por otra causa, sí registra el error del secreto', async () => {
+      service.getTelegramConfigById.mockResolvedValue({
+        ...approvedActiveConfig,
+        connectionStatus: 'DISCONNECTED',
+        connectionError: 'otro error',
+      });
+      service.verifyWebhookSecret.mockResolvedValue(false);
+
+      await controller.handleWebhook(CONFIG_ID, telegramUpdate(telegramMessage()), response(), 'malo');
+
+      expect(service.updateConnectionError).toHaveBeenCalledWith(
+        CONFIG_ID,
+        'Secreto inválido en webhook de Telegram',
+      );
     });
 
     it('un update sin message (p. ej. edited_message) se descarta', async () => {
