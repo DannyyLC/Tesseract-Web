@@ -80,6 +80,7 @@ describe('ConversationsController', () => {
         undefined,
         'true',
         undefined,
+        undefined,
         res,
       );
 
@@ -95,6 +96,7 @@ describe('ConversationsController', () => {
         userId: undefined,
         prioritizeHitl: true,
         channels: undefined,
+        search: undefined,
       });
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalled();
@@ -122,6 +124,7 @@ describe('ConversationsController', () => {
         undefined,
         'true',
         channels,
+        undefined,
         mockResponse(),
       );
 

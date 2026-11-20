@@ -37,6 +37,7 @@ class ConversationsApi {
     prioritizeHitl = true,
     needsFollowUp,
     channels,
+    search,
   }: {
     cursor?: string | null;
     pageSize?: number;
@@ -48,6 +49,7 @@ class ConversationsApi {
     prioritizeHitl?: boolean;
     needsFollowUp?: boolean;
     channels?: readonly string[];
+    search?: string;
   } = {}): Promise<PaginatedResponse<DashboardConversationDto>> {
     const queryParams = new URLSearchParams();
     if (cursor) queryParams.append('cursor', cursor);
@@ -63,6 +65,7 @@ class ConversationsApi {
     if (workflowId) queryParams.append('workflowId', workflowId);
     if (userId) queryParams.append('userId', userId);
     if (channels?.length) queryParams.append('channels', channels.join(','));
+    if (search?.trim()) queryParams.append('search', search.trim());
     queryParams.append('prioritizeHitl', prioritizeHitl ? 'true' : 'false');
 
     const result = await this.apiRequestManager.get<

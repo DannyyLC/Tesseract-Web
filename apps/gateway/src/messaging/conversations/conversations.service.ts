@@ -21,6 +21,7 @@ import {
 import { UtilityService } from '@/platform/utility/utility.service';
 import { buildConversationTitle } from './conversation-title';
 import { buildLastMessagePreview, resolveLastMessageAuthor } from './last-message';
+import { buildConversationSearchWhere, normalizeConversationSearch } from './conversation-search';
 import { messengerExternalId } from '@/platform/common/utils/messenger-external-id';
 import { normalizePhone } from '@/platform/common/utils/normalize-phone';
 import { KmsService } from '@/automation/tools/core/kms.service';
@@ -843,6 +844,8 @@ export class ConversationsService {
     userId?: string;
     /** Lista ya validada contra el enum. Vacía o ausente = todos los canales. */
     channels?: ConversationChannel[];
+    /** Teléfono, nombre, email o id del interlocutor. Ver `buildConversationSearchWhere`. */
+    search?: string;
   }): Promise<PaginatedResponse<DashboardConversationDto>> {
     const {
       cursor,
@@ -857,6 +860,7 @@ export class ConversationsService {
       userId,
       channels,
     } = params;
+    const search = normalizeConversationSearch(params.search);
 
     // Recencia real de la conversacion: manda el ultimo mensaje, no cuando se creo.
     // Los NULL van explicitamente al final porque Postgres los pondria primero en un
@@ -894,6 +898,7 @@ export class ConversationsService {
         // Una lista vacía en un `in` no devolveria nada, asi que ausente y vacia tienen
         // que significar lo mismo: sin filtro de canal.
         ...(channels?.length && { channel: { in: channels } }),
+        ...(search && buildConversationSearchWhere(search)),
         organizationId,
         workflowId,
         userId,

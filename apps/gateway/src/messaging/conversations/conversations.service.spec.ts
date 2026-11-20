@@ -411,6 +411,46 @@ describe('ConversationsService', () => {
       expect(where).not.toHaveProperty('channel');
     });
 
+    it('la búsqueda se suma a los demás filtros sin soltar la organización', async () => {
+      mockPrismaService.conversation.findMany.mockResolvedValue([]);
+      mockBuild.mockReturnValue({ items: [], nextCursor: null });
+
+      await service.findAll({
+        paginationAction: 'next',
+        organizationId: 'org-1',
+        take: 10,
+        channels: [ConversationChannel.WHATSAPP],
+        search: ' 449 123 4567 ',
+      });
+
+      const where = mockPrismaService.conversation.findMany.mock.calls.at(-1)?.[0].where;
+      expect(where).toMatchObject({
+        organizationId: 'org-1',
+        deletedAt: null,
+        isInternalWorkflow: false,
+        channel: { in: [ConversationChannel.WHATSAPP] },
+      });
+      expect(where.OR).toContainEqual({ phoneNumberSender: { contains: '4491234567' } });
+    });
+
+    it.each([
+      ['sin la clave', undefined],
+      ['vacía', '   '],
+    ])('una búsqueda %s no añade filtro', async (_caso, search) => {
+      mockPrismaService.conversation.findMany.mockResolvedValue([]);
+      mockBuild.mockReturnValue({ items: [], nextCursor: null });
+
+      await service.findAll({
+        paginationAction: 'next',
+        organizationId: 'org-1',
+        take: 10,
+        search,
+      });
+
+      const where = mockPrismaService.conversation.findMany.mock.calls.at(-1)?.[0].where;
+      expect(where).not.toHaveProperty('OR');
+    });
+
     it('expone el nombre del cliente y la página de Messenger', async () => {
       const row = {
         id: 'c-1',
