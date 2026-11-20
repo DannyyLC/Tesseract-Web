@@ -146,6 +146,7 @@ export class ConversationsController {
     @Query('userId') userId: string | undefined,
     @Query('prioritizeHitl', new DefaultValuePipe('true')) prioritizeHitl: string,
     @Query('channels') channels: string | undefined,
+    @Query('search') search: string | undefined,
     @Res() res: Response,
   ): Promise<Response<ApiResponse<PaginatedResponse<DashboardConversationDto>>>> {
     const apiResponse = new ApiResponseBuilder<PaginatedResponse<DashboardConversationDto>>();
@@ -164,6 +165,8 @@ export class ConversationsController {
       userId,
       prioritizeHitl: prioritizeHitl !== 'false',
       channels: parseChannels(channels),
+      // Un `?search=a&search=b` llega como arreglo; se ignora en vez de tronar el `trim`.
+      search: typeof search === 'string' ? search : undefined,
     });
 
     const items: DashboardConversationDto[] = paginatedResponse.items.map((c) => ({

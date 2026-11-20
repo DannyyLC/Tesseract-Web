@@ -14,6 +14,8 @@ interface DashboardParams {
   prioritizeHitl?: boolean;
   /** Valores del enum de canal. Vacío o ausente = todos. */
   channels?: readonly string[];
+  /** Teléfono, nombre, email o id del interlocutor. */
+  search?: string;
 }
 
 // Hook para obtener el dashboard de conversaciones
@@ -24,6 +26,9 @@ export function useConversationsDashboard(params: DashboardParams = {}) {
       const api = RootApi.getInstance().getConversationsApi();
       return await api.getDashboardData(params);
     },
+    // Con el buscador cada término es una query nueva: sin esto la lista se vaciaba y volvía a
+    // animarse entera en cada pausa del teclado. Se queda la anterior hasta que llega la nueva.
+    placeholderData: (previous) => previous,
   });
 }
 

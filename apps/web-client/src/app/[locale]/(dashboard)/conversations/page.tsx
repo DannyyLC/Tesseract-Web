@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSearchParams } from 'next/navigation';
 import { useRouter, usePathname } from '@/i18n/routing';
-import { MessageSquare, Search, Loader2 } from 'lucide-react';
+import { MessageSquare, Search, Loader2, X } from 'lucide-react';
 import { DEFAULT_PAGE_SIZE } from '@tesseract/types';
 import { CursorPager } from '@/components/ui/cursor-pager';
 import { usePageSize } from '@/hooks/shared/use-page-size';
@@ -49,6 +49,7 @@ export default function ConversationsPage() {
   // La URL guarda el grupo ('whatsapp', 'appApi'…), no la lista de canales: es más corta
   // y sigue siendo válida si mañana cambia qué canales cubre un grupo.
   const selectedChannelGroup = searchParams.get('channel') || undefined;
+  const searchTerm = searchParams.get('search') || '';
 
   const { pageSize, setPageSize } = usePageSize('conversations');
 
@@ -108,8 +109,55 @@ export default function ConversationsPage() {
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
 
+  // Buscador: el input responde al instante y la URL (que dispara la query) espera a que la
+  // persona deje de teclear. La URL manda: atrás/adelante en el navegador repinta el input.
+  const [searchInput, setSearchInput] = useState(searchTerm);
+  // Último término que escribimos nosotros en la URL. Sin esto, si la persona seguía
+  // tecleando mientras el router aplicaba el cambio, el eco de la URL le pisaba lo escrito.
+  const pushedSearchRef = useRef(searchTerm);
+
+  useEffect(() => {
+    if (searchTerm === pushedSearchRef.current) return;
+    pushedSearchRef.current = searchTerm;
+    setSearchInput(searchTerm);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    const next = searchInput.trim();
+    if (next === searchTerm) return;
+    const handler = setTimeout(() => {
+      pushedSearchRef.current = next;
+      updateUrl({ search: next || null, cursor: null, action: null });
+    }, 400);
+    return () => clearTimeout(handler);
+    // `updateUrl` se recrea en cada render; depender de él reiniciaría el debounce sin fin.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput, searchTerm]);
+
+  const clearSearch = () => {
+    setSearchInput('');
+    pushedSearchRef.current = '';
+    updateUrl({ search: null, cursor: null, action: null });
+  };
+
+  // Lo que se puede buscar depende del canal: el placeholder lo dice en vez de prometer
+  // campos que ese canal no tiene.
+  const searchPlaceholder =
+    selectedChannelGroup === 'whatsapp'
+      ? t('searchPlaceholderWhatsapp')
+      : selectedChannelGroup === 'messenger'
+        ? t('searchPlaceholderMessenger')
+        : selectedChannelGroup === 'appApi'
+          ? t('searchPlaceholderAppApi')
+          : t('searchPlaceholder');
+
   // Cargar datos del Dashboard (Conversaciones)
-  const { data: conversationsData, isLoading } = useConversationsDashboard({
+  const {
+    data: conversationsData,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+  } = useConversationsDashboard({
     cursor,
     pageSize,
     action: pageAction,
@@ -125,6 +173,7 @@ export default function ConversationsPage() {
       selectedChannelGroup && isChannelFilterGroup(selectedChannelGroup)
         ? CHANNEL_FILTER_GROUPS[selectedChannelGroup]
         : undefined,
+    search: searchTerm || undefined,
   });
 
   const statusOptions = [
@@ -296,6 +345,39 @@ export default function ConversationsPage() {
 
         {/* Filters */}
         <div className="space-y-3">
+          <div className="relative">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-tertiary"
+            />
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && searchInput) clearSearch();
+              }}
+              placeholder={searchPlaceholder}
+              aria-label={t('searchLabel')}
+              maxLength={100}
+              className="w-full rounded-full bg-surface-secondary py-2 pl-10 pr-10 text-sm text-text-primary outline-none transition-colors duration-200 placeholder:text-text-tertiary hover:bg-surface-elevated focus:bg-surface-elevated [-webkit-tap-highlight-color:transparent] [&::-webkit-search-cancel-button]:hidden"
+            />
+            <div className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center">
+              {isFetching && searchTerm ? (
+                <Loader2 size={14} className="animate-spin text-text-tertiary" />
+              ) : searchInput ? (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  aria-label={t('clearSearch')}
+                  className="rounded-full p-0.5 text-text-tertiary transition-colors hover:text-text-primary"
+                >
+                  <X size={14} />
+                </button>
+              ) : null}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-4">
             <FilterDropdown
               label={t('channelLabel')}
@@ -354,7 +436,11 @@ export default function ConversationsPage() {
         </div>
 
         {/* Conversations List */}
-        <div className="relative min-h-[200px] space-y-3">
+        <div
+          className={`relative min-h-[200px] space-y-3 transition-opacity ${
+            isPlaceholderData ? 'opacity-60' : ''
+          }`}
+        >
           {/* Loading Overlay */}
           {isLoading && (
             <div className="bg-surface/50 absolute inset-0 z-10 flex items-start justify-center rounded-2xl pt-10 backdrop-blur-[1px]">
@@ -379,9 +465,11 @@ export default function ConversationsPage() {
                 <MessageSquare size={24} className="text-text-tertiary" />
               </div>
               <h3 className="mb-2 text-lg font-semibold text-text-primary">
-                {t('noConversations')}
+                {searchTerm ? t('noSearchResults', { term: searchTerm }) : t('noConversations')}
               </h3>
-              <p className="text-text-secondary">{t('noConversationsDesc')}</p>
+              <p className="text-text-secondary">
+                {searchTerm ? t('noSearchResultsDesc') : t('noConversationsDesc')}
+              </p>
             </motion.div>
           )}
         </div>
