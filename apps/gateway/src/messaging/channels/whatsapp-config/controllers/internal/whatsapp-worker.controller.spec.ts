@@ -25,6 +25,7 @@ describe('WhatsappWorkerController · processWindow', () => {
   const mockWhatsappConfigService: any = {
     getWhatsappConfigByPhoneNumber: jest.fn(),
     sendTextMessage: jest.fn(),
+    sendInteractiveMessage: jest.fn(),
     markMessagesAsRead: jest.fn(),
     updateConnectionStatus: jest.fn(),
     updatePhoneNumber: jest.fn(),
@@ -255,6 +256,65 @@ describe('WhatsappWorkerController · processWindow', () => {
   });
 
   // ─── Acuse de lectura / typing indicator (multi-proveedor) ────────────
+
+  describe('botones de WhatsApp', () => {
+    const interactive = {
+      kind: 'buttons',
+      body: '¿Qué desea?',
+      options: [
+        { id: 'opt_1', title: 'Agendar' },
+        { id: 'opt_2', title: 'Precios' },
+      ],
+    };
+    const numbered = '¿Qué desea?\n\n1. Agendar\n2. Precios';
+    const withButtons = () => ({
+      id: 'exec-1',
+      result: {
+        messages: [{ role: 'assistant', content: numbered }],
+        interactive,
+        conversationId: 'conv-1',
+      },
+    });
+
+    it('manda botones en vez del texto cuando la ejecución los trae', async () => {
+      mockWorkflowsService.execute.mockResolvedValue(withButtons());
+
+      await controller.processWindow(body, buildResponse());
+
+      expect(mockWhatsappConfigService.sendInteractiveMessage).toHaveBeenCalledWith(
+        body.agentPhoneNumber,
+        body.clientPhoneNumber,
+        interactive,
+      );
+      expect(mockWhatsappConfigService.sendTextMessage).not.toHaveBeenCalled();
+    });
+
+    it('si el proveedor rechaza los botones, manda el texto con las opciones numeradas', async () => {
+      mockWorkflowsService.execute.mockResolvedValue(withButtons());
+      mockWhatsappConfigService.sendInteractiveMessage.mockRejectedValue(new Error('400'));
+
+      await controller.processWindow(body, buildResponse());
+
+      expect(mockWhatsappConfigService.sendTextMessage).toHaveBeenCalledWith(
+        body.agentPhoneNumber,
+        body.clientPhoneNumber,
+        numbered,
+      );
+      expect(mockQueueService.commitWindow).toHaveBeenCalledWith('proc-1');
+    });
+
+    it('pasa a execute qué botón tocó el cliente, para la metadata de su mensaje', async () => {
+      const selection = { source: 'button_reply', id: 'opt_1', title: 'Agendar' };
+      mockPayloadConsumer.getInterpretedMessage.mockResolvedValue({ text: 'Agendar', selection });
+      mockWorkflowsService.execute.mockResolvedValue(successfulExecution());
+
+      await controller.processWindow(body, buildResponse());
+
+      const [, , input, metadata] = mockWorkflowsService.execute.mock.calls[0];
+      expect(input).toEqual({ message: 'Agendar' });
+      expect(metadata.userMessageMetadata).toEqual({ selection });
+    });
+  });
 
   describe('acuse de lectura y typing indicator', () => {
     beforeEach(() => {

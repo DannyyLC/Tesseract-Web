@@ -122,21 +122,21 @@ const FALLBACK = {
  */
 const AUTHOR_STYLES: Record<
   LastMessageAuthor,
-  { labelKey: string; chip: string; icon: (size: number) => React.ReactNode }
+  { labelKey: string; textColor: string; icon: (size: number) => React.ReactNode }
 > = {
   END_USER: {
     labelKey: 'lastMessageAuthorClient',
-    chip: 'bg-surface-secondary text-text-secondary',
+    textColor: 'text-text-secondary',
     icon: (size) => <User size={size} className="shrink-0" />,
   },
   AI: {
     labelKey: 'lastMessageAuthorAi',
-    chip: 'bg-info/10 text-info-600',
+    textColor: 'text-text-secondary',
     icon: (size) => <Bot size={size} className="shrink-0" />,
   },
   HUMAN_AGENT: {
     labelKey: 'lastMessageAuthorYou',
-    chip: 'bg-warning-500/10 text-warning-600',
+    textColor: 'text-warning-600',
     icon: (size) => <Headset size={size} className="shrink-0" />,
   },
 };
@@ -233,7 +233,7 @@ export default function ConversationChannelMeta({
           title={t('lastMessageTitle')}
         >
           <span
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${authorStyle.chip}`}
+            className={`inline-flex shrink-0 items-center gap-1 text-[10px] font-medium uppercase tracking-wide ${authorStyle.textColor}`}
           >
             {authorStyle.icon(iconSize - 1)}
             {t(authorStyle.labelKey)}

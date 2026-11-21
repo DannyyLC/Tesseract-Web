@@ -1,3 +1,4 @@
+import { InteractiveMessage } from '@/messaging/interactive-options/interactive-options';
 import { readExecutionResult } from '@/automation/executions/execution-result';
 import { AgentLlmFailedException } from '@/platform/common/exceptions';
 import {
@@ -34,7 +35,7 @@ import {
   TURN_MAX_WAIT_SECONDS,
   TURN_POLL_SECONDS,
 } from '../../../shared/channel-message-queue.service';
-import { IWBPayloadConsumer } from '../../payload-consumers/wb-payload-consumer.interface';
+import { IWBPayloadConsumer, WBSelection } from '../../payload-consumers/wb-payload-consumer.interface';
 import { WBPayloadConsumerResolver } from '../../payload-consumers/wb-payload-consumer.resolver';
 import { isSupportedWhatsAppProvider } from '../../transporters/wb-transporter.interface';
 import { WhatsappConfigService } from '../../whatsapp-config.service';
@@ -324,6 +325,10 @@ export class WhatsappWorkerController {
           // Ya procesados aquí: `execute()` no debe volver a transcribirlos.
           whatsAppConfigId: account.id,
           preProcessedAttachments: interpreted.attachments,
+          // Qué botón tocó, para la metadata de su mensaje. El agente solo ve el título.
+          ...(interpreted.selection && {
+            userMessageMetadata: { selection: interpreted.selection },
+          }),
         },
         undefined,
         interpreted.payloadConsumer,
@@ -365,7 +370,13 @@ export class WhatsappWorkerController {
       // Responder ANTES de consultar la conversación: `findOne` lanza si el id viene
       // vacío o la conversación está borrada, y hacerlo primero tiraba al piso una
       // respuesta ya generada y ya cobrada al tenant.
-      await this.whatsappConfigService.sendTextMessage(agentPhoneNumber, clientPhoneNumber, assistantContent);
+      await this.sendAssistantReply(
+        agentPhoneNumber,
+        clientPhoneNumber,
+        assistantContent,
+        result?.interactive,
+        logContext,
+      );
 
       // A partir de aquí el usuario ya tiene su respuesta: la ventana se cierra pase
       // lo que pase, para que un reintento no vuelva a ejecutar el workflow.
@@ -577,6 +588,38 @@ export class WhatsappWorkerController {
    * Cada tipo se consulta contra la política del workflow antes de descargar nada, así
    * que un tipo apagado no cuesta ni un byte.
    */
+  /**
+   * Manda la respuesta del agente: botones/lista si la ejecución los trae (WhatsApp con la
+   * bandera del workflow), texto si no. Si el proveedor rechaza el interactivo, cae al texto,
+   * que ya trae las mismas opciones numeradas: el cliente nunca se queda sin respuesta por un
+   * formato.
+   */
+  private async sendAssistantReply(
+    from: string,
+    to: string,
+    content: string,
+    interactive: InteractiveMessage | undefined,
+    logContext: Record<string, unknown>,
+  ): Promise<void> {
+    if (interactive) {
+      try {
+        await this.whatsappConfigService.sendInteractiveMessage(from, to, interactive);
+        return;
+      } catch (error) {
+        const failure = error as { response?: { data?: unknown }; message?: string };
+        const detail = failure.response?.data
+          ? JSON.stringify(failure.response.data)
+          : failure.message;
+        this.logger.warn('El proveedor rechazó el mensaje interactivo; se manda como texto', {
+          ...logContext,
+          kind: interactive.kind,
+          detail,
+        });
+      }
+    }
+    await this.whatsappConfigService.sendTextMessage(from, to, content);
+  }
+
   private async interpretMessages(
     messages: BufferedMessage[],
     account: WhatsAppConfig
@@ -587,6 +630,7 @@ export class WhatsappWorkerController {
     attachments?: ProcessedAttachment[];
     notices: string[];
     mediaErrors: string[];
+    selection?: WBSelection;
   }> {
     const parts: string[] = [];
     // Lo mismo que `parts`, más un marcador por cada cosa que no llegó como texto, en el
@@ -599,6 +643,8 @@ export class WhatsappWorkerController {
     // El primer mensaje representa la ventana: es el que aporta el contexto de
     // remitente a `execute()`, igual que hacía el "dueño" de la ventana.
     let ownerPayloadConsumer: IWBPayloadConsumer | undefined;
+    // Si en la ráfaga hubo varios toques, cuenta el último: es la elección vigente.
+    let selection: WBSelection | undefined;
 
     for (const buffered of messages) {
       // Cada mensaje de la ráfaga trae su propio payload y necesita su propio consumer:
@@ -622,6 +668,7 @@ export class WhatsappWorkerController {
       if (interpreted.attachment) attachments.push(interpreted.attachment);
       if (interpreted.notice) notices.add(interpreted.notice);
       if (interpreted.mediaError) mediaErrors.push(interpreted.mediaError);
+      if (interpreted.selection) selection = interpreted.selection;
     }
 
     return {
@@ -633,6 +680,7 @@ export class WhatsappWorkerController {
       attachments: attachments.length > 0 ? attachments : undefined,
       notices: [...notices],
       mediaErrors,
+      selection,
     };
   }
 

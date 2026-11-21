@@ -77,13 +77,17 @@ import { TokenUsage } from '../llm-models/dto/types';
 import { ToolsService } from '../tools/core/tools.service';
 import {
   assertMaxTokensWithinCategory,
-  touchesCategoryCeiling,
 } from './category-token-ceiling';
 import { selectMessagesToArchive } from './compaction-window';
 import { collectConfiguredModels, resolveContextWindowBudget } from './context-window-budget';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { UpdateWorkflowDto } from './dto/update-workflow.dto';
 import { resolvePresenceIndicators } from './presence-indicators';
+import { resolveWhatsappButtons } from './whatsapp-buttons';
+import {
+  InteractiveMessage,
+  resolveAssistantOutput,
+} from '@/messaging/interactive-options/interactive-options';
 import { WorkflowConfigValidator } from './workflow-config.validator';
 
 /**
@@ -710,50 +714,16 @@ export class WorkflowsService {
     // 1. Verificar que existe y pertenece a la organización
     const existing = await this.findOne(organizationId, workflowId);
 
-    // 2. Validar config si se está actualizando
-    if (dto.config) {
-      await this.validateConfig(dto.config);
-    }
-
-    // El par se resuelve contra lo guardado: si la edición manda solo uno de los dos
-    // campos, el otro sigue siendo el que ya tenía el workflow. `findOne` no trae el
-    // tope guardado (es un método de UI), así que se lee aparte y solo cuando hace falta.
-    if (touchesCategoryCeiling(dto)) {
-      const stored = await this.prisma.workflow.findUniqueOrThrow({
-        where: { id: workflowId },
-        select: { category: true, maxHistoryTokens: true },
-      });
-
-      assertMaxTokensWithinCategory({
-        category: this.mapDbWorkflowCategoryToShared(dto.category ?? stored.category),
-        maxHistoryTokens: dto.maxHistoryTokens ?? stored.maxHistoryTokens,
-      });
-    }
-
-    // 3. Actualizar (incrementando versión)
+    // 2. Actualizar (incrementando versión). Solo los campos que el cliente puede tocar;
+    // ver `UpdateWorkflowDto`.
     const workflow = await this.prisma.workflow.update({
       where: { id: workflowId },
       data: {
         name: dto.name,
         description: dto.description,
-        category: dto.category,
-        maxHistoryTokens: dto.maxHistoryTokens,
-        config: dto.config as unknown as Prisma.InputJsonObject,
         isActive: dto.isActive,
-        isPaused: dto.isPaused,
-        schedule: dto.schedule,
         timezone: dto.timezone,
-        timeout: dto.timeout,
-        maxRetries: dto.maxRetries,
-        triggerType: dto.triggerType ? [dto.triggerType.toUpperCase() as TriggerType] : undefined,
-        version: existing.version + 1, // Incrementar versión
-        // Actualizar tags si se proporcionaron
-        ...(dto.tagIds && {
-          tags: {
-            set: [], // Limpiar tags actuales
-            connect: dto.tagIds.map((id) => ({ id })), // Conectar nuevos
-          },
-        }),
+        version: existing.version + 1,
       },
       include: {
         tags: true,
@@ -985,6 +955,11 @@ export class WorkflowsService {
     const preProcessedAttachments = metadata?.preProcessedAttachments as
       | ProcessedAttachment[]
       | undefined;
+    // Metadata del mensaje del cliente que solo conoce el canal (p. ej. qué botón tocó en
+    // WhatsApp). Se guarda tal cual; el agente no la ve.
+    const userMessageMetadata = metadata?.userMessageMetadata as
+      | Prisma.InputJsonObject
+      | undefined;
     let attachments:
       | {
           type: MessageAttachmentType;
@@ -1188,7 +1163,7 @@ export class WorkflowsService {
         conversation.id,
         ChatRole.USER,
         userMessage,
-        undefined,
+        userMessageMetadata,
         attachments,
       );
 
@@ -1221,7 +1196,7 @@ export class WorkflowsService {
       conversation.id,
       ChatRole.USER,
       userMessage,
-      undefined,
+      userMessageMetadata,
       attachments,
     );
 
@@ -1258,6 +1233,7 @@ export class WorkflowsService {
       const messages = agentResponse.messages || [];
       const lastMessage = messages[messages.length - 1]; // Último mensaje = respuesta del asistente
       let assistantMessageSaved = false;
+      let interactive: InteractiveMessage | undefined;
 
       // Alguien pudo intervenir la conversación mientras el agente generaba (p.ej. un echo de
       // la app de WhatsApp Business en coexistencia). La bandera se leyó al inicio y la
@@ -1277,10 +1253,21 @@ export class WorkflowsService {
         // mensaje, `lastMessage` es undefined y la versión anterior reventaba con TypeError.
         // La ejecución quedaba FAILED, Cloud Tasks reintentaba la ventana completa y se
         // volvía a pagar el LLM en cada intento, en vez de caer en el `else` de abajo.
+        // El bloque `[[opciones: …]]` se resuelve aquí, antes de guardar: lo que queda en el
+        // historial, lo que ve el panel y lo que mandan los workers sale de un solo lugar.
+        // Botones solo con WhatsApp y la bandera del super admin; si no, lista numerada.
+        const output = resolveAssistantOutput(lastMessage.content ?? '', {
+          interactiveAllowed:
+            channel === ConversationChannel.WHATSAPP && resolveWhatsappButtons(workflow.config),
+        });
+        lastMessage.content = output.content;
+        interactive = output.interactive;
+
         await this.conversationsService.addMessage(
           conversation.id,
           lastMessage.role.toUpperCase() as ChatRole,
-          lastMessage.content,
+          output.content,
+          interactive ? { interactive: interactive as unknown as Prisma.InputJsonObject } : undefined,
         );
         assistantMessageSaved = true;
 
@@ -1394,6 +1381,8 @@ export class WorkflowsService {
               skipped: 'hitl',
               suppressedMessages: agentResponse.messages ?? [],
             }),
+            // Lo lee el worker de WhatsApp para mandar botones/lista en vez del texto.
+            ...(interactive && { interactive }),
             conversationId: conversation.id,
           },
           cost: costUSD,
@@ -1898,10 +1887,13 @@ export class WorkflowsService {
 
           // 4. Guardar mensaje asistente
           if (assistantMessageBuilder) {
+            // El stream es del panel: nunca hay botones, pero el bloque `[[opciones: …]]`
+            // tampoco debe quedar crudo en el historial.
             await this.conversationsService.addMessage(
               conversation.id,
               ChatRole.ASSISTANT,
-              assistantMessageBuilder,
+              resolveAssistantOutput(assistantMessageBuilder, { interactiveAllowed: false })
+                .content,
             );
           }
 

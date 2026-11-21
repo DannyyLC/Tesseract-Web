@@ -119,6 +119,30 @@ export function MediaTab({ config, onChange }: Props) {
         />
       </div>
 
+      {/* Apagado por defecto y solo se guarda el `true`: es una capacidad que se habilita por
+          workflow. El cliente no puede tocarla (su PUT ya no acepta `config`). */}
+      <div className="space-y-3 rounded-xl border border-transparent p-4 transition-all duration-200 hover:border-border hover:shadow-sm">
+        <Switch
+          checked={config.whatsappButtons === true}
+          onChange={(v) =>
+            onChange(
+              v
+                ? setAtPath(config, ['whatsappButtons'], true)
+                : deleteAtPath(config, ['whatsappButtons']),
+            )
+          }
+          label={t('whatsappButtonsLabel')}
+          hint={t('whatsappButtonsHint')}
+        />
+        <div className="space-y-2 pl-11 text-xs text-text-secondary">
+          <p>{t('whatsappButtonsFormatIntro')}</p>
+          <pre className="whitespace-pre-wrap rounded-lg bg-surface-secondary p-3 font-mono text-[11px] text-text-primary">
+            {'[[opciones: Agendar cita || Ver precios || Hablar con asesor]]\n[[opciones: Mantenimiento 20,000 km :: Incluye frenos || Afinación]]'}
+          </pre>
+          <p>{t('whatsappButtonsFormatRules')}</p>
+        </div>
+      </div>
+
       <details className="rounded-xl border border-border p-4">
         <summary className="cursor-pointer text-sm font-medium text-text-primary">
           {t('userMessagesSummary')}

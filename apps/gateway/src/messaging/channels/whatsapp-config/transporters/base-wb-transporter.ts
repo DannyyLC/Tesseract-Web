@@ -1,5 +1,9 @@
 import { Logger } from 'winston';
 import { IWBTransporter, WBFile, WBSender, WBTemplate, WBTemplateVariables } from './wb-transporter.interface';
+import {
+  InteractiveMessage,
+  LIST_BUTTON_LABEL,
+} from '@/messaging/interactive-options/interactive-options';
 
 /** Pausa entre archivos para no pegarle a los límites de tasa del proveedor. */
 const FILE_SEND_DELAY_MS = 500;
@@ -8,6 +12,7 @@ export abstract class BaseWBTransporter implements IWBTransporter {
   constructor(protected readonly logger: Logger) {}
 
   abstract sendTxtMessage(sender: WBSender, to: string, text: string): Promise<void>;
+  abstract sendInteractive(sender: WBSender, to: string, message: InteractiveMessage): Promise<void>;
   abstract sendTemplate(sender: WBSender, to: string, template: WBTemplate): Promise<void>;
   protected abstract sendFile(sender: WBSender, to: string, file: WBFile): Promise<void>;
   protected abstract markMessageAsRead(sender: WBSender, messageId: string): Promise<void>;
@@ -71,6 +76,42 @@ export abstract class BaseWBTransporter implements IWBTransporter {
     });
 
     return components;
+  }
+
+  /**
+   * El objeto `interactive` de la Cloud API. YCloud lo reenvía tal cual en `sendDirectly`, así
+   * que es común. Los límites (3 botones, 10 filas, largos) ya los aplicó `planInteractive`.
+   */
+  protected buildInteractive(message: InteractiveMessage): object {
+    if (message.kind === 'buttons') {
+      return {
+        type: 'button',
+        body: { text: message.body },
+        action: {
+          buttons: message.options.map((option) => ({
+            type: 'reply',
+            reply: { id: option.id, title: option.title },
+          })),
+        },
+      };
+    }
+
+    return {
+      type: 'list',
+      body: { text: message.body },
+      action: {
+        button: LIST_BUTTON_LABEL,
+        sections: [
+          {
+            rows: message.options.map((option) => ({
+              id: option.id,
+              title: option.title,
+              ...(option.description && { description: option.description }),
+            })),
+          },
+        ],
+      },
+    };
   }
 
   /** WhatsApp exige `filename` para documentos; ambos proveedores usan `link` (no `url`). */

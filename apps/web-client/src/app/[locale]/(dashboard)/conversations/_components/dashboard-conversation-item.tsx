@@ -9,6 +9,11 @@ import {
   BellRing,
   ShieldBan,
   Pencil,
+  Hand,
+  CircleCheck,
+  CircleDot,
+  Circle,
+  type LucideIcon,
 } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 import { useState } from 'react';
@@ -49,37 +54,38 @@ export default function DashboardConversationItem({
     }
   };
 
-  const getStatusConfig = (status: string, isHITL: boolean) => {
+  // Texto con color e ícono, sin píldora de fondo: en el listado las píldoras competían con
+  // el título y se leían como botones.
+  const getStatusConfig = (
+    status: string,
+    isHITL: boolean,
+  ): { label: string; textColor: string; icon: LucideIcon } => {
     if (isHITL)
       return {
         label: t('statusIntervened'),
-        color: 'bg-warning-500',
         textColor: 'text-warning-500',
-        bg: 'bg-warning-500/10',
+        icon: Hand,
       };
 
     switch (status.toUpperCase()) {
       case 'CLOSED':
         return {
           label: t('statusClosedLabel'),
-          color: 'bg-neutral-400',
           textColor: 'text-neutral-400',
-          bg: 'bg-neutral-400/10',
+          icon: CircleCheck,
         };
       case 'ACTIVE':
       case 'OPEN':
         return {
           label: t('statusActiveLabel'),
-          color: 'bg-success-500',
           textColor: 'text-success-500',
-          bg: 'bg-success-500/10',
+          icon: CircleDot,
         };
       default:
         return {
           label: status,
-          color: 'bg-info',
           textColor: 'text-info',
-          bg: 'bg-info/10',
+          icon: Circle,
         };
     }
   };
@@ -191,14 +197,11 @@ export default function DashboardConversationItem({
                     )}
                   </div>
 
-                  {/* Minimal Status Dot */}
-                  <div className="flex items-center gap-1.5 rounded-full bg-surface-secondary px-2 py-0.5">
-                    <div
-                      className={`h-1.5 w-1.5 rounded-full ${statusConfig.color.replace('text-', 'bg-')}`}
-                    />
-                    <span
-                      className={`text-[10px] font-medium uppercase tracking-wide ${statusConfig.textColor}`}
-                    >
+                  <div
+                    className={`flex shrink-0 items-center gap-1 ${statusConfig.textColor}`}
+                  >
+                    <statusConfig.icon size={12} />
+                    <span className="text-[10px] font-medium uppercase tracking-wide">
                       {statusConfig.label}
                     </span>
                   </div>
@@ -219,15 +222,12 @@ export default function DashboardConversationItem({
                       conversación —o irse a Contactos— para entender por qué está muerta. */}
                   {conversation.endUserBlockedAt && (
                     <div
-                      className="flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5"
-                      style={{ backgroundColor: 'var(--badge-danger-bg)' }}
+                      className="flex shrink-0 items-center gap-1"
+                      style={{ color: 'var(--badge-danger-text)' }}
                       title={t('blockTitle')}
                     >
-                      <ShieldBan size={10} style={{ color: 'var(--badge-danger-text)' }} />
-                      <span
-                        className="text-[10px] font-medium uppercase tracking-wide"
-                        style={{ color: 'var(--badge-danger-text)' }}
-                      >
+                      <ShieldBan size={12} />
+                      <span className="text-[10px] font-medium uppercase tracking-wide">
                         {t('blockedBadge')}
                       </span>
                     </div>
