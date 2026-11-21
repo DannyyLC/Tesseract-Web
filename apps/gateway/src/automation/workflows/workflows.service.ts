@@ -77,7 +77,6 @@ import { TokenUsage } from '../llm-models/dto/types';
 import { ToolsService } from '../tools/core/tools.service';
 import {
   assertMaxTokensWithinCategory,
-  touchesCategoryCeiling,
 } from './category-token-ceiling';
 import { selectMessagesToArchive } from './compaction-window';
 import { collectConfiguredModels, resolveContextWindowBudget } from './context-window-budget';
@@ -710,50 +709,16 @@ export class WorkflowsService {
     // 1. Verificar que existe y pertenece a la organización
     const existing = await this.findOne(organizationId, workflowId);
 
-    // 2. Validar config si se está actualizando
-    if (dto.config) {
-      await this.validateConfig(dto.config);
-    }
-
-    // El par se resuelve contra lo guardado: si la edición manda solo uno de los dos
-    // campos, el otro sigue siendo el que ya tenía el workflow. `findOne` no trae el
-    // tope guardado (es un método de UI), así que se lee aparte y solo cuando hace falta.
-    if (touchesCategoryCeiling(dto)) {
-      const stored = await this.prisma.workflow.findUniqueOrThrow({
-        where: { id: workflowId },
-        select: { category: true, maxHistoryTokens: true },
-      });
-
-      assertMaxTokensWithinCategory({
-        category: this.mapDbWorkflowCategoryToShared(dto.category ?? stored.category),
-        maxHistoryTokens: dto.maxHistoryTokens ?? stored.maxHistoryTokens,
-      });
-    }
-
-    // 3. Actualizar (incrementando versión)
+    // 2. Actualizar (incrementando versión). Solo los campos que el cliente puede tocar;
+    // ver `UpdateWorkflowDto`.
     const workflow = await this.prisma.workflow.update({
       where: { id: workflowId },
       data: {
         name: dto.name,
         description: dto.description,
-        category: dto.category,
-        maxHistoryTokens: dto.maxHistoryTokens,
-        config: dto.config as unknown as Prisma.InputJsonObject,
         isActive: dto.isActive,
-        isPaused: dto.isPaused,
-        schedule: dto.schedule,
         timezone: dto.timezone,
-        timeout: dto.timeout,
-        maxRetries: dto.maxRetries,
-        triggerType: dto.triggerType ? [dto.triggerType.toUpperCase() as TriggerType] : undefined,
-        version: existing.version + 1, // Incrementar versión
-        // Actualizar tags si se proporcionaron
-        ...(dto.tagIds && {
-          tags: {
-            set: [], // Limpiar tags actuales
-            connect: dto.tagIds.map((id) => ({ id })), // Conectar nuevos
-          },
-        }),
+        version: existing.version + 1,
       },
       include: {
         tags: true,

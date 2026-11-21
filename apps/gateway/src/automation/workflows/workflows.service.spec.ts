@@ -216,41 +216,46 @@ describe('WorkflowsService', () => {
     const orgId = 'org1';
     const wfId = 'wf1';
 
-    it('should update workflow successfully', async () => {
+    it('actualiza solo los campos que el cliente puede tocar', async () => {
       prisma.workflow.findFirst = jest.fn().mockResolvedValue({ id: wfId, version: 1 });
       prisma.workflow.update = jest.fn().mockResolvedValue({ id: wfId, version: 2 });
 
-      const updateDto = {
+      const result = await service.update(orgId, wfId, {
         name: 'Updated',
-        config: {
-          type: 'agent',
-          graph: { type: 'react' },
-          agents: { agent1: { model: 'gpt-4o' } },
-          models: [{ name: 'gpt-4o' }],
-        },
-        tagIds: ['tag2'],
-      };
-      const result = await service.update(orgId, wfId, updateDto as any);
+        description: 'Nueva descripción',
+        isActive: false,
+        timezone: null,
+      });
 
-      expect(prisma.workflow.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: wfId },
-          data: expect.objectContaining({
-            name: 'Updated',
-            version: 2,
-            tags: { set: [], connect: [{ id: 'tag2' }] },
-          }),
-        }),
-      );
+      expect(prisma.workflow.update).toHaveBeenCalledWith({
+        where: { id: wfId },
+        data: {
+          name: 'Updated',
+          description: 'Nueva descripción',
+          isActive: false,
+          timezone: null,
+          version: 2,
+        },
+        include: { tags: true },
+      });
       expect(result.version).toBe(2);
     });
 
-    it('should throw Error if config validation fails during update', async () => {
+    it('ignora config y demás campos de super admin aunque lleguen por fuera del DTO', async () => {
       prisma.workflow.findFirst = jest.fn().mockResolvedValue({ id: wfId, version: 1 });
-      const updateDto = { config: { models: 'not-an-array' } };
-      await expect(service.update(orgId, wfId, updateDto as any)).rejects.toThrow(
-        InvalidWorkflowConfigException,
-      );
+      prisma.workflow.update = jest.fn().mockResolvedValue({ id: wfId, version: 2 });
+
+      await service.update(orgId, wfId, {
+        name: 'Updated',
+        config: { interactiveButtons: true },
+        category: 'ADVANCED',
+        tagIds: ['tag-de-otra-org'],
+      } as any);
+
+      const data = (prisma.workflow.update as jest.Mock).mock.calls[0][0].data;
+      expect(data).not.toHaveProperty('config');
+      expect(data).not.toHaveProperty('category');
+      expect(data).not.toHaveProperty('tags');
     });
   });
 

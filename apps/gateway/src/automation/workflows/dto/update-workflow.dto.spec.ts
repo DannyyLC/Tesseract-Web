@@ -38,3 +38,29 @@ describe('UpdateWorkflowDto — timezone', () => {
     expect(await validateTimezone('Mexico City')).not.toEqual([]);
   });
 });
+
+describe('UpdateWorkflowDto — campos permitidos al cliente', () => {
+  const validateBody = (body: Record<string, unknown>) =>
+    validate(plainToInstance(UpdateWorkflowDto, body), {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+
+  it('acepta lo que manda el modal de edición', async () => {
+    expect(
+      await validateBody({ name: 'Agente de ventas', description: 'Y', isActive: true, timezone: null }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['config', { agents: {} }],
+    ['category', 'ADVANCED'],
+    ['maxHistoryTokens', 999999],
+    ['tagIds', ['t1']],
+    ['timeout', 1],
+    ['triggerType', 'cron'],
+  ])('rechaza %s: solo lo configura el super admin', async (field, value) => {
+    const errors = await validateBody({ [field]: value });
+    expect(errors.map((e) => e.property)).toContain(field);
+  });
+});
