@@ -708,9 +708,10 @@ export class AuthService {
     // La etiqueta lleva el email para que la app autenticadora muestre algo legible.
     const { otpauthUrl, base32Secret } = this.twoFactorService.generateSetup(user.email);
 
+    // Se guarda cifrado; el QR y el secreto en claro solo viajan en esta respuesta.
     await this.prisma.user.update({
       where: { id: userId },
-      data: { twoFactorPendingSecret: base32Secret },
+      data: { twoFactorPendingSecret: await this.twoFactorService.sealSecret(userId, base32Secret) },
     });
 
     const qr = await qrcode.toDataURL(otpauthUrl);
@@ -736,7 +737,11 @@ export class AuthService {
 
     // Se valida contra el secreto en pruebas: el activo todavía no existe, y un
     // código de respaldo no puede dar de alta un autenticador nuevo.
-    const delta = this.twoFactorService.verifyTotp(user.twoFactorPendingSecret, authCode);
+    const pendingSecret = await this.twoFactorService.openSecret(
+      userId,
+      user.twoFactorPendingSecret,
+    );
+    const delta = this.twoFactorService.verifyTotp(pendingSecret, authCode);
     if (delta === null) {
       return null;
     }
@@ -744,7 +749,9 @@ export class AuthService {
     await this.prisma.user.update({
       where: { id: userId },
       data: {
-        twoFactorSecret: user.twoFactorPendingSecret,
+        // Se vuelve a cifrar en vez de copiar el valor: cubre un alta iniciada antes del
+        // cifrado, cuyo secreto en pruebas sigue en claro.
+        twoFactorSecret: await this.twoFactorService.sealSecret(userId, pendingSecret),
         twoFactorEnabled: true,
         twoFactorPendingSecret: null,
         // El código del alta queda gastado: no vale para volver a entrar.

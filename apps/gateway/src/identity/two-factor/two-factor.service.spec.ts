@@ -2,6 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Secret, TOTP } from 'otpauth';
 import { PrismaService } from '@/platform/database/prisma.service';
+import { KmsService } from '@/automation/tools/core/kms.service';
+import { SecretFieldsCipher } from '@/automation/tools/core/secret-fields-cipher.service';
 import { TwoFactorService } from './two-factor.service';
 import { BackupCodeUtil } from './utils/backup-code.util';
 import { TOTP_PERIOD } from './two-factor.constants';
@@ -30,6 +32,24 @@ describe('TwoFactorService', () => {
     info: jest.fn(),
   };
 
+  /**
+   * KMS falso pero estricto con el AAD, como el real: descifrar con otro contexto falla. Así el
+   * test ejercita el SecretFieldsCipher de verdad y no solo un mock que devuelve lo que recibe.
+   */
+  const fakeKms = {
+    encrypt: jest.fn((plaintext: string, aad?: string) =>
+      Promise.resolve(Buffer.from(JSON.stringify({ plaintext, aad })).toString('base64')),
+    ),
+    decrypt: jest.fn((ciphertext: string, aad?: string) => {
+      const sealed = JSON.parse(Buffer.from(ciphertext, 'base64').toString()) as {
+        plaintext: string;
+        aad?: string;
+      };
+      if (sealed.aad !== aad) return Promise.reject(new Error('Decryption failed'));
+      return Promise.resolve(sealed.plaintext);
+    }),
+  };
+
   /** Genera el código que la app autenticadora mostraría en un momento dado. */
   const codeAt = (base32Secret: string, timestamp: number) =>
     new TOTP({ period: TOTP_PERIOD, secret: Secret.fromBase32(base32Secret) }).generate({
@@ -40,6 +60,8 @@ describe('TwoFactorService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TwoFactorService,
+        SecretFieldsCipher,
+        { provide: KmsService, useValue: fakeKms },
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: WINSTON_MODULE_PROVIDER, useValue: mockLogger },
       ],
@@ -102,22 +124,82 @@ describe('TwoFactorService', () => {
     });
   });
 
+  describe('cifrado de la semilla', () => {
+    const secret = new Secret({ size: 20 }).base32;
+
+    it('sealSecret no deja la semilla en claro y openSecret la recupera', async () => {
+      const sealed = await service.sealSecret('u1', secret);
+      expect(sealed.startsWith('kms:v1:')).toBe(true);
+      expect(sealed).not.toContain(secret);
+      expect(await service.openSecret('u1', sealed)).toBe(secret);
+    });
+
+    it('el ciphertext de un usuario no se abre como si fuera de otro', async () => {
+      const sealed = await service.sealSecret('u1', secret);
+      await expect(service.openSecret('u2', sealed)).rejects.toThrow();
+    });
+
+    it('un valor sin prefijo (anterior al cifrado) se devuelve tal cual', async () => {
+      expect(await service.openSecret('u1', secret)).toBe(secret);
+    });
+  });
+
   describe('verifySecondFactor con TOTP', () => {
     const secret = new Secret({ size: 20 }).base32;
 
-    it('acepta un código válido y registra el paso consumido', async () => {
+    it('acepta un código válido contra la semilla cifrada y registra el paso consumido', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue({
-        twoFactorSecret: secret,
+        twoFactorSecret: await service.sealSecret('u1', secret),
         twoFactorLastUsedStep: null,
       });
 
       const result = await service.verifySecondFactor('u1', codeAt(secret, Date.now()));
 
       expect(result).toBe(true);
+      // Ya estaba cifrada: solo se registra el paso, no se vuelve a escribir la semilla.
       expect(mockPrismaService.user.update).toHaveBeenCalledWith({
         where: { id: 'u1' },
         data: { twoFactorLastUsedStep: Math.floor(Date.now() / 1000 / TOTP_PERIOD) },
       });
+    });
+
+    it('una semilla en claro (anterior al cifrado) se acepta y se guarda cifrada', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        twoFactorSecret: secret,
+        twoFactorLastUsedStep: null,
+      });
+
+      expect(await service.verifySecondFactor('u1', codeAt(secret, Date.now()))).toBe(true);
+
+      const { data } = mockPrismaService.user.update.mock.calls[0][0] as {
+        data: { twoFactorSecret: string; twoFactorLastUsedStep: number };
+      };
+      expect(data.twoFactorSecret.startsWith('kms:v1:')).toBe(true);
+      expect(await service.openSecret('u1', data.twoFactorSecret)).toBe(secret);
+    });
+
+    it('si KMS falla al migrar, el login pasa igual y la semilla queda como estaba', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        twoFactorSecret: secret,
+        twoFactorLastUsedStep: null,
+      });
+      fakeKms.encrypt.mockRejectedValueOnce(new Error('Encryption failed'));
+
+      expect(await service.verifySecondFactor('u1', codeAt(secret, Date.now()))).toBe(true);
+      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+        where: { id: 'u1' },
+        data: { twoFactorLastUsedStep: Math.floor(Date.now() / 1000 / TOTP_PERIOD) },
+      });
+    });
+
+    it('un código inválido no migra la semilla', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        twoFactorSecret: secret,
+        twoFactorLastUsedStep: null,
+      });
+
+      expect(await service.verifySecondFactor('u1', '000000')).toBe(false);
+      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
     });
 
     it('rechaza reutilizar un código ya consumido dentro de su ventana', async () => {

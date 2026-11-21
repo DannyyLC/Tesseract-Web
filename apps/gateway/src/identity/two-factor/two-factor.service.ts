@@ -4,6 +4,10 @@ import { Secret, TOTP } from 'otpauth';
 import { Logger } from 'winston';
 import { PrismaService } from '@/platform/database/prisma.service';
 import {
+  ENCRYPTED_PREFIX,
+  SecretFieldsCipher,
+} from '@/automation/tools/core/secret-fields-cipher.service';
+import {
   BACKUP_CODE_COUNT,
   TOTP_ISSUER,
   TOTP_PERIOD,
@@ -13,6 +17,13 @@ import {
 import { BackupCodeUtil } from './utils/backup-code.util';
 
 /** Lo que necesita el front para dar de alta el 2FA en su app autenticadora. */
+/**
+ * Campo con que se ata el ciphertext (AAD de KMS) junto con el id del usuario. Es el mismo para
+ * `twoFactorPendingSecret` y `twoFactorSecret` a propósito: los dos guardan la semilla TOTP del
+ * mismo usuario, y así el alta puede promover uno al otro sin descifrar y volver a cifrar.
+ */
+const SECRET_AAD_FIELD = 'twoFactorSecret';
+
 export interface TwoFactorSetup {
   /** URL `otpauth://` que se codifica en el QR. */
   otpauthUrl: string;
@@ -33,7 +44,67 @@ export class TwoFactorService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
+    private readonly cipher: SecretFieldsCipher,
   ) {}
+
+  /**
+   * Cifra la semilla TOTP con KMS para guardarla en `twoFactorSecret` o
+   * `twoFactorPendingSecret`.
+   *
+   * Con la semilla en claro, una copia de la base bastaba para generar códigos válidos de
+   * cualquier usuario: el segundo factor dejaba de serlo. El ciphertext queda atado al usuario
+   * (AAD), así que copiarlo a otra fila no descifra.
+   */
+  async sealSecret(userId: string, base32Secret: string): Promise<string> {
+    const sealed = await this.cipher.encryptFields(
+      { [SECRET_AAD_FIELD]: base32Secret },
+      [SECRET_AAD_FIELD],
+      this.aadContext(userId),
+    );
+    return sealed[SECRET_AAD_FIELD];
+  }
+
+  /**
+   * La semilla en claro a partir de lo guardado. Un valor sin el prefijo `kms:v1:` es de antes
+   * del cifrado y se devuelve tal cual; `verifySecondFactor` lo vuelve a guardar cifrado.
+   * Si KMS falla, lanza: no se valida un código contra un secreto vacío.
+   */
+  async openSecret(userId: string, stored: string): Promise<string> {
+    const opened = await this.cipher.decryptFields(
+      { [SECRET_AAD_FIELD]: stored },
+      [SECRET_AAD_FIELD],
+      this.aadContext(userId),
+    );
+    return opened[SECRET_AAD_FIELD];
+  }
+
+  /**
+   * Un secreto guardado antes del cifrado se cifra con el primer código válido: así se migra
+   * solo, sin un script que necesite acceso a KMS y a la base a la vez.
+   *
+   * Es de mejor esfuerzo: si KMS falla, el código ya era válido y el usuario entra igual; el
+   * secreto queda en claro y se reintenta en su siguiente login. Bloquear la entrada por no
+   * poder migrar sería peor que dejarlo un turno más como estaba.
+   */
+  private async migrateLegacySecret(
+    userId: string,
+    stored: string,
+    secret: string,
+  ): Promise<{ twoFactorSecret?: string }> {
+    if (stored.startsWith(ENCRYPTED_PREFIX)) return {};
+    try {
+      return { twoFactorSecret: await this.sealSecret(userId, secret) };
+    } catch (error) {
+      this.logger.warn(`2FA: no se pudo cifrar el secreto heredado de userId=${userId}`, {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return {};
+    }
+  }
+
+  private aadContext(userId: string): string {
+    return `user:${userId}`;
+  }
 
   /**
    * Genera un secreto nuevo y la URL `otpauth://` correspondiente.
@@ -110,7 +181,8 @@ export class TwoFactorService {
       return false;
     }
 
-    const delta = this.verifyTotp(user.twoFactorSecret, code);
+    const secret = await this.openSecret(userId, user.twoFactorSecret);
+    const delta = this.verifyTotp(secret, code);
     if (delta === null) {
       this.logger.warn(`2FA: código TOTP inválido para userId=${userId}`);
       return false;
@@ -126,7 +198,10 @@ export class TwoFactorService {
 
     await this.prisma.user.update({
       where: { id: userId },
-      data: { twoFactorLastUsedStep: step },
+      data: {
+        twoFactorLastUsedStep: step,
+        ...(await this.migrateLegacySecret(userId, user.twoFactorSecret, secret)),
+      },
     });
 
     return true;
