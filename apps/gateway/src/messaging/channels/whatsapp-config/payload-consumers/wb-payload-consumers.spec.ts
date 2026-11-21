@@ -362,6 +362,102 @@ describe('WhatsApp payload consumers', () => {
       expect(mediaProcessing.processIncomingAttachments).not.toHaveBeenCalled();
     });
 
+    describe('botones, plantillas y anuncios', () => {
+      const providers = [
+        ['YCloud', ycloud],
+        ['Meta', meta],
+      ] as const;
+
+      it.each(providers)('%s: un toque en botón llega como su título', async (_name, from) => {
+        const interpreted = await (
+          await from({
+            type: 'interactive',
+            context: { id: 'wamid.botones' },
+            interactive: { type: 'button_reply', button_reply: { id: 'opt_1', title: 'Agendar cita' } },
+          })
+        ).getInterpretedMessage();
+
+        expect(interpreted).toEqual({
+          text: 'Agendar cita',
+          selection: {
+            source: 'button_reply',
+            id: 'opt_1',
+            title: 'Agendar cita',
+            contextMessageId: 'wamid.botones',
+          },
+        });
+      });
+
+      it.each(providers)('%s: una fila de lista llega como su título', async (_name, from) => {
+        const interpreted = await (
+          await from({
+            type: 'interactive',
+            interactive: {
+              type: 'list_reply',
+              list_reply: { id: 'opt_3', title: 'Afinación', description: 'Bujías' },
+            },
+          })
+        ).getInterpretedMessage();
+
+        expect(interpreted.text).toBe('Afinación');
+        expect(interpreted.selection).toMatchObject({ source: 'list_reply', id: 'opt_3' });
+      });
+
+      it('un botón de plantilla llega como su texto, con el payload de id', async () => {
+        const interpreted = await (
+          await meta({ type: 'button', button: { payload: 'CONFIRMAR', text: 'Sí, confirmo' } })
+        ).getInterpretedMessage();
+
+        expect(interpreted.text).toBe('Sí, confirmo');
+        expect(interpreted.selection).toMatchObject({ source: 'template_button', id: 'CONFIRMAR' });
+        expect(interpreted.notice).toBeUndefined();
+      });
+
+      it('abrir el chat sin escribir (request_welcome) le llega al agente como marcador', async () => {
+        expect(await (await meta({ type: 'request_welcome' })).getInterpretedMessage()).toEqual({
+          text: '[El cliente abrió el chat sin escribir nada]',
+        });
+      });
+
+      it.each(providers)('%s: el mensaje de un anuncio lleva su título como contexto', async (_name, from) => {
+        const interpreted = await (
+          await from({
+            type: 'text',
+            text: { body: 'Hola, quiero más información' },
+            referral: { source_type: 'ad', headline: 'Servicio 20,000 km a $3,450', ctwa_clid: 'x' },
+          })
+        ).getInterpretedMessage();
+
+        expect(interpreted).toEqual({
+          text: 'Hola, quiero más información',
+          placeholder: '[Llegó desde el anuncio: "Servicio 20,000 km a $3,450"]',
+        });
+      });
+
+      it('un anuncio sin título también se marca, y se suma al marcador del medio', async () => {
+        const interpreted = await (
+          await ycloud({ type: 'sticker', referral: { source_type: 'post' } })
+        ).getInterpretedMessage();
+        expect(interpreted.placeholder).toBe('[Llegó desde un anuncio] [Sticker]');
+      });
+
+      it('lo que no se sabe leer registra las llaves del mensaje, no sus valores', async () => {
+        const interpreted = await (
+          await meta({ type: 'interactive', interactive: { type: 'nfm_reply', nfm_reply: {} } })
+        ).getInterpretedMessage();
+
+        expect(interpreted.notice).toBe('formato no soportado');
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          'Tipo de mensaje de WhatsApp no manejado',
+          expect.objectContaining({
+            type: 'interactive',
+            interactiveType: 'nfm_reply',
+            messageKeys: ['id', 'interactive', 'type'],
+          }),
+        );
+      });
+    });
+
     it('no interpreta ni avisa un evento NotAllowed', async () => {
       const status = await build(MetaPayloadConsumer, {
         object: 'whatsapp_business_account',

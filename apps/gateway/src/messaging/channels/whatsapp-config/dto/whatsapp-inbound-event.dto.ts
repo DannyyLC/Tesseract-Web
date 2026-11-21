@@ -1,3 +1,5 @@
+import type { WBInboundFields } from '../payload-consumers/wb-payload-consumer.interface';
+
 export type WhatsAppEventType = 'whatsapp.inbound_message.received' | 'whatsapp.smb.message.echoes';
 
 export interface WhatsAppInboundEvent {
@@ -14,7 +16,7 @@ export interface WhatsAppInboundEvent {
   whatsappMessage?: WhatsAppSmbEchoMessage;
 }
 
-export interface WhatsAppInboundMessage {
+export interface WhatsAppInboundMessage extends WBInboundFields {
   id: string;
   wamid?: string;
   wabaId?: string;

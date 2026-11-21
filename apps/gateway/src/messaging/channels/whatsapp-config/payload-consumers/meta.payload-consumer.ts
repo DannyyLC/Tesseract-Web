@@ -11,6 +11,7 @@ import { BaseWBPayloadConsumer } from './base-wb-payload-consumer';
 import {
   EBMessageType,
   WBEventTypes,
+  WBInboundFields,
   WBMediaSource
 } from './wb-payload-consumer.interface';
 
@@ -132,6 +133,10 @@ export class MetaPayloadConsumer extends BaseWBPayloadConsumer<MetaWebhookPayloa
 
   protected imageCaption(): string | undefined {
     return this.message?.image?.caption;
+  }
+
+  protected inboundFields(): WBInboundFields | undefined {
+    return this.message;
   }
 
   /**

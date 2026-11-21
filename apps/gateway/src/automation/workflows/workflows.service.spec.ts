@@ -481,6 +481,88 @@ describe('WorkflowsService', () => {
         expect(result.id).toBe('exec1');
       });
 
+      describe('opciones [[opciones: …]] del agente', () => {
+        const raw = '¿Qué desea?\n[[opciones: Agendar || Precios]]';
+        const numbered = '¿Qué desea?\n\n1. Agendar\n2. Precios';
+        const whatsappData: any = {
+          getToNumber: () => '+525511111111',
+          getFromNumber: () => '+525522222222',
+          getMessageType: () => 'text',
+        };
+
+        const run = async (config: object, channel: 'WHATSAPP' | 'API') => {
+          prisma.workflow.findFirst = jest.fn().mockResolvedValue({ ...wfMock, config });
+          (mockCreditsService as any).canExecuteWorkflow = jest
+            .fn()
+            .mockResolvedValue({ allowed: true });
+          (mockExecutionsService as any).create = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).linkToConversation = jest.fn();
+          (mockExecutionsService as any).getByIdFull = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).updateStatus = jest.fn();
+          (mockExecutionsService as any).updateUsageStats = jest.fn();
+          const conversation = { id: 'conv1', isHumanInTheLoop: false };
+          (mockConversationsService as any).findOrCreateConversation = jest
+            .fn()
+            .mockResolvedValue(conversation);
+          (mockConversationsService as any).findOrCreateConversationFromWhatsAppMessage = jest
+            .fn()
+            .mockResolvedValue(conversation);
+          (mockConversationsService as any).getMessageHistory = jest.fn().mockResolvedValue([]);
+          (mockConversationsService as any).addMessage = jest.fn();
+          (mockAgentsService as any).execute = jest.fn().mockResolvedValue({
+            messages: [{ role: 'assistant', content: raw }],
+            metadata: {},
+          });
+
+          await service.execute(
+            orgId,
+            wfId,
+            { message: 'Hola' },
+            { channel, preProcessedAttachments: [] },
+            undefined,
+            channel === 'WHATSAPP' ? whatsappData : undefined,
+          );
+
+          const assistantSave = (mockConversationsService as any).addMessage.mock.calls.find(
+            (call: unknown[]) => call[1] === 'ASSISTANT',
+          );
+          const completed = (mockExecutionsService as any).updateStatus.mock.calls.find(
+            (call: unknown[]) => call[1] === 'COMPLETED',
+          );
+          return { assistantSave, result: completed?.[2]?.result };
+        };
+
+        it('WhatsApp con la bandera: guarda el texto numerado y deja los botones al worker', async () => {
+          const { assistantSave, result } = await run(
+            { ...wfMock.config, whatsappButtons: true },
+            'WHATSAPP',
+          );
+
+          expect(assistantSave[2]).toBe(numbered);
+          expect(assistantSave[3]).toEqual({ interactive: expect.objectContaining({ kind: 'buttons' }) });
+          expect(result.messages.at(-1).content).toBe(numbered);
+          expect(result.interactive).toMatchObject({ kind: 'buttons', body: '¿Qué desea?' });
+        });
+
+        it('WhatsApp sin la bandera: solo texto numerado, sin botones', async () => {
+          const { assistantSave, result } = await run(wfMock.config, 'WHATSAPP');
+
+          expect(assistantSave[2]).toBe(numbered);
+          expect(assistantSave[3]).toBeUndefined();
+          expect(result.interactive).toBeUndefined();
+        });
+
+        it('otro canal con la bandera: nunca botones, y la marca no queda cruda', async () => {
+          const { assistantSave, result } = await run(
+            { ...wfMock.config, whatsappButtons: true },
+            'API',
+          );
+
+          expect(assistantSave[2]).toBe(numbered);
+          expect(result.interactive).toBeUndefined();
+        });
+      });
+
       it('inyecta el token de intervención con alcance a la conversación en la tool human_handoff', async () => {
         prisma.workflow.findFirst = jest.fn().mockResolvedValue({
           ...wfMock,
@@ -685,10 +767,12 @@ describe('WorkflowsService', () => {
 
           await service.execute(orgId, wfId, { message: 'Hola' });
 
+          // Sin bloque de opciones no hay metadata de botones: el cuarto argumento va vacío.
           expect((mockConversationsService as any).addMessage).toHaveBeenCalledWith(
             'conv1',
             'ASSISTANT',
             'Respuesta del bot',
+            undefined,
           );
           const { result } = (mockExecutionsService as any).updateStatus.mock.calls[0][2];
           expect(result.skipped).toBeUndefined();

@@ -1,3 +1,4 @@
+import { InteractiveMessage } from '@/messaging/interactive-options/interactive-options';
 import { SecretFieldsCipher } from '@/automation/tools/core/secret-fields-cipher.service';
 import { ConversationsService } from '@/messaging/conversations/conversations.service';
 import {
@@ -528,6 +529,15 @@ export class WhatsappConfigService {
   async sendTextMessage(from: string, to: string, message: string): Promise<void> {
     const { transporter, sender } = await this.resolveTransporter(from);
     await transporter.sendTxtMessage(sender, to, await this.sanitizeOutput(message));
+  }
+
+  /** Botones o lista. El cuerpo pasa por el mismo saneado que el texto libre. */
+  async sendInteractiveMessage(from: string, to: string, message: InteractiveMessage): Promise<void> {
+    const { transporter, sender } = await this.resolveTransporter(from);
+    await transporter.sendInteractive(sender, to, {
+      ...message,
+      body: this.sanitizeOutput(message.body),
+    });
   }
 
   /** Marca como leídos los mensajes entrantes y dispara el "escribiendo...", vía el

@@ -7,9 +7,22 @@ import {
   EBMessageType,
   IWBPayloadConsumer,
   WBEventTypes,
+  WBInboundFields,
   WBInterpretedMessage,
   WBMediaSource,
 } from './wb-payload-consumer.interface';
+
+/**
+ * Marcadores para el historial, en el mismo estilo que `MEDIA_PLACEHOLDERS`: contexto para el
+ * LLM y para quien lee el panel, fijos en español.
+ */
+export const INBOUND_MARKERS = {
+  /** `request_welcome`: abrió el chat (desde un anuncio o un enlace) sin escribir nada. */
+  welcome: '[El cliente abrió el chat sin escribir nada]',
+  /** `referral`: el mensaje llegó desde un anuncio o una publicación de Meta. */
+  referral: (headline?: string) =>
+    headline ? `[Llegó desde el anuncio: "${headline}"]` : '[Llegó desde un anuncio]',
+} as const;
 import { WhatsAppConfig } from '@prisma/client';
 import { maskPhone } from '@/platform/common/utils/mask-phone';
 import { WorkflowsService } from '@/automation/workflows/workflows.service';
@@ -45,6 +58,8 @@ export abstract class BaseWBPayloadConsumer<TPayload> implements IWBPayloadConsu
   protected abstract rawMessageType(): string | undefined;
   protected abstract textBody(): string | undefined;
   protected abstract imageCaption(): string | undefined;
+  /** Botones, plantilla, anuncio y contexto: misma forma en ambos proveedores. */
+  protected abstract inboundFields(): WBInboundFields | undefined;
   /** Dónde bajar el audio; puede consultar al proveedor. `undefined` si el mensaje no lo trae. */
   abstract audioSource(): Promise<WBMediaSource | undefined>;
   /** Dónde bajar la imagen; puede consultar al proveedor. `undefined` si el mensaje no lo trae. */
@@ -58,6 +73,22 @@ export abstract class BaseWBPayloadConsumer<TPayload> implements IWBPayloadConsu
   async getInterpretedMessage(): Promise<WBInterpretedMessage> {
     // Acuses y otros eventos sin mensaje: no hay nada que interpretar ni que avisar.
     if (this.getWBEventType() === WBEventTypes.NotAllowed) return {};
+
+    const interpreted = await this.interpretByType();
+
+    // Un mensaje que llega desde un anuncio de Meta trae `referral` sea del tipo que sea
+    // (casi siempre texto: el mensaje predefinido de la campaña). El título del anuncio va
+    // como contexto para el agente y para quien lea el panel, antes de cualquier otro marcador.
+    const referral = this.inboundFields()?.referral;
+    if (referral) {
+      const marker = INBOUND_MARKERS.referral(referral.headline?.trim() || undefined);
+      interpreted.placeholder = [marker, interpreted.placeholder].filter(Boolean).join(' ');
+    }
+
+    return interpreted;
+  }
+
+  private async interpretByType(): Promise<WBInterpretedMessage> {
     const organizationId = this.associatedAccount.organizationId;
     const logContext = { 
       organizationId: organizationId, 
@@ -72,6 +103,30 @@ export abstract class BaseWBPayloadConsumer<TPayload> implements IWBPayloadConsu
     switch (this.rawMessageType()) {
       case 'text':
         return { text: this.textBody() };
+
+      case 'interactive':
+        return this.interpretInteractive();
+
+      case 'button': {
+        // Botón de respuesta rápida de una plantilla: `text` es lo que ve el cliente en su
+        // burbuja; `payload` lo definió quien creó la plantilla y puede ser un código.
+        const button = this.inboundFields()?.button;
+        const title = button?.text?.trim() || button?.payload?.trim();
+        if (!title) return this.unsupported();
+        return {
+          text: title,
+          selection: {
+            source: 'template_button',
+            id: button?.payload,
+            title,
+            contextMessageId: this.contextMessageId(),
+          },
+        };
+      }
+
+      case 'request_welcome':
+        // Sin esto el agente no se enteraba y el cliente que llegó del anuncio no recibía nada.
+        return { text: INBOUND_MARKERS.welcome };
 
       case 'image':
         // Con la imagen encendida solo se aprovecha el pie: la imagen en sí todavía no se
@@ -91,16 +146,59 @@ export abstract class BaseWBPayloadConsumer<TPayload> implements IWBPayloadConsu
       default:
         // Stickers, documentos, ubicaciones, contactos. Antes solo se registraba y el
         // usuario no recibía nada.
-        this.logger.warn('Tipo de mensaje de WhatsApp no manejado', {
-          ...logContext,
-          messageId,
-          type: this.rawMessageType(),
-        });
-        return {
-          notice: policy.messages.unsupportedFormat,
-          placeholder: mediaPlaceholder(this.rawMessageType()),
-        };
+        return this.unsupported();
     }
+  }
+
+  /** Toque en uno de nuestros botones (`button_reply`) o en una fila de lista (`list_reply`). */
+  private async interpretInteractive(): Promise<WBInterpretedMessage> {
+    const interactive = this.inboundFields()?.interactive;
+    const reply = interactive?.button_reply ?? interactive?.list_reply;
+    const title = reply?.title?.trim();
+    // Otros interactivos (formularios de Flows, `nfm_reply`) no traen un título que leer.
+    if (!title) return this.unsupported();
+
+    return {
+      text: title,
+      selection: {
+        source: interactive?.list_reply ? 'list_reply' : 'button_reply',
+        id: reply?.id,
+        title,
+        contextMessageId: this.contextMessageId(),
+      },
+    };
+  }
+
+  private contextMessageId(): string | undefined {
+    const context = this.inboundFields()?.context;
+    return context?.id || context?.message_id || undefined;
+  }
+
+  /**
+   * Lo que no se sabe leer: aviso al cliente y marcador en el historial. El log lleva las
+   * llaves del mensaje (nunca los valores, que son datos del cliente) para poder ver qué
+   * mandó el proveedor la próxima vez que algo nuevo llegue, como pasó con las campañas.
+   */
+  private async unsupported(): Promise<WBInterpretedMessage> {
+    const organizationId = this.associatedAccount.organizationId;
+    const { mediaPolicy: policy } = await this.workflowsService.getChannelPolicy(
+      organizationId,
+      this.associatedAccount.defaultWorkflowId || '',
+    );
+    const fields = this.inboundFields() as Record<string, unknown> | undefined;
+    this.logger.warn('Tipo de mensaje de WhatsApp no manejado', {
+      organizationId,
+      phoneNumber: this.associatedAccount.phoneNumber,
+      userNumber: maskPhone(this.getFromNumber()),
+      messageId: this.getWhatsappMessageId(),
+      type: this.rawMessageType(),
+      messageKeys: fields ? Object.keys(fields).sort() : [],
+      interactiveType: (fields?.interactive as { type?: string } | undefined)?.type,
+    });
+    return {
+      notice: policy.messages.unsupportedFormat,
+      placeholder: mediaPlaceholder(this.rawMessageType()),
+    };
   }
 
   private async interpretAudio(

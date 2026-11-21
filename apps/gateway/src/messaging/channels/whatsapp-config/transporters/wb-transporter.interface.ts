@@ -1,3 +1,4 @@
+import { InteractiveMessage } from '@/messaging/interactive-options/interactive-options';
 import { WhatsAppConfig } from '@tesseract/database';
 
 /** Valores válidos de `WhatsAppConfig.provider`: cada uno tiene su transporter. */
@@ -51,6 +52,8 @@ export interface WBFile {
 /** Envío saliente de WhatsApp, independiente del proveedor. */
 export interface IWBTransporter {
   sendTxtMessage(sender: WBSender, to: string, text: string): Promise<void>;
+  /** Botones de respuesta o lista. Solo dentro de la ventana de 24 h, como el texto libre. */
+  sendInteractive(sender: WBSender, to: string, message: InteractiveMessage): Promise<void>;
   sendTemplate(sender: WBSender, to: string, template: WBTemplate): Promise<void>;
   /** Envía los archivos en orden; uno que falle se registra y no detiene a los demás. */
   sendFiles(sender: WBSender, to: string, files: WBFile[]): Promise<void>;
