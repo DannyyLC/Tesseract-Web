@@ -1230,9 +1230,9 @@
     "lastMessageTitle": "Último mensaje de la conversación",
     "lastMessageAtTitle": "Cuándo llegó el último mensaje",
     "lastMessageNoText": "Adjunto sin texto",
-    "lastMessageAuthorClient": "Cliente",
-    "lastMessageAuthorAi": "Asistente IA",
-    "lastMessageAuthorYou": "Tú"
+    "lastMessageAuthorClient": "Cliente:",
+    "lastMessageAuthorAi": "Asistente:",
+    "lastMessageAuthorYou": "Tú:"
   },
   "ApiKeys": {
     "heading": "API Keys",
