@@ -23,6 +23,11 @@ export interface UserPayload {
   role: string; // User role: owner, admin, viewer
   organizationId: string; // Organization ID
   rememberMe?: boolean; // Remember Me flag
+  /**
+   * Si la cuenta tiene el segundo factor activo. Lo pone `JwtStrategy` desde la base en cada
+   * petición; nunca viaja dentro del token.
+   */
+  twoFactorEnabled?: boolean;
   iat?: number; // Issued At
   exp?: number; // Expiration
 }

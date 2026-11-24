@@ -33,6 +33,7 @@ export class EmailService {
   private emailPasswordResetTemplate: BilingualTemplate;
   private emailOrganizationExistsTemplate: BilingualTemplate;
   private emailAccountExistsTemplate: BilingualTemplate;
+  private superAdminInvitationTemplate: BilingualTemplate;
   private emailServiceRequestTemplate: handlebars.TemplateDelegate;
   // Alerta interna de un cron, sin request-context de locale, específica del régimen
   // fiscal mexicano (CFDI/SAT) — se deja en español a propósito, no es contenido bilingüe.
@@ -63,6 +64,10 @@ export class EmailService {
     this.emailVerificationTemplate = new BilingualTemplate(
       this.loadTemplate('email_verification_view.hbs'),
       this.loadTemplate('email_verification_view_en.hbs'),
+    );
+    this.superAdminInvitationTemplate = new BilingualTemplate(
+      this.loadTemplate('super_admin_invitation.hbs'),
+      this.loadTemplate('super_admin_invitation_en.hbs'),
     );
     this.emailInvitationTemplate = new BilingualTemplate(
       this.loadTemplate('email_invitation_view.hbs'),
@@ -151,6 +156,34 @@ export class EmailService {
         `sendOrganizationInvitationToEmail >> Error enviando email a ${email}: ${errorMessage}`,
       );
       return null;
+    }
+  }
+
+  /**
+   * Invitación al equipo de soporte (super admin). El enlace lleva el token en claro: es la única
+   * vez que existe fuera del correo, porque en la base solo queda su hash.
+   *
+   * @returns si se pudo entregar al SMTP.
+   */
+  async sendSuperAdminInvitation(
+    email: string,
+    params: { name: string; inviterName: string; inviteUrl: string; expiresInHours: number },
+    locale: SupportedLocale = DEFAULT_LOCALE,
+  ): Promise<boolean> {
+    try {
+      await this.transporter.sendMail({
+        to: email,
+        subject:
+          locale === 'en'
+            ? 'Invitation to the Tesseract support team'
+            : 'Invitación al equipo de soporte de Tesseract',
+        html: this.superAdminInvitationTemplate.render(locale, params),
+      });
+      return true;
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(`sendSuperAdminInvitation >> Error enviando la invitación: ${errorMessage}`);
+      return false;
     }
   }
 

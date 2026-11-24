@@ -24,6 +24,7 @@ import {
   UpdateTemplateDto,
   UpdateAdminWhatsappConfigDto,
 } from '../../dto';
+import { RequireSecondFactor } from '@/identity/two-factor/second-factor.guard';
 
 /**
  * Canales de WhatsApp de una organización, para el super admin — tab "Canales" en
@@ -142,6 +143,7 @@ export class WhatsappConfigAdminController {
   }
 
   @Delete(':configId')
+  @RequireSecondFactor()
   @ApiOperation({ summary: 'Eliminar un número (borra también sus templates, en cascada)' })
   async remove(
     @Param('id') organizationId: string,

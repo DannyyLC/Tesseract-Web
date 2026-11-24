@@ -37,6 +37,12 @@ import { DEFAULT_LOCALE, SupportedLocale } from '@/platform/common/types/locale.
 import { TwoFactorService } from '@/identity/two-factor/two-factor.service';
 import { errorMessage } from '@/platform/common/utils/error-message';
 
+
+/**
+ * Horas que dura la sesión de un super admin sin renovarse. Cada renovación la extiende, así que
+ * una sesión en uso no se corta; una olvidada abierta caduca en este plazo.
+ */
+export const SUPER_ADMIN_SESSION_HOURS = 8;
 /**
  * AuthService maneja toda la lógica de autenticación JWT
  */
@@ -70,13 +76,15 @@ export class AuthService {
 
     // 1. Validar credenciales y obtener usuario con organización
     const { user, organization } = await this.validateUser(dto.email, dto.password);
+    // Un super admin nunca se queda recordado: ver `SUPER_ADMIN_SESSION_HOURS`.
+    const rememberMe = user.role === UserRole.SUPER_ADMIN ? false : dto.rememberMe;
     const payload: UserPayload = {
       sub: user.id,
       email: user.email,
       name: user.name,
       role: user.role,
       organizationId: organization.id,
-      rememberMe: dto.rememberMe,
+      rememberMe,
     };
     // 2. Si 2FA no está habilitado, login directo
     if (!user.twoFactorEnabled) {
@@ -87,7 +95,7 @@ export class AuthService {
         user.name,
         user.role,
         organization.id,
-        dto.rememberMe,
+        rememberMe,
       );
       // Actualizar lastLoginAt
       await this.prisma.user.update({
@@ -101,7 +109,7 @@ export class AuthService {
         status: 'complete' as const,
         // El controlador decide con esto si la cookie de refresh dura 30 días o la sesión.
         // Antes no se devolvía y en el login directo "Recordarme" nunca surtía efecto.
-        rememberMe: dto.rememberMe ?? false,
+        rememberMe: rememberMe ?? false,
         user: {
           id: user.id,
           name: user.name,
@@ -453,6 +461,10 @@ export class AuthService {
     prismaClient?: Prisma.TransactionClient, // Optional transaction client
   ) {
     const prisma = prismaClient ?? this.prisma;
+    // La cuenta de super admin ve los datos de todas las organizaciones: su sesión no se recuerda
+    // y caduca tras unas horas sin renovarse, en vez de los 7/30 días de un usuario normal.
+    const isSuperAdmin = role === UserRole.SUPER_ADMIN;
+    if (isSuperAdmin) rememberMe = false;
     // 1. Crear payload para el JWT
     const payload: UserPayload = {
       sub: userId,
@@ -471,9 +483,11 @@ export class AuthService {
     });
 
     // 3. Generar refresh token (larga duración)
-    const refreshExpiresIn = rememberMe
-      ? '30d'
-      : (this.configService.get('JWT_REFRESH_EXPIRES_IN') ?? '7d');
+    const refreshExpiresIn = isSuperAdmin
+      ? `${SUPER_ADMIN_SESSION_HOURS}h`
+      : rememberMe
+        ? '30d'
+        : (this.configService.get('JWT_REFRESH_EXPIRES_IN') ?? '7d');
     const refreshToken = this.jwtService.sign(payload, {
       secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
       expiresIn: refreshExpiresIn,
@@ -487,7 +501,11 @@ export class AuthService {
 
     // 6. Guardar refresh token en la base de datos
     const expiresAtDate = new Date();
-    expiresAtDate.setDate(expiresAtDate.getDate() + (rememberMe ? 30 : 7));
+    if (isSuperAdmin) {
+      expiresAtDate.setHours(expiresAtDate.getHours() + SUPER_ADMIN_SESSION_HOURS);
+    } else {
+      expiresAtDate.setDate(expiresAtDate.getDate() + (rememberMe ? 30 : 7));
+    }
 
     await prisma.refreshToken.create({
       data: {

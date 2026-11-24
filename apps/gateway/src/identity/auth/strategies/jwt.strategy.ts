@@ -107,6 +107,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       organizationId: user.organization.id,
       organizationName: user.organization.name,
       plan: user.organization.plan,
+      twoFactorEnabled: user.twoFactorEnabled,
     };
   }
 }

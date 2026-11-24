@@ -79,6 +79,26 @@ export enum ErrorCode {
    */
   MAX_API_KEYS_EXCEEDED = 'AUTH_1010',
 
+  /**
+   * Un super admin sin segundo factor activo intentó usar el panel de administración. El 2FA es
+   * obligatorio para ese rol: puede ver los datos de todas las organizaciones.
+   * HTTP Status: 403 Forbidden
+   */
+  SUPER_ADMIN_2FA_REQUIRED = 'AUTH_1011',
+
+  /**
+   * La acción es crítica y pide confirmar con el código del segundo factor (header
+   * `X-Second-Factor`). El front lo pide en un modal y reintenta.
+   * HTTP Status: 403 Forbidden
+   */
+  SECOND_FACTOR_REQUIRED = 'AUTH_1012',
+
+  /**
+   * Se mandó un código de segundo factor para confirmar la acción, pero no es válido (o ya se usó).
+   * HTTP Status: 403 Forbidden
+   */
+  SECOND_FACTOR_INVALID = 'AUTH_1013',
+
   // ============================================
   // 2000-2999: WORKFLOWS
   // ============================================

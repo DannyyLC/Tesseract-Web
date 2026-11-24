@@ -2196,7 +2196,10 @@
     "DATABASE_NOT_FOUND": "The requested record doesn't exist.",
     "DATABASE_FOREIGN_KEY_VIOLATION": "The provided reference is invalid.",
     "DATABASE_INVALID_RELATION": "The relation between these records is invalid.",
-    "UNKNOWN": "An unexpected error occurred. Please try again."
+    "UNKNOWN": "An unexpected error occurred. Please try again.",
+    "AUTH_1011": "Enable your second factor to use the administration panel.",
+    "AUTH_1012": "Confirm this action with your second-factor code.",
+    "AUTH_1013": "The second-factor code is not valid."
   },
   "Validation": {
     "isEmail": "The email format is invalid.",
@@ -2243,7 +2246,8 @@
         "whatsappTemplates": "WhatsApp Templates",
         "llmModels": "LLM Models",
         "settings": "Settings",
-        "auditLog": "Audit log"
+        "auditLog": "Audit log",
+        "supportTeam": "Support team"
       }
     },
     "Dashboard": {
@@ -3474,8 +3478,80 @@
         "clear": "Emptied",
         "import": "Imported",
         "disconnect": "Disconnected",
-        "link-whatsapp-outbound": "Connected outbound WhatsApp"
+        "link-whatsapp-outbound": "Connected outbound WhatsApp",
+        "accept-invitation": "Accepted invitation",
+        "deactivate": "Deactivated",
+        "reactivate": "Reactivated"
       }
+    },
+    "SupportTeam": {
+      "title": "Support team",
+      "subtitle": "The super admin accounts. Each person signs in with their own account and second factor, and the audit log records who did what.",
+      "invite": "Invite",
+      "loading": "Loading team...",
+      "loadError": "Could not load the team.",
+      "membersTitle": "Members",
+      "invitationsTitle": "Pending invitations",
+      "noInvitations": "No pending invitations.",
+      "invitationExpired": "Expired without being accepted",
+      "invitationExpires": "Expires {date}",
+      "invitedBy": "invited by {name}",
+      "cancelInvitation": "Cancel",
+      "securityNote": "Inviting, deactivating, reactivating or removing someone asks you to confirm with your second-factor code. The emergency account (the one from the environment variables) cannot be removed from here.",
+      "inviteTitle": "Invite to the support team",
+      "inviteDescription": "They will get an email with a single-use link that expires in 48 hours. When they accept they will set their password and, on their first sign-in, they will have to enable their second factor.",
+      "nameLabel": "Name",
+      "emailLabel": "Email",
+      "cancel": "Cancel",
+      "sendInvite": "Send invitation",
+      "inviteSent": "Invitation sent to {email}",
+      "inviteConflict": "An account with that email already exists or it has a pending invitation.",
+      "you": "(you)",
+      "emergencyAccount": "Emergency account",
+      "active": "Active",
+      "inactive": "Deactivated",
+      "twoFactorOn": "Second factor on",
+      "twoFactorOff": "No second factor",
+      "lastLogin": "Last access: {date}",
+      "neverLoggedIn": "Never signed in",
+      "deactivate": "Deactivate",
+      "reactivate": "Reactivate",
+      "remove": "Remove",
+      "confirm": {
+        "deactivate": {
+          "title": "Deactivate access",
+          "message": "{name} will no longer be able to sign in to the panel and their open sessions will be closed. You can reactivate them later.",
+          "action": "Deactivate"
+        },
+        "reactivate": {
+          "title": "Reactivate access",
+          "message": "{name} will be able to sign in to the panel again with their account.",
+          "action": "Reactivate"
+        },
+        "remove": {
+          "title": "Remove from the team",
+          "message": "{name} will lose access and their sessions will be closed. To bring them back you will have to invite them again.",
+          "action": "Remove"
+        },
+        "cancel": {
+          "title": "Cancel invitation",
+          "message": "The link {name} received will stop working.",
+          "action": "Cancel invitation"
+        }
+      }
+    },
+    "SecondFactorPrompt": {
+      "title": "Confirm this action",
+      "description": "This is a critical action. Enter the code from your authenticator app (or a backup code) to continue.",
+      "invalid": "The code is invalid or was already used. Wait for the next one and try again.",
+      "cancel": "Cancel",
+      "confirm": "Confirm"
+    },
+    "TwoFactorGate": {
+      "title": "Enable your second factor",
+      "description": "To use the administration panel you need two-factor authentication: this account can see the data of every organization. Enable it and the panel will open as soon as you finish.",
+      "enable": "Enable second factor",
+      "logout": "Sign out"
     }
   },
   "Shared": {
@@ -3598,5 +3674,24 @@
       "datasets_workflows": "Dataset workflows",
       "tenant-tools_workflows": "Integration workflows"
     }
+  },
+  "SupportInvitation": {
+    "loading": "Checking invitation...",
+    "invalidHeading": "This invitation is not valid",
+    "invalidDescription": "The link was already used, expired or was cancelled. Ask someone on the support team to invite you again.",
+    "heading": "Hi, {name}",
+    "description": "You were invited to the Tesseract support team. Set the password for your account:",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "At least {min} characters",
+    "confirmPasswordLabel": "Confirm password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "twoFactorNote": "On your first sign-in you will have to enable the second factor with an authenticator app.",
+    "passwordTooShort": "The password must be at least {min} characters long",
+    "passwordsMismatch": "Passwords do not match",
+    "successToast": "Account created. Sign in to continue.",
+    "errorToast": "Could not accept the invitation. Please try again.",
+    "processing": "Creating account...",
+    "submitButton": "Create my account"
   }
 }

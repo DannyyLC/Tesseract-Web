@@ -2,6 +2,28 @@ import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 import { toast } from 'sonner';
 import type { ApiError } from './api-error';
 
+import {
+  SECOND_FACTOR_HEADER,
+  SECOND_FACTOR_INVALID,
+  SECOND_FACTOR_REQUIRED,
+  SUPER_ADMIN_2FA_REQUIRED,
+  hasSecondFactorPrompt,
+  requestSecondFactor,
+} from './second-factor-prompt';
+
+/** Intentos de código por petición antes de rendirse y dejar el error al componente. */
+const MAX_SECOND_FACTOR_ATTEMPTS = 3;
+
+/**
+ * 403 que no son "sin permiso": la confirmación con segundo factor la resuelve el modal, y la
+ * falta de 2FA del super admin la resuelve el layout del panel. Ninguno debe mostrar el toast
+ * genérico de "No tienes permiso".
+ */
+const SILENT_FORBIDDEN_CODES = new Set([
+  SECOND_FACTOR_REQUIRED,
+  SECOND_FACTOR_INVALID,
+  SUPER_ADMIN_2FA_REQUIRED,
+]);
 /**
  * Locale activo para mandarlo al gateway en `X-Locale`. No hay preferencia persistida en
  * BD a propósito (ver plan de bilingüismo): la fuente de verdad es la URL/cookie que ya
@@ -146,6 +168,34 @@ class ApiRequestManager {
           }
         }
 
+        // ── Confirmación con segundo factor ──
+        // Una acción crítica pide el código: se pregunta en el modal y se reintenta la misma
+        // petición con el header. Si el código falla, el backend responde INVALID y se vuelve a
+        // preguntar, hasta MAX_SECOND_FACTOR_ATTEMPTS.
+        const responseErrorCode: string | undefined = error.response?.data?.errorCode;
+        if (
+          status === 403 &&
+          (responseErrorCode === SECOND_FACTOR_REQUIRED ||
+            responseErrorCode === SECOND_FACTOR_INVALID) &&
+          hasSecondFactorPrompt() &&
+          (originalRequest._secondFactorAttempts ?? 0) < MAX_SECOND_FACTOR_ATTEMPTS
+        ) {
+          const code = await requestSecondFactor(
+            responseErrorCode === SECOND_FACTOR_INVALID ? 'invalid' : 'required',
+          );
+          if (code) {
+            originalRequest._secondFactorAttempts = (originalRequest._secondFactorAttempts ?? 0) + 1;
+            originalRequest.headers[SECOND_FACTOR_HEADER] = code;
+            return this.axiosInstance(originalRequest);
+          }
+          // Canceló: la acción no se hizo y no hay nada que avisar.
+          const cancelled: ApiError = new Error('SECOND_FACTOR_CANCELLED');
+          cancelled.response = error.response;
+          cancelled.errorCode = responseErrorCode;
+          cancelled.toastHandled = true;
+          return Promise.reject(cancelled);
+        }
+
         // ── Manejo centralizado de errores HTTP comunes ──
         // Se usa `id` para que sonner reemplace toasts duplicados en vez de apilarlos.
         // Se marca `toastHandled` para que los componentes sepan que ya se mostró un toast.
@@ -166,7 +216,7 @@ class ApiRequestManager {
         }
 
         // 403 — Forbidden / Sin permisos
-        if (status === 403) {
+        if (status === 403 && !SILENT_FORBIDDEN_CODES.has(responseErrorCode ?? '')) {
           toast.error(HTTP_ERROR_MESSAGES[locale].forbidden.title, {
             id: 'http-403',
             description: HTTP_ERROR_MESSAGES[locale].forbidden.description,

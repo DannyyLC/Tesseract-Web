@@ -261,17 +261,17 @@ model Organization {
   stripeCustomerId String? @unique
 
   // Relaciones
-  users           User[]
-  apiKeys         ApiKey[]
-  workflows       Workflow[]
-  executions      Execution[]
-  tenantTools     TenantTool[]
-  whatsappConfigs WhatsAppConfig[]
+  users            User[]
+  apiKeys          ApiKey[]
+  workflows        Workflow[]
+  executions       Execution[]
+  tenantTools      TenantTool[]
+  whatsappConfigs  WhatsAppConfig[]
   messengerConfigs MessengerConfig[]
-  auditLogs       AuditLog[]
-  endUsers        EndUser[]
-  cronTriggers    WorkflowCronTrigger[]
-  datasets        Dataset[]
+  auditLogs        AuditLog[]
+  endUsers         EndUser[]
+  cronTriggers     WorkflowCronTrigger[]
+  datasets         Dataset[]
 
   // Credit System Relations
   creditBalance      CreditBalance?
@@ -414,7 +414,7 @@ model CreditTransaction {
 
   // Metadata de la ejecución (para reportes y análisis)
   workflowCategory WorkflowCategory? // LIGHT/STANDARD/ADVANCED (si es deducción por ejecución)
-  costUSD          Decimal? @db.Decimal(19, 8) // Costo real en USD de esta transacción (para análisis interno)
+  costUSD          Decimal?          @db.Decimal(19, 8) // Costo real en USD de esta transacción (para análisis interno)
 
   // Información adicional
   description String? // Descripción legible: "Renovación plan GROWTH", "Ejecución workflow Ventas"
@@ -452,11 +452,11 @@ model Invoice {
   periodEnd   DateTime? // Fin del periodo
 
   // Montos
-  subtotal       Decimal              @db.Decimal(19, 4) // Precio base (suscripción o paquete)
-  overageCredits Int                  @default(0) // Créditos en negativo del mes anterior
-  overageAmount  Decimal              @default(0) @db.Decimal(19, 4) // overageCredits * $0.01
-  tax            Decimal              @default(0) @db.Decimal(19, 4) // Impuestos si aplican
-  total          Decimal              @db.Decimal(19, 4) // subtotal + overageAmount + tax
+  subtotal       Decimal @db.Decimal(19, 4) // Precio base (suscripción o paquete)
+  overageCredits Int     @default(0) // Créditos en negativo del mes anterior
+  overageAmount  Decimal @default(0) @db.Decimal(19, 4) // overageCredits * $0.01
+  tax            Decimal @default(0) @db.Decimal(19, 4) // Impuestos si aplican
+  total          Decimal @db.Decimal(19, 4) // subtotal + overageAmount + tax
 
   // Stripe
   stripeInvoiceId       String? @unique
@@ -561,8 +561,8 @@ model User {
   passwordResetExpires DateTime?
 
   // 2FA
-  twoFactorEnabled Boolean @default(false)
-  twoFactorSecret  String?
+  twoFactorEnabled       Boolean @default(false)
+  twoFactorSecret        String?
   // Secreto en pruebas: se llena al iniciar el alta y solo se promueve a
   // twoFactorSecret cuando el usuario confirma un código. Así un alta abandonada
   // nunca deja la cuenta sin segundo factor.
@@ -588,15 +588,16 @@ model User {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   // Relaciones
-  refreshTokens    RefreshToken[]
-  executionsManual Execution[]
-  conversations    Conversation[]
-  auditLogs        AuditLog[]
-  notifications    UserNotification[]
-  tenantTools      TenantTool[]
-  backupCodes      UserBackupCode[]
-  datasets         Dataset[]
-  blockedEndUsers  EndUser[]          @relation("EndUserBlockedBy")
+  refreshTokens             RefreshToken[]
+  superAdminInvitationsSent SuperAdminInvitation[] @relation("SuperAdminInvitationsSent")
+  executionsManual          Execution[]
+  conversations             Conversation[]
+  auditLogs                 AuditLog[]
+  notifications             UserNotification[]
+  tenantTools               TenantTool[]
+  backupCodes               UserBackupCode[]
+  datasets                  Dataset[]
+  blockedEndUsers           EndUser[]              @relation("EndUserBlockedBy")
 
   @@index([organizationId])
   @@index([role])
@@ -716,30 +717,30 @@ model Conversation {
   channel ConversationChannel
   status  ConversationStatus  @default(ACTIVE)
 
-  messageCount     Int       @default(0) // Contador de mensajes
-  totalTokens      Int       @default(0) // Suma de tokens usados
-  totalCost        Decimal   @default(0) @db.Decimal(19, 8) // Costo acumulado en USD
-  isHumanInTheLoop Boolean   @default(false) // Si true, la IA no responde, espera humano
+  messageCount        Int       @default(0) // Contador de mensajes
+  totalTokens         Int       @default(0) // Suma de tokens usados
+  totalCost           Decimal   @default(0) @db.Decimal(19, 8) // Costo acumulado en USD
+  isHumanInTheLoop    Boolean   @default(false) // Si true, la IA no responde, espera humano
   // Requiere que alguien del equipo dé seguimiento por fuera del bot. Lo levanta
   // cualquier workflow dejando `requires_follow_up: true` en sus variables
   // persistidas, o un humano desde la UI. Solo se apaga a mano: que el bot deje
   // de pedirlo no significa que el seguimiento ya se hizo.
-  needsFollowUp    Boolean   @default(false)
-  followUpReason   String?   // Por qué se marcó (se muestra en la UI)
-  isCompacting     Boolean   @default(false) // Lock de compactación por conversación
+  needsFollowUp       Boolean   @default(false)
+  followUpReason      String? // Por qué se marcó (se muestra en la UI)
+  isCompacting        Boolean   @default(false) // Lock de compactación por conversación
   // Copia congelada de `Workflow.isInternal` al momento de crear la conversación. Igual
   // razón que en `Execution.isInternalWorkflow`: no confundir con el `isInternal` calculado
   // en el DTO de salida de `ConversationsService.findAll()` (`!!userId`, otro concepto —
   // "atendida por alguien del equipo" vs. "del workflow interno de super admin").
-  isInternalWorkflow Boolean @default(false)
-  compactingLockedAt DateTime? // Timestamp para TTL y recuperación de lock stale
-  lastMessageAt    DateTime? // Último mensaje (para calcular inactividad)
-  lastMessageRole  ChatRole? // Para auto-cierre eficiente
-  autoCloseAt      DateTime? // Próximo autocierre calculado según configuración de inactividad
-  currentCompactionId String? @unique // FK a la compactación activa (nullable para conversaciones nuevas)
+  isInternalWorkflow  Boolean   @default(false)
+  compactingLockedAt  DateTime? // Timestamp para TTL y recuperación de lock stale
+  lastMessageAt       DateTime? // Último mensaje (para calcular inactividad)
+  lastMessageRole     ChatRole? // Para auto-cierre eficiente
+  autoCloseAt         DateTime? // Próximo autocierre calculado según configuración de inactividad
+  currentCompactionId String?   @unique // FK a la compactación activa (nullable para conversaciones nuevas)
 
   // Información adicional
-  metadata Json?   @db.JsonB // Tags, categorías, sentimiento, etc.
+  metadata Json? @db.JsonB // Tags, categorías, sentimiento, etc.
 
   // Timestamps
   createdAt DateTime  @default(now())
@@ -748,12 +749,12 @@ model Conversation {
   deletedAt DateTime? // Soft delete
 
   // Relaciones
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId    String
+  organization      Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   currentCompaction ConversationCompaction? @relation("ActiveCompaction", fields: [currentCompactionId], references: [id])
 
-  messages   Message[] // Una conversación tiene muchos mensajes
-  executions Execution[] // Ejecuciones asociadas a esta conversación
+  messages    Message[] // Una conversación tiene muchos mensajes
+  executions  Execution[] // Ejecuciones asociadas a esta conversación
   compactions ConversationCompaction[] @relation("CompactionHistory")
 
   @@index([organizationId])
@@ -797,8 +798,8 @@ model ConversationCompaction {
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
-  conversation Conversation @relation("CompactionHistory", fields: [conversationId], references: [id], onDelete: Cascade)
-  activeFor     Conversation? @relation("ActiveCompaction")
+  conversation Conversation  @relation("CompactionHistory", fields: [conversationId], references: [id], onDelete: Cascade)
+  activeFor    Conversation? @relation("ActiveCompaction")
 
   @@unique([conversationId, version])
   @@index([conversationId, createdAt(sort: Desc)])
@@ -988,14 +989,14 @@ model ToolCatalog {
   id String @id @default(uuid())
 
   // Identificación
-  toolName    String  @unique // "google_calendar", "hubspot", "slack"
-  displayName String // "Google Calendar", "HubSpot", "Slack"
-  description String? // Descripción de qué hace esta tool
+  toolName      String  @unique // "google_calendar", "hubspot", "slack"
+  displayName   String // "Google Calendar", "HubSpot", "Slack"
+  description   String? // Descripción de qué hace esta tool
   // Inglés opcional: NULL = solo existe el texto base (español). `displayName`/`description`
   // siguen siendo la fuente y el fallback; no se renombran para no tocar lo que ya hay en prod.
   displayNameEn String?
   descriptionEn String?
-  provider    String? // "google", "microsoft", "custom"
+  provider      String? // "google", "microsoft", "custom"
 
   // Control de disponibilidad (sistema)
   isActive Boolean @default(false) // Si está lista para producción
@@ -1030,9 +1031,9 @@ model ToolFunction {
   toolCatalog   ToolCatalog @relation(fields: [toolCatalogId], references: [id], onDelete: Cascade)
 
   // Identificación de la función
-  functionName String // "check_availability", "create_event", "delete_event"
-  displayName  String // "Verificar Disponibilidad", "Crear Evento"
-  description  String? // Descripción de qué hace esta función
+  functionName  String // "check_availability", "create_event", "delete_event"
+  displayName   String // "Verificar Disponibilidad", "Crear Evento"
+  description   String? // Descripción de qué hace esta función
   // Inglés opcional (NULL = se usa el texto base en español).
   displayNameEn String?
   descriptionEn String?
@@ -1160,7 +1161,7 @@ model TenantToolCredential {
 model Dataset {
   id String @id @default(uuid())
 
-  name String
+  name        String
   /// Se inyecta en la description de la tool: es lo que le dice al modelo para qué sirve.
   description String?
 
@@ -1444,14 +1445,14 @@ model Workflow {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   // Relaciones
-  executions      Execution[]
-  whatsappConfigs WhatsAppConfig[]
+  executions       Execution[]
+  whatsappConfigs  WhatsAppConfig[]
   messengerConfigs MessengerConfig[]
-  tags            Tag[]            @relation("TagToWorkflow")
-  conversations   Conversation[]
-  apiKeys         ApiKey[]
-  cronTriggers    WorkflowCronTrigger[]
-  configVersions  WorkflowConfigVersion[]
+  tags             Tag[]                   @relation("TagToWorkflow")
+  conversations    Conversation[]
+  apiKeys          ApiKey[]
+  cronTriggers     WorkflowCronTrigger[]
+  configVersions   WorkflowConfigVersion[]
 
   @@index([organizationId])
   @@index([isActive])
@@ -1707,13 +1708,13 @@ model WhatsAppConfig {
 // ============================================
 model WhatsAppTemplate {
   id          String  @id @default(uuid())
-  name        String  // Nombre registrado en Meta (ej. "recordatorio_cita")
+  name        String // Nombre registrado en Meta (ej. "recordatorio_cita")
   displayName String? // Nombre amigable para el UI
   language    String  @default("es_MX")
 
   // Define qué variables espera cada componente, en orden posicional.
   // Ej: { "body": ["nombre_paciente", "fecha_cita"], "header": [], "buttons": [] }
-  variables   Json    @default("{}")
+  variables Json @default("{}")
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -1797,11 +1798,11 @@ model MessengerConfig {
 // WORKFLOW CRON TRIGGERS
 // ============================================
 model WorkflowCronTrigger {
-  id             String  @id @default(uuid())
+  id             String @id @default(uuid())
   name           String
   cronExpression String
-  timezone       String  @default("UTC")
-  triggerMessage String  @db.Text
+  timezone       String @default("UTC")
+  triggerMessage String @db.Text
 
   isActive  Boolean   @default(true)
   lastRunAt DateTime?
@@ -1840,7 +1841,7 @@ model AuditLog {
   // Quién hizo la acción. Correo y nombre se copian al momento: el usuario puede cambiarlos o
   // borrarse después, y la bitácora debe decir quién era entonces.
   userId    String?
-  user      User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   userEmail String
   userName  String
   // Rol al momento de la acción. `SUPER_ADMIN` distingue los accesos del equipo a datos ajenos.
@@ -1886,6 +1887,28 @@ model AuditLog {
   @@index([actorRole, timestamp(sort: Desc)])
   @@index([success])
   @@map("audit_logs")
+}
+
+/// Invitación para sumar a alguien al equipo de soporte (super admin, organización de plataforma).
+///
+/// Tabla propia y no `UserVerification`: esa la consume el flujo de invitaciones de organización,
+/// y una invitación de super admin que cayera ahí podría aceptarse por la ruta equivocada.
+///
+/// El token del enlace nunca se guarda: solo su sha256. El enlace es de un solo uso
+/// (`acceptedAt`) y caduca (`expiresAt`).
+model SuperAdminInvitation {
+  id          String    @id @default(uuid())
+  email       String    @unique
+  name        String
+  tokenHash   String    @unique
+  invitedById String?
+  invitedBy   User?     @relation("SuperAdminInvitationsSent", fields: [invitedById], references: [id], onDelete: SetNull)
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([expiresAt])
+  @@map("super_admin_invitations")
 }
 
 model UserVerification {
@@ -1956,7 +1979,7 @@ model Notification {
   createdById    String?
   createdByEmail String?
 
-  updatedAt DateTime @updatedAt @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
   @@unique([code, version])
   @@index([code, isActive])
@@ -1965,14 +1988,14 @@ model Notification {
 }
 
 model UserNotification {
-  id              String       @id @default(uuid())
+  id              String    @id @default(uuid())
   userId          String
   organizationId  String
   notificationId  String
-  isRead          Boolean      @default(false)
+  isRead          Boolean   @default(false)
   titleSnapshot   String
   messageSnapshot String
-  createdAt       DateTime     @default(now())
+  createdAt       DateTime  @default(now())
   deletedAt       DateTime?
 
   // Estado del modal bloqueante, separado de `isRead` A PROPÓSITO:
@@ -1984,9 +2007,9 @@ model UserNotification {
   titleSnapshotEn   String?
   messageSnapshotEn String?
 
-  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  notification    Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
 
   @@index([userId, organizationId])
   @@index([notificationId])

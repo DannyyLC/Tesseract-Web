@@ -59,6 +59,9 @@ const KNOWN_ACTIONS = new Set([
   'import',
   'disconnect',
   'link-whatsapp-outbound',
+  'accept-invitation',
+  'deactivate',
+  'reactivate',
 ]);
 
 /**

@@ -8,6 +8,8 @@ import { Link, usePathname, useRouter } from '@/i18n/routing';
 import { useAuth, useLogout } from '@/hooks/identity/use-auth';
 import { LogoLoader } from '@/components/ui/logo-loader';
 import { LocaleSwitcher } from '@/components/locale';
+import { SecondFactorPrompt } from '@/components/admin/second-factor-prompt';
+import { SuperAdminTwoFactorGate } from '@/components/admin/super-admin-two-factor-gate';
 import {
   Blocks,
   Building2,
@@ -17,6 +19,7 @@ import {
   Megaphone,
   MessageSquareText,
   ScrollText,
+  UserCog,
   Settings,
   LogOut,
   Menu,
@@ -35,6 +38,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { label: t('nav.workflows'), href: '/admin/workflows', icon: Workflow },
     { label: t('nav.announcements'), href: '/admin/anuncios', icon: Megaphone },
     { label: t('nav.auditLog'), href: '/admin/bitacora', icon: ScrollText },
+    { label: t('nav.supportTeam'), href: '/admin/equipo', icon: UserCog },
     { label: t('nav.integrations'), href: '/admin/integraciones', icon: Blocks },
     { label: t('nav.whatsappTemplates'), href: '/admin/wb-templates', icon: MessageSquareText },
     { label: t('nav.llmModels'), href: '/admin/llm-models', icon: Cpu },
@@ -83,6 +87,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <LogoLoader text={t('checkingAccess')} />
       </div>
     );
+  }
+
+  // Sin segundo factor no hay panel: el backend rechaza todas las rutas de admin, así que se
+  // muestra directamente la pantalla para activarlo.
+  if (!user?.twoFactorEnabled) {
+    return <SuperAdminTwoFactorGate onLogout={() => logout.mutate()} />;
   }
 
   const sidebar = (
@@ -278,6 +288,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         className={`min-h-screen pt-14 transition-all duration-300 lg:pt-0 ${isCollapsed ? 'lg:pl-20' : 'lg:pl-[260px]'}`}
       >
         <div className="p-4 md:p-6 lg:p-8">{children}</div>
+        <SecondFactorPrompt />
       </main>
     </div>
   );

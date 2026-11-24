@@ -1,12 +1,11 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { UserRole } from '@tesseract/database';
-import { SubscriptionPlan } from '@tesseract/types';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { UtilityService } from '@/platform/utility/utility.service';
 import { maskEmail } from '@/platform/common/utils/mask-email';
 import { normalizeEmail } from '@/platform/common/utils/normalize-email';
-import { PLATFORM_ORG_SLUG } from '@/platform/common/constants/platform-org.constant';
+import { ensurePlatformOrganization } from './platform-organization';
 
 /**
  * Crea (o actualiza de forma idempotente) la cuenta super admin a partir de
@@ -24,8 +23,6 @@ import { PLATFORM_ORG_SLUG } from '@/platform/common/constants/platform-org.cons
 @Injectable()
 export class SuperAdminBootstrapService implements OnApplicationBootstrap {
   private readonly logger = new Logger(SuperAdminBootstrapService.name);
-
-  private static readonly PLATFORM_ORG_NAME = 'Platform';
 
   constructor(
     private readonly prisma: PrismaService,
@@ -49,17 +46,7 @@ export class SuperAdminBootstrapService implements OnApplicationBootstrap {
       const hashedPassword = await this.utility.hashPassword(password);
 
       // 1. Organización de plataforma (dedicada y vacía).
-      const platformOrg = await this.prisma.organization.upsert({
-        where: { slug: PLATFORM_ORG_SLUG },
-        update: {},
-        create: {
-          name: SuperAdminBootstrapService.PLATFORM_ORG_NAME,
-          slug: PLATFORM_ORG_SLUG,
-          plan: SubscriptionPlan.FREE,
-          isActive: true,
-          allowOverages: false,
-        },
-      });
+      const platformOrg = await ensurePlatformOrganization(this.prisma);
 
       // 2. Usuario super admin (idempotente por email; env = fuente de la verdad).
       await this.prisma.user.upsert({
