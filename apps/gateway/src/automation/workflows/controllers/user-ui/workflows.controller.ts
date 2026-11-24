@@ -35,6 +35,7 @@ import { Response } from 'express';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { readExecutionResult } from '@/automation/executions/execution-result';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 /**
  * Controller de Workflows
@@ -142,6 +143,7 @@ export class WorkflowsController {
    * Actualizar un workflow
    */
   @Put(':id')
+  @Audit('update', 'workflows')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async update(
     @CurrentUser() user: UserPayload,
@@ -156,6 +158,7 @@ export class WorkflowsController {
    * Eliminar un workflow (soft delete)
    */
   @Delete(':id')
+  @Audit('delete', 'workflows')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async remove(@CurrentUser() user: UserPayload, @Param('id') id: string) {
     return this.workflowsService.remove(user.organizationId, id);

@@ -22,6 +22,7 @@ import { UserPayload } from '@/platform/common/types/user-payload.type';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { PaginatedResponse, UserRole } from '@tesseract/types';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 /**
  * Controller de API Keys
@@ -37,6 +38,7 @@ export class ApiKeysController {
    * Crea un nuevo API Key para la organización
    */
   @Post()
+  @Audit('create', 'api-keys')
   @HttpCode(HttpStatus.CREATED)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async create(
@@ -82,6 +84,7 @@ export class ApiKeysController {
    * Elimina un API Key (soft delete)
    */
   @Delete(':id')
+  @Audit('delete', 'api-keys')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
   async delete(@CurrentUser() user: UserPayload, @Param('id') id: string) {
@@ -93,6 +96,7 @@ export class ApiKeysController {
    * Actualiza un API Key (nombre, descripción y/o estado activo)
    */
   @Patch(':id')
+  @Audit('update', 'api-keys')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async update(
     @CurrentUser() user: UserPayload,

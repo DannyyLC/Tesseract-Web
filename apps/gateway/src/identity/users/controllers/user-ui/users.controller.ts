@@ -33,6 +33,7 @@ import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { Locale } from '@/platform/common/decorators/locale.decorator';
 import { SupportedLocale } from '@/platform/common/types/locale.type';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -173,6 +174,7 @@ export class UsersController {
   }
 
   @Patch(':id/update-status-or-role')
+  @Audit('update-status-or-role', 'users')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async update(
     @CurrentUser() user: UserPayload,
@@ -251,6 +253,7 @@ export class UsersController {
   }
 
   @Patch(':id/transfer-ownership')
+  @Audit('transfer-ownership', 'users')
   @Roles(UserRole.OWNER)
   async transferOwnership(
     @CurrentUser() user: UserPayload,
@@ -266,6 +269,7 @@ export class UsersController {
   }
 
   @Delete(':id')
+  @Audit('delete', 'users')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async remove(
     @CurrentUser() user: UserPayload,
@@ -279,6 +283,7 @@ export class UsersController {
   }
 
   @Delete('me/organization')
+  @Audit('leave-organization', 'organizations')
   async leaveOrganization(
     @CurrentUser() user: UserPayload,
     @Body() dto: LeaveOrganizationDto,

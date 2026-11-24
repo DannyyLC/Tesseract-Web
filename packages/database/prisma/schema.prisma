@@ -1828,14 +1828,23 @@ model WorkflowCronTrigger {
 // ============================================
 // AUDIT LOG
 // ============================================
+/// Bitácora de accesos y acciones sensibles (medida de seguridad, art. 18 LFPDPPP). Sirve para
+/// determinar responsabilidades: quién vio o cambió qué, cuándo y desde dónde.
+///
+/// Nunca guarda contenido: de un cambio solo los NOMBRES de los campos (`changes.fields`), y la
+/// ruta como plantilla (`/admin/conversations/:id`), no la URL real, que puede traer un teléfono
+/// en la query. La escribe `AuditService`; la retención la aplica su cron diario.
 model AuditLog {
   id String @id @default(uuid())
 
-  // Quién hizo la acción (User de la organización)
+  // Quién hizo la acción. Correo y nombre se copian al momento: el usuario puede cambiarlos o
+  // borrarse después, y la bitácora debe decir quién era entonces.
   userId    String?
-  user      User?   @relation(fields: [userId], references: [id])
+  user      User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
   userEmail String
   userName  String
+  // Rol al momento de la acción. `SUPER_ADMIN` distingue los accesos del equipo a datos ajenos.
+  actorRole UserRole?
 
   // Qué hizo
   action     String // create, update, delete, login, etc.
@@ -1863,15 +1872,18 @@ model AuditLog {
   // Timestamp
   timestamp DateTime @default(now())
 
-  // Relación opcional
+  // Organización AFECTADA (no la del actor): para un super admin, la del recurso que tocó.
+  // SetNull y no Cascade: borrar la organización no debe borrar la evidencia de quién accedió a
+  // sus datos. La purga la decide la retención, no el borrado.
   organizationId String?
-  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([userEmail])
   @@index([action])
   @@index([timestamp])
-  @@index([organizationId])
+  @@index([organizationId, timestamp(sort: Desc)])
+  @@index([actorRole, timestamp(sort: Desc)])
   @@index([success])
   @@map("audit_logs")
 }
