@@ -20,6 +20,7 @@ import {
   Database,
   Contact,
   Building2,
+  ScrollText,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -90,6 +91,12 @@ export default function Sidebar({ isCollapsed, onToggle, onNavigate }: SidebarPr
           href: '/billing',
           icon: <Coins size={20} />,
           permission: 'billing:read',
+        },
+        {
+          label: t('navAuditLog'),
+          href: '/audit-log',
+          icon: <ScrollText size={20} />,
+          permission: 'audit_logs:read',
         },
         {
           label: t('navSettings'),

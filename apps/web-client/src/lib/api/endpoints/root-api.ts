@@ -30,6 +30,8 @@ import AnalyticsAdminApi from './billing/analytics-admin-api';
 import DatasetsAdminApi from './automation/datasets/datasets-admin-api';
 import AnnouncementsApi from './platform/announcements/announcements-api';
 import AnnouncementsAdminApi from './platform/announcements/announcements-admin-api';
+import AuditLogsAdminApi from './platform/audit/audit-logs-admin-api';
+import AuditLogsApi from './platform/audit/audit-logs-api';
 
 class RootApi {
   private static instance: RootApi;
@@ -65,6 +67,8 @@ class RootApi {
   private datasetsAdminApi: DatasetsAdminApi;
   private announcementsApi: AnnouncementsApi;
   private announcementsAdminApi: AnnouncementsAdminApi;
+  private auditLogsAdminApi: AuditLogsAdminApi;
+  private auditLogsApi: AuditLogsApi;
 
   private constructor() {
     this.authApi = new AuthApi();
@@ -99,6 +103,8 @@ class RootApi {
     this.datasetsAdminApi = new DatasetsAdminApi();
     this.announcementsApi = new AnnouncementsApi();
     this.announcementsAdminApi = new AnnouncementsAdminApi();
+    this.auditLogsAdminApi = new AuditLogsAdminApi();
+    this.auditLogsApi = new AuditLogsApi();
   }
 
   public static getInstance(): RootApi {
@@ -234,6 +240,14 @@ class RootApi {
 
   public getAnnouncementsAdminApi(): AnnouncementsAdminApi {
     return this.announcementsAdminApi;
+  }
+
+  public getAuditLogsAdminApi(): AuditLogsAdminApi {
+    return this.auditLogsAdminApi;
+  }
+
+  public getAuditLogsApi(): AuditLogsApi {
+    return this.auditLogsApi;
   }
 }
 
