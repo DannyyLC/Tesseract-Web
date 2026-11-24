@@ -102,8 +102,9 @@ export enum OrganizationAuditActorKind {
 /**
  * Un evento de la bitácora tal como lo ve un OWNER/ADMIN de la organización.
  *
- * Más corto que `AuditLogDto` a propósito: sin ruta, código HTTP, duración ni navegador, que son
- * para diagnosticar y no le dicen nada a un cliente. Y si actuó soporte de Tesseract, sin nombre,
+ * Más corto que `AuditLogDto` a propósito: sin ruta, código HTTP, duración, navegador ni nombres
+ * de campos. Son para diagnosticar, no le dicen nada a un cliente y exponen cómo está hecho el
+ * sistema: la bitácora de la organización es un resumen de acciones. Y si actuó soporte de Tesseract, sin nombre,
  * correo ni IP de la persona: la organización sabe que entró soporte, no quién en particular.
  */
 export interface OrganizationAuditLogDto {
@@ -119,7 +120,6 @@ export interface OrganizationAuditLogDto {
   action: string;
   resource: string;
   success: boolean;
-  changedFields: string[];
 }
 
 export interface OrganizationAuditLogListResult {

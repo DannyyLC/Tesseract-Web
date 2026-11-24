@@ -3585,9 +3585,6 @@
     "scopeAll": "All",
     "scopeTeam": "My team",
     "scopeSupport": "Tesseract support",
-    "resultAll": "All",
-    "resultSuccess": "Succeeded",
-    "resultFailure": "Failed",
     "loading": "Loading activity...",
     "loadError": "Could not load the audit log.",
     "empty": "No activity yet",
@@ -3601,7 +3598,6 @@
     "failed": "Failed",
     "otherAction": "Performed an action",
     "otherResource": "Other resource",
-    "changedFields": "Fields: {fields}",
     "pagerSummary": "Page {page} of {totalPages} · {total} events",
     "actions": {
       "list": "Viewed",
@@ -3673,7 +3669,14 @@
       "datasets_records": "Dataset records",
       "datasets_workflows": "Dataset workflows",
       "tenant-tools_workflows": "Integration workflows"
-    }
+    },
+    "fromLabel": "From",
+    "toLabel": "To",
+    "clearDates": "Clear dates",
+    "onlyFailures": "Failed attempts",
+    "onlyFailuresHint": "Actions that did not complete, such as sign-ins with a wrong password.",
+    "thisDevice": "This device",
+    "ipAddress": "IP {ip}"
   },
   "SupportInvitation": {
     "loading": "Checking invitation...",

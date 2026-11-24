@@ -3585,9 +3585,6 @@
     "scopeAll": "Todos",
     "scopeTeam": "Mi equipo",
     "scopeSupport": "Soporte de Tesseract",
-    "resultAll": "Todos",
-    "resultSuccess": "Correctos",
-    "resultFailure": "Fallidos",
     "loading": "Cargando actividad...",
     "loadError": "No se pudo cargar la bitácora.",
     "empty": "Todavía no hay actividad",
@@ -3601,7 +3598,6 @@
     "failed": "Falló",
     "otherAction": "Realizó una acción",
     "otherResource": "Otro recurso",
-    "changedFields": "Campos: {fields}",
     "pagerSummary": "Página {page} de {totalPages} · {total} eventos",
     "actions": {
       "list": "Consultó",
@@ -3673,7 +3669,14 @@
       "datasets_records": "Registros del dataset",
       "datasets_workflows": "Workflows del dataset",
       "tenant-tools_workflows": "Workflows de la integración"
-    }
+    },
+    "fromLabel": "Desde",
+    "toLabel": "Hasta",
+    "clearDates": "Quitar fechas",
+    "onlyFailures": "Intentos fallidos",
+    "onlyFailuresHint": "Acciones que no se completaron, como inicios de sesión con contraseña equivocada.",
+    "thisDevice": "Este equipo",
+    "ipAddress": "IP {ip}"
   },
   "SupportInvitation": {
     "loading": "Validando invitación...",

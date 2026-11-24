@@ -6,6 +6,10 @@ export interface AuditLogsQuery {
   scope?: AuditActorScope;
   result?: 'success' | 'failure';
   search?: string;
+  /** Inicio del rango (ISO 8601, incluido). */
+  from?: string;
+  /** Fin del rango (ISO 8601, incluido). */
+  to?: string;
   page?: number;
   limit?: number;
 }
@@ -24,6 +28,8 @@ class AuditLogsApi {
     if (query.scope) params.append('scope', query.scope);
     if (query.result) params.append('result', query.result);
     if (query.search) params.append('search', query.search);
+    if (query.from) params.append('from', query.from);
+    if (query.to) params.append('to', query.to);
     if (query.page) params.append('page', query.page.toString());
     if (query.limit) params.append('limit', query.limit.toString());
     const qs = params.toString();
