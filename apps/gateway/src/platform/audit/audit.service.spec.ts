@@ -4,7 +4,13 @@ import { AuditEvent, AuditService } from './audit.service';
 
 describe('AuditService', () => {
   const prisma = {
-    auditLog: { create: jest.fn(), findMany: jest.fn(), count: jest.fn(), deleteMany: jest.fn() },
+    auditLog: {
+      create: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      count: jest.fn(),
+      deleteMany: jest.fn(),
+    },
     user: { findUnique: jest.fn() },
     organization: { findUnique: jest.fn() },
     workflow: { findUnique: jest.fn() },
@@ -136,6 +142,60 @@ describe('AuditService', () => {
         }),
       );
       expect(JSON.stringify(data)).not.toContain('secreta');
+    });
+
+    describe('dedupeMinutes', () => {
+      const viewEvent = () =>
+        event({
+          target: {
+            action: 'view',
+            resource: 'conversations',
+            resourceIdParam: 'id',
+            dedupeMinutes: 10,
+          },
+          endpoint: '/api/conversations/:id',
+          actor: { sub: 'u1', email: 'ana@cliente.mx', name: 'Ana', role: 'ADMIN', organizationId: 'org-1' },
+        });
+
+      it('no repite el evento si el mismo usuario ya lo registró dentro de la ventana', async () => {
+        prisma.auditLog.findFirst.mockResolvedValue({ id: 'previo' });
+
+        await service.record(viewEvent());
+
+        expect(prisma.auditLog.create).not.toHaveBeenCalled();
+        const { where } = prisma.auditLog.findFirst.mock.calls[0][0] as {
+          where: { timestamp: { gte: Date } } & Record<string, unknown>;
+        };
+        expect(where).toEqual(
+          expect.objectContaining({
+            userId: 'u1',
+            action: 'view',
+            resource: 'conversations',
+            resourceId: 'conv-1',
+            success: true,
+          }),
+        );
+        expect(Date.now() - where.timestamp.gte.getTime()).toBeGreaterThanOrEqual(10 * 60 * 1000 - 50);
+      });
+
+      it('lo registra si no hay uno reciente', async () => {
+        prisma.auditLog.findFirst.mockResolvedValue(null);
+        await service.record(viewEvent());
+        expect(prisma.auditLog.create).toHaveBeenCalled();
+      });
+
+      it('sin ventana no consulta nada antes de escribir', async () => {
+        prisma.conversation.findUnique.mockResolvedValue({ organizationId: 'org-cliente' });
+        await service.record(event());
+        expect(prisma.auditLog.findFirst).not.toHaveBeenCalled();
+        expect(prisma.auditLog.create).toHaveBeenCalled();
+      });
+
+      it('un intento fallido siempre se registra, aunque haya uno reciente', async () => {
+        prisma.auditLog.findFirst.mockResolvedValue({ id: 'previo' });
+        await service.record({ ...viewEvent(), statusCode: 404 });
+        expect(prisma.auditLog.create).toHaveBeenCalled();
+      });
     });
 
     it('nunca lanza: si la base falla, solo lo deja en el log', async () => {

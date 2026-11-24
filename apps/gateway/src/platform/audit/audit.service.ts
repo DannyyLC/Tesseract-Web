@@ -77,6 +77,8 @@ export class AuditService {
         ? event.params[event.target.resourceIdParam]
         : undefined;
 
+      if (await this.isDuplicate(event, actor.userId, resourceId)) return;
+
       await this.prisma.auditLog.create({
         data: {
           userId: actor.userId ?? null,
@@ -130,6 +132,30 @@ export class AuditService {
 
     const { rows, total, page, limit } = await this.page(where, query);
     return { data: rows.map((row) => this.toDto(row)), meta: this.meta(total, page, limit) };
+  }
+
+  /** Si un evento igual del mismo usuario cae dentro de la ventana `dedupeMinutes`. */
+  private async isDuplicate(
+    event: AuditEvent,
+    userId: string | undefined,
+    resourceId: string | undefined,
+  ): Promise<boolean> {
+    const minutes = event.target.dedupeMinutes;
+    // Sin usuario o sin recurso no hay con qué comparar: mejor registrar de más.
+    if (!minutes || !userId || !resourceId || event.statusCode >= 400) return false;
+
+    const recent = await this.prisma.auditLog.findFirst({
+      where: {
+        userId,
+        action: event.target.action,
+        resource: event.target.resource,
+        resourceId,
+        success: true,
+        timestamp: { gte: new Date(Date.now() - minutes * 60 * 1000) },
+      },
+      select: { id: true },
+    });
+    return recent !== null;
   }
 
   /**

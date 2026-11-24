@@ -37,6 +37,14 @@ export const AUDIT_ACTIONS = [
   'update-status-or-role',
   'transfer-ownership',
   'leave-organization',
+  'link',
+  'unlink',
+  'request-connection',
+  'bulk-delete',
+  'clear',
+  'import',
+  'disconnect',
+  'link-whatsapp-outbound',
 ] as const;
 
 export type KnownAuditAction = (typeof AUDIT_ACTIONS)[number];

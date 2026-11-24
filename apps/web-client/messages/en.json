@@ -3466,7 +3466,15 @@
         "cancel-invitation": "Cancelled invitation",
         "update-status-or-role": "Changed status or role",
         "transfer-ownership": "Transferred ownership",
-        "leave-organization": "Left organization"
+        "leave-organization": "Left organization",
+        "link": "Connected",
+        "unlink": "Disconnected",
+        "request-connection": "Requested a connection",
+        "bulk-delete": "Deleted several",
+        "clear": "Emptied",
+        "import": "Imported",
+        "disconnect": "Disconnected",
+        "link-whatsapp-outbound": "Connected outbound WhatsApp"
       }
     }
   },
@@ -3552,7 +3560,14 @@
       "restore": "Restored",
       "import": "Imported",
       "records-bulk-delete": "Deleted records",
-      "config-validate": "Validated the configuration"
+      "config-validate": "Validated the configuration",
+      "link": "Connected",
+      "unlink": "Disconnected",
+      "request-connection": "Requested a connection",
+      "bulk-delete": "Deleted several",
+      "clear": "Emptied",
+      "disconnect": "Disconnected",
+      "link-whatsapp-outbound": "Connected outbound WhatsApp"
     },
     "resources": {
       "auth": "Account",
@@ -3576,7 +3591,12 @@
       "organizations_whatsapp": "WhatsApp",
       "organizations_custom-limits": "Limits",
       "organizations_overage": "Overage",
-      "tenant-tools": "Integrations"
+      "tenant-tools": "Integrations",
+      "datasets": "Datasets",
+      "datasets_fields": "Dataset columns",
+      "datasets_records": "Dataset records",
+      "datasets_workflows": "Dataset workflows",
+      "tenant-tools_workflows": "Integration workflows"
     }
   }
 }

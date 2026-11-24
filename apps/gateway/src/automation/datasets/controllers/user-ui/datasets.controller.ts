@@ -33,6 +33,7 @@ import {
   UpsertDatasetRecordDto,
 } from '../../dto/dataset.dto';
 import { SearchDatasetDto } from '../../dto/search-dataset.dto';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 /**
  * Superficie de dashboard de los datasets.
@@ -62,6 +63,7 @@ export class DatasetsController {
   }
 
   @Post()
+  @Audit('create', 'datasets')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async create(
     @CurrentUser() user: UserPayload,
@@ -97,6 +99,7 @@ export class DatasetsController {
   }
 
   @Put(':id')
+  @Audit('update', 'datasets')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async update(
     @CurrentUser() user: UserPayload,
@@ -119,6 +122,7 @@ export class DatasetsController {
    * sus valores siguen en las filas, así que un borrado por error se deshace volviéndolo a mandar.
    */
   @Put(':id/fields')
+  @Audit('update', 'datasets/fields')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async updateFields(
     @CurrentUser() user: UserPayload,
@@ -141,6 +145,7 @@ export class DatasetsController {
   }
 
   @Delete(':id')
+  @Audit('delete', 'datasets')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async remove(@CurrentUser() user: UserPayload, @Param('id') id: string, @Res() res: Response) {
     await this.datasetsService.remove(user.organizationId, id);
@@ -163,6 +168,7 @@ export class DatasetsController {
    * `request-connection` (tomándolo como si fuera un `workflowId`) si quedara declarada primero.
    */
   @Post(':id/workflows/request-connection')
+  @Audit('request-connection', 'datasets/workflows')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   @Throttle({ default: { limit: 1, ttl: 60000 } })
   async requestWorkflowConnection(
@@ -194,6 +200,7 @@ export class DatasetsController {
    * agente consulta; el cliente solo ve que enlazó un catálogo.
    */
   @Post(':id/workflows/:workflowId')
+  @Audit('link', 'datasets/workflows')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async linkWorkflow(
     @CurrentUser() user: UserPayload,
@@ -211,6 +218,7 @@ export class DatasetsController {
   }
 
   @Delete(':id/workflows/:workflowId')
+  @Audit('unlink', 'datasets/workflows')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async unlinkWorkflow(
     @CurrentUser() user: UserPayload,
@@ -258,6 +266,7 @@ export class DatasetsController {
   }
 
   @Post(':id/records')
+  @Audit('create', 'datasets/records')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async createRecord(
     @CurrentUser() user: UserPayload,
@@ -277,6 +286,7 @@ export class DatasetsController {
   }
 
   @Put(':id/records/:recordId')
+  @Audit('update', 'datasets/records', { resourceIdParam: 'recordId' })
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async updateRecord(
     @CurrentUser() user: UserPayload,
@@ -301,6 +311,7 @@ export class DatasetsController {
   }
 
   @Delete(':id/records/:recordId')
+  @Audit('delete', 'datasets/records', { resourceIdParam: 'recordId' })
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async deleteRecord(
     @CurrentUser() user: UserPayload,
@@ -325,6 +336,7 @@ export class DatasetsController {
    * entraría por ahí con `recordId = 'bulk'`.
    */
   @Post(':id/records/bulk-delete')
+  @Audit('bulk-delete', 'datasets/records')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async deleteRecords(
     @CurrentUser() user: UserPayload,
@@ -348,6 +360,7 @@ export class DatasetsController {
 
   /** Borra todas las filas del dataset; el catálogo y sus columnas se conservan. */
   @Delete(':id/records')
+  @Audit('clear', 'datasets/records')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async clearRecords(
     @CurrentUser() user: UserPayload,
@@ -365,6 +378,7 @@ export class DatasetsController {
   }
 
   @Post(':id/import')
+  @Audit('import', 'datasets/records')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async importCsv(
     @CurrentUser() user: UserPayload,

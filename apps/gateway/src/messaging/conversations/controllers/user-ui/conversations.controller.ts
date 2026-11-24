@@ -221,6 +221,7 @@ export class ConversationsController {
   }
 
   @Get(':id')
+  @Audit('view', 'conversations', { dedupeMinutes: 10 })
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.VIEWER)
   async getById(
     @CurrentUser() user: UserPayload,

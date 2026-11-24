@@ -51,6 +51,14 @@ const KNOWN_ACTIONS = new Set([
   'update-status-or-role',
   'transfer-ownership',
   'leave-organization',
+  'link',
+  'unlink',
+  'request-connection',
+  'bulk-delete',
+  'clear',
+  'import',
+  'disconnect',
+  'link-whatsapp-outbound',
 ]);
 
 /**

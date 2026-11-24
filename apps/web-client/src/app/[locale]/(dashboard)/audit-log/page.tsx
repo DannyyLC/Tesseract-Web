@@ -69,6 +69,13 @@ const KNOWN_ACTIONS = new Set([
   'import',
   'records-bulk-delete',
   'config-validate',
+  'link',
+  'unlink',
+  'request-connection',
+  'bulk-delete',
+  'clear',
+  'disconnect',
+  'link-whatsapp-outbound',
 ]);
 
 /** Recursos con nombre propio; el resto cae en "Otro recurso". */
@@ -95,6 +102,11 @@ const KNOWN_RESOURCES = new Set([
   'organizations/custom-limits',
   'organizations/overage',
   'tenant-tools',
+  'datasets',
+  'datasets/fields',
+  'datasets/records',
+  'datasets/workflows',
+  'tenant-tools/workflows',
 ]);
 
 const AUTH_ACTIONS = new Set([

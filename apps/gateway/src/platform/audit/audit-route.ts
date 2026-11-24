@@ -9,6 +9,12 @@ export interface AuditTarget {
   resource: string;
   /** Nombre del parámetro de ruta que identifica al recurso, si lo hay. */
   resourceIdParam?: string;
+  /**
+   * Si el mismo usuario ya registró esta acción sobre este recurso en los últimos N minutos, no se
+   * vuelve a registrar. Para lecturas que el front repite solas (revalidar al recuperar el foco):
+   * a la bitácora le importa que alguien abrió la conversación, no cuántas veces se refrescó.
+   */
+  dedupeMinutes?: number;
 }
 
 const PREFIXES_TO_DROP = new Set(['api', 'admin']);
