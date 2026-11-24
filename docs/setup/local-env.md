@@ -10,7 +10,7 @@ Esta guía es el punto de partida para cualquier desarrollador. Tesseract es mod
 - **Node.js**: v20 LTS o superior (probado también en versiones recientes como v22/v24/v26). Recomendamos usar `nvm` para evitar problemas de permisos globales en Linux/Mac.
 - **pnpm**: El gestor oficial del monorepo (versión fijada en `package.json` → `pnpm@11.1.2`). La forma más sencilla de instalarlo es con Corepack: `corepack enable && corepack prepare pnpm@11.1.2 --activate`.
 - **Python y Poetry**: Requerido _únicamente_ si tienes planeado modificar y levantar los motores de Inteligencia Artificial locales en `apps/agents`. El proyecto pide **Python 3.11–3.13** (`requires-python = "^3.11"`). Evita Python 3.14 por ahora: LangChain/Pydantic v1 aún no son compatibles y verás un warning al arrancar.
-- **PostgreSQL**: (Recomendado mediante contenedor de Docker, incluido en el `docker-compose.yml`).
+- **PostgreSQL**: (Recomendado mediante contenedor de Docker, incluido en `infrastructure/local/docker-compose.yml`).
 - **make**: (Opcional pero recomendado) El `Makefile` de la raíz envuelve todos los comandos comunes.
 - **Stripe CLI**: (Opcional) Solo si vas a probar el flujo de pagos.
 
@@ -29,16 +29,16 @@ make install
 
 ### Levantar Infraestructura (Docker)
 
-Antes de sincronizar la base de datos o encender la aplicación, necesitas tener un servidor de PostgreSQL corriendo. Tesseract incluye un archivo `docker-compose.yml` en la raíz que **solo levanta PostgreSQL**.
+Antes de sincronizar la base de datos o encender la aplicación, necesitas tener un servidor de PostgreSQL corriendo. Tesseract incluye el archivo `infrastructure/local/docker-compose.yml`, que **solo levanta PostgreSQL**.
 
 ```bash
 make db-up
-# equivalente a:  docker-compose up -d
+# equivalente a:  docker compose -f infrastructure/local/docker-compose.yml up -d
 ```
 
 > [!WARNING]
 > **No corras el Gateway con Docker en modo Desarrollo.**
-> El `docker-compose.yml` local está pensado para levantar **únicamente la base de datos**. Si levantaras la API de NestJS dentro del contenedor, perderías la capacidad de hacer _Hot-Reloading_ (recarga automática al guardar el código), forzándote dolorosamente a reconstruir la imagen de Docker tras el más mínimo cambio en el código.
+> El compose local está pensado para levantar **únicamente la base de datos**. Si levantaras la API de NestJS dentro del contenedor, perderías la capacidad de hacer _Hot-Reloading_ (recarga automática al guardar el código), forzándote dolorosamente a reconstruir la imagen de Docker tras el más mínimo cambio en el código.
 
 ### Sincronizar Base de Datos
 

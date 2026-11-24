@@ -968,7 +968,10 @@ export default function WorkflowChatPage() {
             <div className="pointer-events-auto relative mx-auto max-w-4xl">
               {/* Error Alert */}
               {error && (
-                <div className="border-danger-500/20 bg-danger-500/10 mb-4 flex items-start gap-3 rounded-xl border p-3">
+                // Los colores semánticos son `var(--danger-*)` y Tailwind 3 no genera los
+                // modificadores de opacidad (`border-danger-500/20` sale vacío y cae al borde
+                // por defecto, blanco en oscuro). color-mix da el mismo tinte en ambos temas.
+                <div className="mb-4 flex items-start gap-3 rounded-xl border border-[color-mix(in_srgb,var(--danger-500)_40%,transparent)] bg-[color-mix(in_srgb,var(--danger-500)_10%,transparent)] p-3">
                   <AlertCircle className="mt-0.5 flex-shrink-0 text-danger" size={18} />
                   <div className="text-sm text-danger-600">
                     <p className="font-medium">{t('sendError')}</p>

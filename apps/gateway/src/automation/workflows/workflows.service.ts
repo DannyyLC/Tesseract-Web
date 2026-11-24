@@ -19,6 +19,7 @@ import { ConversationsService } from '@/messaging/conversations/conversations.se
 import { InterventionTokenService } from '@/messaging/conversations/core/intervention-token.service';
 import {
   AgentLlmFailedException,
+  ErrorCode,
   InvalidWorkflowConfigException,
   WorkflowNotFoundException,
   WorkflowPausedException,
@@ -1800,6 +1801,16 @@ export class WorkflowsService {
         agentErrorContent =
           typeof event.content === 'string' ? event.content : JSON.stringify(event.content);
         this.logger.error(`[${execution.id}] Agent stream error: ${toText(event.content)}`);
+        // Sin este evento el cliente solo ve el stream cerrarse sin tokens: ni respuesta
+        // ni error. El detalle (puede traer nombres de nodos, modelos o el mensaje del
+        // proveedor) se queda en la ejecución; este stream también lo consumen clientes
+        // externos por API key, así que al cliente le llega un mensaje genérico.
+        clientStream.write(
+          `event: error\ndata: ${JSON.stringify({
+            message: 'El agente no pudo generar una respuesta.',
+            errorCode: ErrorCode.EXECUTION_FAILED,
+          })}\n\n`,
+        );
       }
       // tool_start, tool_end, end: consumed silently
     });

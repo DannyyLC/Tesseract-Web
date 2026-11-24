@@ -32,23 +32,16 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\"",
     "format:web": "pnpm --filter @tesseract/web-client exec prettier --write \"**/*.{ts,tsx,json,md}\"",
     "format:web:check": "pnpm --filter @tesseract/web-client exec prettier --check \"**/*.{ts,tsx,json,md}\"",
-    "docker:up": "docker-compose up -d",
-    "docker:down": "docker-compose down",
-    "docker:logs": "docker-compose logs -f",
-    "docker:restart": "docker-compose restart",
-    "docker:clean": "docker-compose down -v && docker system prune -f"
+    "docker:up": "docker compose -f infrastructure/local/docker-compose.yml up -d",
+    "docker:down": "docker compose -f infrastructure/local/docker-compose.yml down",
+    "docker:logs": "docker compose -f infrastructure/local/docker-compose.yml logs -f",
+    "docker:restart": "docker compose -f infrastructure/local/docker-compose.yml restart",
+    "docker:clean": "docker compose -f infrastructure/local/docker-compose.yml down -v && docker system prune -f"
   },
   "devDependencies": {
     "@eslint/js": "^9.8.0",
     "@nestjs/schematics": "^11.0.0",
     "@nestjs/testing": "^11.2.7",
-    "@nx/eslint": "22.0.1",
-    "@nx/eslint-plugin": "22.0.1",
-    "@nx/jest": "22.0.1",
-    "@nx/js": "22.0.1",
-    "@nx/node": "22.0.1",
-    "@nx/web": "22.0.1",
-    "@nx/webpack": "22.0.1",
     "@swc-node/register": "~1.9.1",
     "@swc/core": "~1.5.7",
     "@swc/helpers": "~0.5.11",
@@ -63,7 +56,6 @@
     "jest": "^30.0.2",
     "jest-environment-node": "^30.0.2",
     "jest-util": "^30.0.2",
-    "nx": "22.0.1",
     "prettier": "^3.6.2",
     "supertest": "^7.1.4",
     "ts-jest": "^29.4.0",
@@ -79,7 +71,6 @@
     "@nestjs/platform-express": "^11.2.7",
     "@nestjs/schedule": "^6.1.0",
     "@nestjs/swagger": "^11.2.6",
-    "@nx/nest": "^22.0.1",
     "@types/cookie-parser": "^1.4.10",
     "@types/passport-google-oauth20": "^2.0.17",
     "axios": "^1.20.0",
@@ -97,5 +88,15 @@
     "stripe": "^20.1.2",
     "swagger-ui-express": "^5.0.1",
     "tslib": "^2.3.0"
+  },
+  "prettier": {
+    "singleQuote": true,
+    "trailingComma": "all",
+    "printWidth": 100,
+    "tabWidth": 2,
+    "semi": true,
+    "bracketSpacing": true,
+    "arrowParens": "always",
+    "endOfLine": "lf"
   }
 }

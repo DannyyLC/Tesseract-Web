@@ -1,3 +1,4 @@
+import { PassThrough } from 'stream';
 import { Test, TestingModule } from '@nestjs/testing';
 import { WorkflowsService } from './workflows.service';
 import { WorkflowConfigValidator } from './workflow-config.validator';
@@ -1025,6 +1026,32 @@ describe('WorkflowsService', () => {
           undefined,
           true, // isInternalWorkflow congelado desde workflow.isInternal
         );
+      });
+
+      it('reenvía al cliente un evento `error` genérico cuando el agente falla a media ejecución', async () => {
+        // Antes el error del agente solo se registraba: el cliente veía el stream cerrarse
+        // sin tokens ni error (p. ej. "agents_config is required" con un workflow sin agentes).
+        const raw = new PassThrough({ objectMode: true });
+        const client = (service as any).handleStreamFilteringAndMonitoring(
+          raw,
+          { id: 'exec1' },
+          { id: 'conv1' },
+          wfMock,
+          orgId,
+        ) as PassThrough;
+
+        let output = '';
+        client.on('data', (chunk: Buffer) => (output += chunk.toString()));
+        const ended = new Promise((resolve) => client.on('end', resolve));
+
+        raw.write({ type: 'error', content: 'agents_config is required' });
+        raw.end();
+        await ended;
+
+        expect(output).toContain('event: error\n');
+        expect(output).toContain('"errorCode":"EXECUTION_3002"');
+        // El detalle interno se queda en la ejecución, no viaja al cliente.
+        expect(output).not.toContain('agents_config');
       });
     });
   });

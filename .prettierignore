@@ -1,8 +1,6 @@
 # Add files here to ignore them from prettier formatting
 /dist
 /coverage
-/.nx/cache
-/.nx/workspace-data
 /apps/web-client
 # Plantillas de correo: el espaciado del HTML llega tal cual al cliente de correo.
 *.hbs
@@ -10,4 +8,3 @@
 pnpm-lock.yaml
 /.claude
 /infrastructure
-docker-compose.yml
