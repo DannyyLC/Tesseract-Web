@@ -49,3 +49,30 @@ Levantado al migrar a Cloud Tasks. Nada urgente.
   cada modelo debe declarar su lista explícita desde el panel de modelos (p.ej. `gpt-6-luna`:
   `reasoning_effort: none, low, medium, high`). Pendiente decidir las listas de
   `gpt-5.4-mini`, `gpt-5.6-luna` y `gpt-6-luna` contra la documentación de OpenAI.
+
+## 10. Bitácora de auditoría — plazo de retención sin decidir
+
+**Severidad: media** (cumplimiento, no funcionalidad).
+
+`AuditService.purgeExpired()` corre cada día a las 03:30 pero **no borra nada** mientras
+`AUDIT_LOG_RETENTION_DAYS` no esté definida. Es a propósito: borrar evidencia con un plazo mal
+elegido no tiene vuelta atrás, y el plazo tiene que salir de un fundamento legal, no de un número
+redondo.
+
+Lo investigado hasta ahora (2026-11-20), pendiente de validar con un abogado:
+
+- La LFPDPPP (nueva ley, DOF 20-03-2025, última reforma DOF 14-11-2025) no fija un plazo para
+  bitácoras. El art. 18 exige medidas de seguridad administrativas, técnicas y físicas, y el
+  art. 10 que lo que ya no se necesite se suprima "previo bloqueo" al concluir su plazo de
+  conservación.
+- El art. 2, fr. III define el bloqueo como conservar los datos "con el único propósito de
+  determinar posibles responsabilidades … hasta el plazo de prescripción legal o contractual de
+  éstas". Ese es justamente el propósito de la bitácora.
+- La LFPDPPP no tiene artículo propio de prescripción de sanciones; el art. 4 remite
+  supletoriamente a la Ley Federal de Procedimiento Administrativo, cuyo art. 79 dice que la
+  facultad de la autoridad para imponer sanciones administrativas prescribe en **cinco años**.
+- Propuesta: 5 años (`AUDIT_LOG_RETENTION_DAYS=1826`), que cubre todo el periodo en que la
+  autoridad podría pedir explicar un acceso.
+
+Pendiente además: **documentarlo** en el aviso de privacidad / la política de conservación (la
+bitácora guarda correo, nombre e IP de quien actúa) y en el contrato de encargado con cada cliente.

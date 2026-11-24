@@ -54,6 +54,7 @@ import {
 } from '../../dto';
 import { JwtAuthGuard } from '../../guards/jwt-auth.guard';
 import { TempTokenGuard } from '../../guards/temp-token.guard';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 /**
  * AuthController maneja todos los endpoints de autenticación
@@ -85,6 +86,7 @@ export class AuthController {
    * Google redirige aquí tras la autenticación exitosa
    */
   @Get('google/callback')
+  @Audit('login-google', 'auth')
   @UseGuards(AuthGuard('google'))
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({
@@ -195,6 +197,7 @@ export class AuthController {
    *   401 - Cuenta inactiva o eliminada
    */
   @Post('login')
+  @Audit('login', 'auth')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({
     summary: 'User login with email and password',
@@ -288,6 +291,7 @@ export class AuthController {
   }
 
   @Post('2fa/setup')
+  @Audit('setup-2fa', 'auth')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @UseGuards(JwtAuthGuard)
   @ApiOperation({
@@ -343,6 +347,7 @@ export class AuthController {
   }
 
   @Post('2fa/enable')
+  @Audit('enable-2fa', 'auth')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @UseGuards(JwtAuthGuard)
   @ApiOperation({
@@ -378,6 +383,7 @@ export class AuthController {
   }
 
   @Post('2fa/backup-codes/regenerate')
+  @Audit('regenerate-backup-codes', 'auth')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @UseGuards(JwtAuthGuard)
   @ApiOperation({
@@ -600,6 +606,7 @@ export class AuthController {
    *   - temp2FAToken
    */
   @Post('logout-all')
+  @Audit('logout-all', 'auth')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -639,6 +646,7 @@ export class AuthController {
   }
 
   @Post('verify2facode')
+  @Audit('verify-2fa', 'auth')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @UseGuards(TempTokenGuard)
   @ApiOperation({
@@ -831,6 +839,7 @@ export class AuthController {
   }
 
   @Post('2fa/disable')
+  @Audit('disable-2fa', 'auth')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @UseGuards(JwtAuthGuard)
   async disable2FA(
@@ -860,6 +869,7 @@ export class AuthController {
   }
 
   @Post('reset-password-step-one')
+  @Audit('reset-password-request', 'auth')
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   async resetPasswordStepOne(
     @Body() body: ForgotPassDto,
@@ -910,6 +920,7 @@ export class AuthController {
   }
 
   @Post('reset-password-step-two')
+  @Audit('reset-password', 'auth')
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   async resetPasswordStepTwo(
     @Body() body: ResetPasswordDto,
@@ -939,6 +950,7 @@ export class AuthController {
   }
 
   @Post('change-password')
+  @Audit('change-password', 'auth')
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   @UseGuards(JwtAuthGuard)
   @ApiOperation({

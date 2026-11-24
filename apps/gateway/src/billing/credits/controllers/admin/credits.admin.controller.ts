@@ -10,6 +10,7 @@ import { CurrentUser } from '@/identity/auth/decorators/current-user.decorator';
 import { UserPayload } from '@/platform/common/types/jwt-payload.type';
 import { CreditsService } from '../../credits.service';
 import { AdminAdjustCreditsDto } from '../../dto/admin-adjust-credits.dto';
+import { RequireSecondFactor } from '@/identity/two-factor/second-factor.guard';
 
 /**
  * Créditos para el super admin: balance + historial de una organización arbitraria, y el ajuste
@@ -42,6 +43,7 @@ export class CreditsAdminController {
   }
 
   @Post('adjust')
+  @RequireSecondFactor()
   @ApiOperation({ summary: 'Sumar o restar créditos a mano, con motivo obligatorio' })
   async adjust(
     @Param('id') id: string,

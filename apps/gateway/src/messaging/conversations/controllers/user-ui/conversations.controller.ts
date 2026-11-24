@@ -65,6 +65,7 @@ import { CurrentUser } from '@/identity/auth/decorators/current-user.decorator';
 import { UserPayload } from '@/platform/common/types/jwt-payload.type';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 @Controller('conversations')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -220,6 +221,7 @@ export class ConversationsController {
   }
 
   @Get(':id')
+  @Audit('view', 'conversations', { dedupeMinutes: 10 })
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.VIEWER)
   async getById(
     @CurrentUser() user: UserPayload,
@@ -271,6 +273,7 @@ export class ConversationsController {
   }
 
   @Patch(':id')
+  @Audit('update', 'conversations')
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.VIEWER)
   async update(
     @CurrentUser() user: UserPayload,
@@ -291,6 +294,7 @@ export class ConversationsController {
   }
 
   @Delete(':id')
+  @Audit('delete', 'conversations')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async remove(
     @CurrentUser() user: UserPayload,

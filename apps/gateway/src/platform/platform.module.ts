@@ -6,6 +6,7 @@ import { SuperAdminModule } from './super-admin/super-admin.module';
 import { WebhookDedupModule } from './webhooks/webhook-dedup.module';
 import { HealthModule } from './health/health.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
+import { AuditModule } from './audit/audit.module';
 
 /**
  * Infraestructura compartida (cross-cutting). Agrupa y reexporta:
@@ -24,6 +25,7 @@ import { AnnouncementsModule } from './announcements/announcements.module';
     WebhookDedupModule,
     HealthModule,
     AnnouncementsModule,
+    AuditModule,
   ],
   exports: [DatabaseModule, UtilityModule, WebhookDedupModule],
 })

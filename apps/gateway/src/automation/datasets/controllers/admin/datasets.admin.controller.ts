@@ -22,6 +22,7 @@ import {
   UpdateDatasetDto,
   UpsertDatasetRecordDto,
 } from '../../dto/dataset.dto';
+import { RequireSecondFactor } from '@/identity/two-factor/second-factor.guard';
 
 /**
  * Edición de catálogos (datasets) de cualquier cliente, para el super admin.
@@ -104,6 +105,7 @@ export class DatasetsAdminController {
   }
 
   @Delete(':id')
+  @RequireSecondFactor()
   @ApiOperation({ summary: 'Eliminar un catálogo (soft delete)' })
   async remove(
     @Param('organizationId') organizationId: string,
@@ -197,6 +199,7 @@ export class DatasetsAdminController {
    * `DELETE :id/records/:recordId` capturaría un `DELETE :id/records/bulk` con `recordId = 'bulk'`.
    */
   @Post(':id/records/bulk-delete')
+  @RequireSecondFactor()
   @ApiOperation({ summary: 'Eliminar varias filas por id' })
   async deleteRecords(
     @Param('organizationId') organizationId: string,
@@ -208,6 +211,7 @@ export class DatasetsAdminController {
   }
 
   @Delete(':id/records')
+  @RequireSecondFactor()
   @ApiOperation({
     summary: 'Vaciar un catálogo: borra todas sus filas, conserva el catálogo y sus columnas',
   })
