@@ -405,7 +405,6 @@ export class AuditService {
       action: row.action,
       resource: row.resource,
       success: row.success,
-      changedFields: this.changedFields(row),
     };
   }
 

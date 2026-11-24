@@ -324,9 +324,27 @@ describe('AuditService', () => {
         expect.objectContaining({ actorKind: OrganizationAuditActorKind.MEMBER, userEmail: 'ana@cliente.mx' }),
       );
       expect(data[2].actorKind).toBe(OrganizationAuditActorKind.UNKNOWN);
-      // Lo técnico no viaja a la organización.
+      // Lo técnico no viaja a la organización: ni ruta, ni código, ni nombres de campos.
       expect(data[1]).not.toHaveProperty('endpoint');
       expect(data[1]).not.toHaveProperty('statusCode');
+      expect(data[1]).not.toHaveProperty('changedFields');
+    });
+
+    it('filtra por rango de fechas (desde/hasta incluidos)', async () => {
+      prisma.auditLog.findMany.mockResolvedValue([]);
+      prisma.auditLog.count.mockResolvedValue(0);
+
+      await service.listForOrganization('org-1', {
+        from: '2026-11-01T06:00:00.000Z',
+        to: '2026-11-24T05:59:59.999Z',
+      });
+
+      expect(where().AND[2]).toEqual({
+        timestamp: {
+          gte: new Date('2026-11-01T06:00:00.000Z'),
+          lte: new Date('2026-11-24T05:59:59.999Z'),
+        },
+      });
     });
 
     it('buscar por nombre o correo no mira las filas de soporte', async () => {
