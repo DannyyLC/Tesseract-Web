@@ -3,12 +3,15 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  HttpStatus,
   Logger,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { UserRole } from '@tesseract/types';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { UserPayload } from '@/platform/common/types/jwt-payload.type';
+import { AppException } from '@/platform/common/exceptions/base/app.exception';
+import { ErrorCode } from '@/platform/common/exceptions/base/error-codes.enum';
 
 /**
  * Guard que verifica si el usuario tiene el rol requerido
@@ -55,6 +58,22 @@ export class RolesGuard implements CanActivate {
       );
       throw new ForbiddenException(
         `Acceso denegado. Se requiere uno de los siguientes roles: ${requiredRoles.join(', ')}`,
+      );
+    }
+
+    // El 2FA es obligatorio para operar como super admin: esa cuenta puede ver los datos de todas
+    // las organizaciones, y una contraseña sola no basta. Se exige en el guard y no en el login
+    // para que la persona pueda entrar y activarlo (las rutas de 2FA no son de super admin), pero
+    // no pueda tocar nada del panel hasta hacerlo.
+    if (
+      (user.role as UserRole) === UserRole.SUPER_ADMIN &&
+      requiredRoles.includes(UserRole.SUPER_ADMIN) &&
+      user.twoFactorEnabled !== true
+    ) {
+      throw new AppException(
+        ErrorCode.SUPER_ADMIN_2FA_REQUIRED,
+        'Activa el segundo factor para usar el panel de administración',
+        HttpStatus.FORBIDDEN,
       );
     }
 

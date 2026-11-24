@@ -57,7 +57,15 @@ async function bootstrap() {
       origin: process.env.FRONTEND_URL ?? 'http://localhost:3001', // URL del frontend
       credentials: true, // Permite envío de cookies
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key', 'X-Admin-Key', 'X-Locale'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-API-Key',
+        'X-Admin-Key',
+        'X-Locale',
+        // Código 2FA con que se confirma una acción crítica (ver `@RequireSecondFactor`).
+        'X-Second-Factor',
+      ],
     });
 
     // Registro de Global exception filter

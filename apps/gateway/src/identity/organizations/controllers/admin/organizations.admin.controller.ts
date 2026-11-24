@@ -13,6 +13,7 @@ import {
   UpdateOverageSettingsDto,
   DeactivateOrganizationDto,
 } from '../../dto';
+import { RequireSecondFactor } from '@/identity/two-factor/second-factor.guard';
 
 /**
  * Lectura de organizaciones para el super admin.
@@ -69,6 +70,7 @@ export class OrganizationsAdminController {
   }
 
   @Post(':id/deactivate')
+  @RequireSecondFactor()
   @ApiOperation({ summary: 'Desactivar temporalmente una organización' })
   async deactivate(
     @Param('id') id: string,
@@ -81,6 +83,7 @@ export class OrganizationsAdminController {
   }
 
   @Post(':id/reactivate')
+  @RequireSecondFactor()
   @ApiOperation({ summary: 'Reactivar una organización previamente desactivada' })
   async reactivate(@Param('id') id: string): Promise<ApiResponse> {
     const result = await this.organizationsService.reactivate(id);

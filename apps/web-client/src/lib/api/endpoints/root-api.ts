@@ -32,6 +32,8 @@ import AnnouncementsApi from './platform/announcements/announcements-api';
 import AnnouncementsAdminApi from './platform/announcements/announcements-admin-api';
 import AuditLogsAdminApi from './platform/audit/audit-logs-admin-api';
 import AuditLogsApi from './platform/audit/audit-logs-api';
+import SupportTeamApi from './platform/support-team/support-team-api';
+import SupportInvitationsApi from './platform/support-team/support-invitations-api';
 
 class RootApi {
   private static instance: RootApi;
@@ -69,6 +71,8 @@ class RootApi {
   private announcementsAdminApi: AnnouncementsAdminApi;
   private auditLogsAdminApi: AuditLogsAdminApi;
   private auditLogsApi: AuditLogsApi;
+  private supportTeamApi: SupportTeamApi;
+  private supportInvitationsApi: SupportInvitationsApi;
 
   private constructor() {
     this.authApi = new AuthApi();
@@ -105,6 +109,8 @@ class RootApi {
     this.announcementsAdminApi = new AnnouncementsAdminApi();
     this.auditLogsAdminApi = new AuditLogsAdminApi();
     this.auditLogsApi = new AuditLogsApi();
+    this.supportTeamApi = new SupportTeamApi();
+    this.supportInvitationsApi = new SupportInvitationsApi();
   }
 
   public static getInstance(): RootApi {
@@ -248,6 +254,14 @@ class RootApi {
 
   public getAuditLogsApi(): AuditLogsApi {
     return this.auditLogsApi;
+  }
+
+  public getSupportTeamApi(): SupportTeamApi {
+    return this.supportTeamApi;
+  }
+
+  public getSupportInvitationsApi(): SupportInvitationsApi {
+    return this.supportInvitationsApi;
   }
 }
 
