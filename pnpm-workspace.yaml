@@ -9,7 +9,6 @@ allowBuilds:
   '@scarf/scarf': false
   '@swc/core': true
   bcrypt: true
-  nx: true
   prisma: true
   protobufjs: true
   sharp: true
