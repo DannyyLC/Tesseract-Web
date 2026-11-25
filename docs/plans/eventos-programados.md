@@ -324,8 +324,12 @@ turno. Cómo se resuelve:
    No se guarda en el historial.
 2. **Quién lo lee:** al armar cada ejecución, el gateway ya enriquece las tool instances (token del
    catálogo, token de la HITL). Para la instancia `scheduled_events` agrega, además del token de la
-   conversación, la lista de eventos `PENDING`/`QUEUED` de esa conversación (consulta por el índice
-   `(conversationId, status)`; como máximo 3 filas). Solo ocurre si algún agente tiene la tool.
+   conversación, **todos** los eventos `PENDING`/`QUEUED` de esa conversación (consulta por el
+   índice `(conversationId, status)`). No hay un tope fijo en el código: la cantidad está acotada
+   por el límite de pendientes por conversación de la organización (3 por defecto), así que si a
+   una organización se le sube a 10, el agente recibe los 10 sin tocar nada más. Con notas de hasta
+   1,000 caracteres el peor caso sigue siendo chico (~300 tokens por evento). Solo ocurre si algún
+   agente tiene la tool.
 3. **Cómo lo ve el agente:** el motor, solo para agentes con la tool, agrega un bloque al **final
    del system prompt**, junto al de fecha y hora (`build_time_context`), con la hora ya calculada
    en la zona de la organización para que el modelo no haga aritmética:
