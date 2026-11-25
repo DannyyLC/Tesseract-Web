@@ -271,8 +271,18 @@ Regla de plataforma, igual para todos los workflows (no es lógica del workflow)
 
 ## Límites
 
-Se manejan como los demás límites del plan (API keys, usuarios, workflows), con opción de
-override por organización:
+Se manejan como los demás límites del plan: el valor por plan en `PlanLimits`
+(`packages/types/src/billing/subscriptions/plans.ts`) y el override por organización en un campo
+`customMax…` de `Organization`, igual que `customMaxWorkflows` o `customMaxDatasets`. Para eventos:
+`maxPendingEventsPerConversation` y `maxEventHorizonDays`.
+
+**Por plan:** la tool es **exclusiva de los planes de pago**, todos con los mismos valores (3
+pendientes por conversación, horizonte de 30 días). En el plan gratuito ambos valen `0`. En la
+práctica nunca se usaría ahí (el plan gratuito no permite conversar con la IA), pero el `0` es una
+barrera de seguridad por si un bug la dejara pasar: crear un evento se rechaza por límite.
+
+**No hay horario de envío:** un evento sale a la hora para la que se programó, a cualquier hora
+del día.
 
 | Límite | Valor inicial | Override |
 |---|---|---|
@@ -281,7 +291,6 @@ override por organización:
 | Separación mínima entre eventos de una conversación | 1 hora | Sí |
 | Largo máximo de la nota | 1,000 caracteres | No |
 | Tolerancia de un evento | 10 min a 24 h; 2 h por defecto (variables de entorno) | Por evento, dentro del rango |
-| Horario de envío | Horario hábil en la zona de la organización (`resolveTimezone()`) | Sí |
 | Cierre por inactividad | 1 h a 30 días; 7 días por defecto (variables de entorno) | Por workflow, dentro del rango |
 | Retención de eventos terminados | 90 días (variable de entorno) | No |
 | Recurrencia en eventos de conversación | No permitida | No |
@@ -367,9 +376,19 @@ conversación. Las notificaciones push se resuelven después.
 
 - **Controladores** `user-ui` (organización), `admin` (super admin, incluye internos) e
   `internal` (despacho y ejecución).
+- **Permisos en el panel:** `OWNER` y `ADMIN` ven, crean, editan y borran. `VIEWER` solo ve (igual
+  que ve las conversaciones).
 - **UI**: lista de eventos por conversación, workflow y organización, con creación, edición,
   eliminación, notas y estado. Mensaje de error al intentar cerrar una conversación con eventos.
-- **Bitácora**: crear, editar, eliminar y cada ejecución (`DONE`, `EXPIRED`, `FAILED`).
+- **Bitácora**: crear, editar, eliminar y cada ejecución (`DONE`, `EXPIRED`, `FAILED`). Una falla
+  solo va a la bitácora: el cliente no tiene que resolver problemas de plantillas, que son
+  responsabilidad de la plataforma.
+
+## Cobro
+
+- **Cada ejecución se cobra igual**, venga de un mensaje o de un evento: según la categoría del
+  workflow. Un turno de evento es una ejecución más.
+- **Las plantillas las absorbe la plataforma**: el cliente no paga aparte lo que cobra Meta.
 
 ## Configuración en Google Cloud (consola)
 
@@ -506,7 +525,26 @@ Tomadas el 2026-11-25:
 10. **RGM:** calendario 3 h / día / semana / mes / mes en su prompt, con un solo seguimiento
     pendiente que no se mueve en cada mensaje.
 
+11. **Sin horario de envío.** Los eventos salen a su hora, a cualquier hora del día.
+12. **Permisos:** `OWNER`/`ADMIN` todo; `VIEWER` solo ver.
+13. **Cobro:** una ejecución por turno de evento según la categoría del workflow; la plataforma
+    absorbe el costo de las plantillas.
+14. **Fallas:** a la bitácora.
+15. **RGM:** seguimiento a 3 h confirmado; su plantilla la gestiona la plataforma.
+16. **Planes:** solo planes de pago, todos con 3 pendientes y 30 días; el gratuito en `0`.
+
 Pendientes:
 
-- RGM: texto de su plantilla de marketing y aprobación de Meta.
 - Messenger: permiso `page_utility_messaging` (para Autos).
+
+Relacionado, fuera de este plan:
+
+- **Errores de plataforma en el panel de super admin.** Una sección que guarde los errores de
+  todas las organizaciones (qué falló y en qué organización, sin datos de quién), con más
+  retención que los logs y filtros, para estudiarlos sin leer logs cada hora. Los eventos `FAILED`
+  serían de los primeros en reportarse ahí. Merece su propio plan.
+
+Al terminar la implementación:
+
+- **Crear el secreto `EVENTS_TOKEN_SECRET`** en Secret Manager y agregarlo a `--set-secrets` del
+  gateway (y a donde el motor lo necesite), igual que `INTERVENTION_TOKEN_SECRET`.
