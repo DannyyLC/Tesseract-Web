@@ -101,8 +101,8 @@ Tabla `scheduled_events` (nombres tentativos):
 - `WhatsAppTemplate.body`: el texto de la plantilla. Hoy solo se guardan nombre, idioma y nombres
   de variables; sin el texto, el agente no sabe qué está llenando y el historial no puede mostrar
   el mensaje real.
-- Plantilla de eventos por workflow: **una sola** por canal (WhatsApp, y Messenger cuando exista).
-  Dónde se guarda (config del workflow o columna) se decide al implementar.
+- Plantilla de eventos: **una sola** por canal, guardada en el `config` de la tool de eventos
+  (ver **La tool de eventos**).
 
 ## Estados
 
@@ -212,15 +212,21 @@ así no reenvía. Para mensajes al cliente se prefiere perder uno a duplicarlo.
 Regla de plataforma, igual para todos los workflows (no es lógica del workflow). Se mide contra
 `Conversation.lastInboundAt`.
 
-**WhatsApp**
+**WhatsApp** (confirmado en la documentación de Meta, 2026-11-25)
+- La ventana dura 24 h, la abre un mensaje **o una llamada** del cliente y cada uno la reinicia.
+  Fuera de ella solo plantillas aprobadas, cobradas por mensaje entregado según su categoría.
+- Si el cliente llegó por un anuncio de clic a WhatsApp, la ventana gratuita dura hasta 7 días. Por
+  ahora se trata como 24 h (conservador).
+- Desde el 1 de octubre de 2026, los mensajes de servicio se cobran después de los primeros 1,000
+  por número al mes, y las plantillas de utilidad dentro de la ventana también se cobran. Afecta
+  los costos de todos los clientes, no solo de los eventos.
 - **Dentro de la ventana:** modo normal; el agente escribe libre.
 - **Fuera de la ventana:** **modo plantilla**.
   - Cada workflow con WhatsApp define **una sola** plantilla para eventos. No hay nada que elegir.
-  - El agente recibe una sola herramienta, `enviar_plantilla(campos)`. **Si la llama, se envía;
-    si no la llama, no se envía nada.** Cualquier texto libre del turno se descarta.
-  - Si la plantilla no tiene campos, igual tiene que llamar `enviar_plantilla()` sin argumentos:
-    la decisión de enviar sigue siendo suya (por ejemplo, no envía si el cliente pidió que no le
-    escriban).
+  - El agente responde con `responder_evento({ enviar: true, campos })` o
+    `{ enviar: false }`. Cualquier texto libre del turno se descarta.
+  - Si la plantilla no tiene campos, igual responde `{ enviar: true }`: la decisión de enviar
+    sigue siendo suya (por ejemplo, no envía si el cliente pidió que no le escriban).
   - El gateway valida plantilla activa, campos completos y largos, y la envía por el mismo camino
     que `send_bulk_whatsapp`. Si falla, el evento queda `FAILED` con el motivo. Si el workflow no
     tiene plantilla, `FAILED` "sin plantilla disponible".
@@ -230,10 +236,13 @@ Regla de plataforma, igual para todos los workflows (no es lógica del workflow)
 **Messenger** (lo usa Autos)
 - También tiene ventana de 24 h (hasta 7 días si el cliente llegó por un anuncio de clic a
   Messenger).
-- Las etiquetas de mensaje se retiraron a inicios de 2026; fuera de la ventana solo quedan
-  **plantillas de utilidad** (citas, pedidos, cuenta; sin contenido promocional) o mensajes de
-  marketing con aceptación previa del cliente. *Confirmar contra la documentación de Meta antes de
-  implementar: lo anterior viene de fuentes de proveedores.*
+- Confirmado en la documentación de Meta (2026-11-25): fuera de la ventana existen los **mensajes
+  de utilidad**, con plantilla aprobada, para pedidos, cuentas y **recordatorios de citas o
+  eventos**, sin marketing; requieren el permiso `page_utility_messaging`. El marketing fuera de la
+  ventana solo está disponible para proveedores tecnológicos con revisión de Meta y suscriptores
+  que lo aceptaron: hoy no aplica.
+- No confirmado: que las etiquetas de mensaje se hayan retirado (la página oficial no cargó su
+  contenido). No se usan en este diseño.
 - Diseño: misma regla que WhatsApp, con **una** plantilla de utilidad por workflow. Sirve para
   recordatorios; un **seguimiento de ventas** fuera de la ventana queda `EXPIRED` hasta que exista
   el permiso de marketing.
@@ -277,16 +286,78 @@ override por organización:
 | Retención de eventos terminados | 90 días (variable de entorno) | No |
 | Recurrencia en eventos de conversación | No permitida | No |
 
-## Tools del agente
+## La tool de eventos
 
-`listar_eventos`, `crear_evento`, `editar_evento`, `eliminar_evento`.
+Es una **tool especial del sistema**, como la de catálogos: una `TenantTool` de tipo
+`scheduled_events`, vinculada al workflow y **asignada por agente** en `agents.<x>.tools`.
+**Es opcional:** un agente sin la tool no puede crear eventos, y una organización que no quiere
+seguimientos simplemente no se la asigna. Toda la lógica de eventos vive en esta tool, para que
+cualquier cambio se haga en un solo lugar.
 
-- Alcance fijo a la conversación en curso. El ID de conversación lo pone el gateway en un token
-  firmado, igual que hoy `INTERVENTION_TOKEN_SECRET` para la HITL. El agente **nunca** lo recibe
-  como argumento.
+**Funciones en turnos normales:** `listar_eventos`, `crear_evento`, `editar_evento`,
+`eliminar_evento`.
+- Alcance fijo a la conversación en curso: el ID lo pone el gateway en un token firmado, igual que
+  `INTERVENTION_TOKEN_SECRET` en la HITL. El agente **nunca** lo recibe como argumento.
 - Respetan los mismos límites que la API.
-- Son tools reales del motor (como `dataset` o `human_intervention`), no signal tools: necesitan
-  leer y escribir.
+
+**Función en turnos de evento:** `responder_evento`, el **único punto de salida** cuando un evento
+despierta al agente.
+- `{ enviar: false }` → no se manda nada.
+- Ventana abierta → `{ enviar: true, texto }`.
+- Ventana cerrada → `{ enviar: true, campos }` para llenar la plantilla.
+- La tool le indica al agente el modo según el canal ("contesta libre" o "solo plantilla, llena
+  estos campos"). Todo texto fuera de la tool se descarta.
+- Solo existe en turnos de evento. En una conversación normal no hay opción de "no contestar":
+  todo sigue igual.
+
+**Plantillas:** se relacionan con la tool. Su `config` guarda una plantilla por canal, por ejemplo
+`{ "whatsapp": "<templateId>", "messenger": "<templateId>" }`. Así quedan dos relaciones:
+plantilla↔número (la que ya existe en `WhatsAppTemplate`) y plantilla↔tool de eventos. Al guardar
+se valida que la plantilla pertenezca al número del workflow.
+
+**Eventos pendientes en el contexto del agente.** El historial que vuelve de la base solo trae
+texto de cliente y asistente: las llamadas a tools de turnos anteriores **no se guardan**. Sin
+ayuda, el agente no sabría que ya creó un evento y tendría que llamar a `listar_eventos` en cada
+turno. Cómo se resuelve:
+
+1. **Dónde vive:** en `scheduled_events`, siempre, sin importar quién lo creó (agente o persona).
+   No se guarda en el historial.
+2. **Quién lo lee:** al armar cada ejecución, el gateway ya enriquece las tool instances (token del
+   catálogo, token de la HITL). Para la instancia `scheduled_events` agrega, además del token de la
+   conversación, la lista de eventos `PENDING`/`QUEUED` de esa conversación (consulta por el índice
+   `(conversationId, status)`; como máximo 3 filas). Solo ocurre si algún agente tiene la tool.
+3. **Cómo lo ve el agente:** el motor, solo para agentes con la tool, agrega un bloque al **final
+   del system prompt**, junto al de fecha y hora (`build_time_context`), con la hora ya calculada
+   en la zona de la organización para que el modelo no haga aritmética:
+
+   ```
+   EVENTOS PROGRAMADOS DE ESTA CONVERSACIÓN:
+   - martes 25 nov, 17:00 (en 2 h 40 min) — nota: "seguimiento 1 de 5"
+   ```
+
+   Si no hay ninguno: "Ninguno". Va al final para no romper la caché del prefijo.
+4. **Por qué no guardar las tool calls en el historial:** engordaría el contexto y quedaría
+   desactualizado si una persona edita o borra el evento desde el panel. Leer la tabla en cada
+   turno siempre refleja el estado real.
+
+**UI:** sección propia por workflow, como "Catálogos": eventos y plantilla por canal.
+
+## Reglas por canal
+
+Las define el proveedor de cada canal, no nosotros. Viven en un archivo de configuración tipado
+(`channel-policies.ts` en el gateway) para que el compilador valide cada regla y un canal nuevo
+sea solo una entrada más. Cada canal declara cuánto dura su ventana, qué la abre y qué se permite
+fuera de ella.
+
+| Canal | Ventana | Fuera de la ventana |
+|---|---|---|
+| `WHATSAPP` | 24 h desde el último mensaje o llamada del cliente | Solo la plantilla del workflow |
+| `MESSENGER` | 24 h desde el último mensaje del cliente | Solo plantilla de utilidad, solo para recordatorios. Un seguimiento de ventas caduca |
+| `DASHBOARD`, `WEB`, `API` | Sin ventana | El mensaje se guarda en la conversación y aparece cuando el usuario la abra (sin push por ahora) |
+
+Los eventos funcionan en **cualquier canal con una conversación iniciada**. Ejemplo: alguien usa
+el panel como chat interno y pide "recuérdame en una hora…"; a la hora la IA escribe en esa
+conversación. Las notificaciones push se resuelven después.
 
 ## API y UI
 
@@ -359,14 +430,17 @@ importado.
 
 ### Fase 3 — Eventos de conversación
 - [ ] CRUD con controladores, límites y bitácora.
-- [ ] Tools del agente con token de conversación.
+- [ ] Tool especial `scheduled_events` (asignación por agente, token de conversación, plantilla
+      por canal en su `config`) y `responder_evento` solo en turnos de evento.
+- [ ] Bloque de eventos pendientes en el contexto de agentes con la tool.
+- [ ] `channel-policies.ts` con las reglas por canal.
 - [ ] `Conversation.lastInboundAt` (con migración que lo llene a partir de los mensajes) y
       `WhatsAppTemplate.body`.
-- [ ] Plantilla de eventos por workflow y herramienta `enviar_plantilla`.
+- [ ] Validación de la plantilla contra el número del workflow.
 - [ ] `AGENT_TURN`: candado de turno, entrada marcada como evento, modo normal o modo plantilla,
       turno sin respuesta = no enviar.
-- [ ] Messenger: confirmar la regla con Meta, plantilla de utilidad por workflow y quitar el
-      relleno en inglés del worker.
+- [ ] **Messenger (no olvidar):** solicitar el permiso `page_utility_messaging`, plantilla de
+      utilidad por canal y quitar el relleno en inglés del worker.
 - [ ] UI.
 - [ ] RGM: instrucciones de seguimiento en su prompt (ver abajo).
 
@@ -376,13 +450,36 @@ importado.
 
 ## RGM (primer cliente)
 
-Instrucciones al agente, no reglas del sistema:
-- Si el cliente deja de contestar a media conversación, programa un seguimiento.
-- Cada uno a un plazo mayor que el anterior (por ejemplo 1, 3, 7, 14 y 30 días).
-- Si al mes no contesta, no programa más.
-- Si dice que no le interesa o ya se solicitó la cita, elimina los pendientes y no programa otros.
+Su agente tiene la tool de eventos. El calendario va **en su prompt**, no en el sistema:
 
-El calendario exacto lo confirma RGM. Fuera de la ventana de 24 h necesita plantillas aprobadas.
+| Seguimiento | Cuándo | Ventana | Qué se manda |
+|---|---|---|---|
+| 1 | 3 h después del último mensaje (RGM acepta de 2 a 5) | Abierta | Texto libre |
+| 2 | Al día siguiente | Cerrada | Plantilla |
+| 3 | A la semana | Cerrada | Plantilla |
+| 4 | Al mes | Cerrada | Plantilla |
+| 5 | Otro mes después | Cerrada | Plantilla |
+| Fin | Sin respuesta en ~2 meses | — | No programa más |
+
+**Solo se da seguimiento cuando hay algo que seguir:** un prospecto que sigue en el filtro o va
+hacia la cita. A quien dijo que no, no calificó o ya solicitó la cita no se le programa nada.
+
+**Regla para el seguimiento de 3 horas, sin mover el evento en cada mensaje:**
+- Desde su primera respuesta, si hay algo que seguir, el agente deja **un solo** seguimiento
+  pendiente a 3 h.
+- En cada turno ve en su contexto la hora actual y el evento pendiente (ver **La tool de
+  eventos**). Si el pendiente cae **entre 1 y 3 h** desde ahora, lo deja como está: no llama a la
+  tool.
+- Solo lo mueve a "dentro de 3 h" si cae en menos de 1 h (sería demasiado pronto) o si es uno
+  largo (día, semana o mes) y el cliente acaba de escribir, **siempre que siga habiendo algo que
+  seguir**; si no, lo elimina.
+- Si dice que no le interesa o ya se solicitó la cita, elimina el pendiente y no programa otro.
+- Si un seguimiento se dispara y ve que el cliente escribió hace poco, contesta con
+  `{ enviar: false }` y lo reprograma.
+
+**Costo:** Meta clasifica un seguimiento de ventas como plantilla de **marketing** (incluso los
+recordatorios de retargeting) y cobra cada plantilla entregada. Un lead que nunca contesta cuesta
+4 plantillas. RGM debe saberlo y aprobar el texto de su plantilla con Meta.
 
 ## Decisiones
 
@@ -394,15 +491,18 @@ Tomadas el 2026-11-25:
    por inactividad de 1 h a 30 días (7 por defecto), horizonte de 1 mes.
 3. **Cierre:** valor por workflow, acotado por la plataforma, ejecutado por un evento obligatorio
    por organización.
-4. **Plantillas:** una sola por workflow y canal; el agente solo llena campos con
-   `enviar_plantilla`; si no la llama, no se envía nada.
+4. **Plantillas:** una sola por canal, guardada en la tool de eventos; el agente responde con
+   `responder_evento`, que permite no enviar nada.
 5. **Retención:** 90 días.
 6. **Cola:** ver **Configuración en Google Cloud**.
 7. **Configuración:** valores de plataforma en variables de entorno; límites por plan u
-   organización en la base.
+   organización en la base; reglas por canal en `channel-policies.ts`.
+8. **La tool es opcional por agente** y concentra toda la lógica de eventos.
+9. **Eventos en cualquier canal con conversación iniciada**, incluido el panel.
+10. **RGM:** calendario 3 h / día / semana / mes / mes en su prompt, con un solo seguimiento
+    pendiente que no se mueve en cada mensaje.
 
 Pendientes:
 
-- Confirmar la regla de Messenger fuera de la ventana en la documentación de Meta.
-- RGM: calendario exacto de seguimientos y texto de su plantilla (requiere aprobación de Meta).
-- Dónde se guarda la plantilla de eventos del workflow (config o columna).
+- RGM: texto de su plantilla de marketing y aprobación de Meta.
+- Messenger: permiso `page_utility_messaging` (para Autos).
