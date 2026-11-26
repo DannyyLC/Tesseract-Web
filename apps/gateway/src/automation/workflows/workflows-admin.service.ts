@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -26,6 +27,10 @@ import {
   UpdateWorkflowMetaDto,
 } from './dto/admin';
 import { WorkflowConfig } from './dto/create-workflow.dto';
+import {
+  boundInactivityHours,
+  readScheduledEventsSettings,
+} from '../scheduled-events/core/scheduled-events.settings';
 
 /**
  * Snapshots no-baseline que se conservan por workflow. El baseline nunca se poda.
@@ -371,9 +376,22 @@ export class WorkflowsAdminService {
         isInternal: true,
         category: true,
         maxHistoryTokens: true,
+        organization: { select: { defaultInactivityHours: true } },
       },
     });
     if (!exists) throw new NotFoundException('Workflow no encontrado');
+
+    const inactivity = readScheduledEventsSettings(this.configService);
+    if (
+      dto.inactivityHours != null &&
+      (dto.inactivityHours < inactivity.inactivityMinHours ||
+        dto.inactivityHours > inactivity.inactivityMaxHours)
+    ) {
+      throw new BadRequestException(
+        `El cierre por inactividad debe estar entre ${inactivity.inactivityMinHours} y ` +
+          `${inactivity.inactivityMaxHours} horas`,
+      );
+    }
 
     // Mismo techo por categoría que en la ruta de tenant: el super admin puede mover
     // un workflow de categoría, y bajarlo sin tocar los tokens lo dejaría fuera de rango.
@@ -392,7 +410,7 @@ export class WorkflowsAdminService {
       await this.assertCanAddWorkflow(exists.organizationId);
     }
 
-    return this.prisma.workflow.update({
+    const updated = await this.prisma.workflow.update({
       where: { id: workflowId },
       data: { ...dto },
       select: {
@@ -406,10 +424,33 @@ export class WorkflowsAdminService {
         isInternal: true,
         timeout: true,
         maxRetries: true,
+        inactivityHours: true,
         version: true,
         updatedAt: true,
       },
     });
+
+    // El cierre usa el `autoCloseAt` de cada conversación, que se calcula al llegar un mensaje.
+    // Sin recalcularlo aquí, el valor nuevo solo aplicaría tras el siguiente mensaje de cada una.
+    if (dto.inactivityHours !== undefined) {
+      const hours = boundInactivityHours(
+        dto.inactivityHours,
+        exists.organization.defaultInactivityHours,
+        inactivity,
+      );
+      const recalculated = await this.prisma.$executeRaw`
+        UPDATE "conversations"
+        SET "autoCloseAt" = "lastMessageAt" + make_interval(hours => ${hours}::int)
+        WHERE "workflowId" = ${workflowId}
+          AND "status" <> 'CLOSED'
+          AND "deletedAt" IS NULL
+          AND "lastMessageAt" IS NOT NULL`;
+      this.logger.log(
+        `Cierre por inactividad de ${workflowId}: ${hours} h; ${recalculated} conversaciones recalculadas`,
+      );
+    }
+
+    return updated;
   }
 
   /**

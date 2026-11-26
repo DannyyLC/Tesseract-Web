@@ -143,8 +143,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4">
-        <ul className="space-y-1">
+      {/* Compacto a propósito: con tantas secciones, a tamaño normal el menú se vuelve difícil
+          de recorrer de un vistazo. */}
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3">
+        <ul className="space-y-0.5">
           {ADMIN_NAV.map((item) => {
             const active = pathname.startsWith(item.href);
             const Icon = item.icon;
@@ -153,13 +155,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <Link
                   href={item.href}
                   title={isCollapsed ? item.label : undefined}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-2 transition-all ${
+                  className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition-all ${
                     active
                       ? 'bg-accent text-text-inverse'
                       : 'text-text-secondary hover:bg-surface-secondary hover:text-text-primary'
                   } ${isCollapsed ? 'justify-center' : ''}`}
                 >
-                  <Icon size={20} className="shrink-0" />
+                  <Icon size={16} className="shrink-0" />
                   {!isCollapsed && (
                     <span className="overflow-hidden whitespace-nowrap font-medium">
                       {item.label}
@@ -258,7 +260,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
           <span className="text-sm font-semibold text-text-primary">{t('brandName')}</span>
         </div>
-        <LocaleSwitcher />
+        {/* Sin selector de idioma aquí: ya está en el menú del perfil, al fondo del drawer. */}
       </header>
 
       {/* Drawer móvil */}

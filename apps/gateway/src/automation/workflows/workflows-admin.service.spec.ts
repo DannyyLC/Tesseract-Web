@@ -455,6 +455,50 @@ describe('WorkflowsAdminService', () => {
     });
   });
 
+  describe('updateMeta: cierre por inactividad', () => {
+    beforeEach(() => {
+      prisma.workflow.findUnique.mockResolvedValue({
+        id: 'wf-1',
+        organizationId: 'org-1',
+        isInternal: false,
+        category: 'STANDARD',
+        maxHistoryTokens: 50000,
+        organization: { defaultInactivityHours: null },
+      });
+      prisma.workflow.update.mockResolvedValue({ id: 'wf-1', inactivityHours: 24 });
+      prisma.$executeRaw = jest.fn().mockResolvedValue(3);
+    });
+
+    it('guarda las horas y recalcula el cierre de las conversaciones abiertas', async () => {
+      await service.updateMeta('wf-1', { inactivityHours: 24 });
+
+      expect(prisma.workflow.update.mock.calls[0][0].data).toEqual({ inactivityHours: 24 });
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      const [sql, ...values] = prisma.$executeRaw.mock.calls[0];
+      expect(sql.join('?')).toContain('"lastMessageAt" + make_interval(hours => ?::int)');
+      expect(values).toEqual([24, 'wf-1']);
+    });
+
+    it('null vuelve al valor de la plataforma (7 días) y también recalcula', async () => {
+      await service.updateMeta('wf-1', { inactivityHours: null });
+
+      expect(prisma.workflow.update.mock.calls[0][0].data).toEqual({ inactivityHours: null });
+      expect(prisma.$executeRaw.mock.calls[0][1]).toBe(168);
+    });
+
+    it('rechaza valores fuera del rango de la plataforma', async () => {
+      await expect(service.updateMeta('wf-1', { inactivityHours: 721 })).rejects.toThrow(
+        'entre 1 y 720 horas',
+      );
+      expect(prisma.workflow.update).not.toHaveBeenCalled();
+    });
+
+    it('sin tocar el campo no recalcula nada', async () => {
+      await service.updateMeta('wf-1', { name: 'Otro nombre' });
+      expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    });
+  });
+
   describe('integraciones del workflow', () => {
     const WF = 'wf-1';
     const ORG = 'org-a';

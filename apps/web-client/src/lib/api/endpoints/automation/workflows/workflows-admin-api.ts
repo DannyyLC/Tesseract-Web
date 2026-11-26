@@ -56,6 +56,8 @@ export interface AdminWorkflowDetail extends Omit<AdminWorkflowListItem, '_count
   maxHistoryTokens: number;
   timeout: number;
   maxRetries: number;
+  /** Horas sin mensajes para el cierre obligatorio. `null` = valor de la organización o plataforma. */
+  inactivityHours: number | null;
   tags: { id: string; name: string }[];
   tenantTools: AdminTenantTool[];
   _count: { configVersions: number; executions: number };

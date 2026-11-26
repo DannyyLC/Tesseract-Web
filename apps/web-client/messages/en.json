@@ -3418,6 +3418,10 @@
       "restoring": "Restoring…"
     },
     "SettingsTab": {
+      "inactivityLabel": "Close conversations after (hours without messages)",
+      "inactivityPlaceholder": "Default: 168 (7 days)",
+      "inactivityHint": "Between 1 hour and 720 (30 days). Leave empty to use the default. Saving recalculates the closing time of this workflow’s open conversations.",
+      "inactivityInvalid": "The inactivity close must be a whole number of hours, at least 1.",
       "intro": "These settings aren't part of the config, so saving them doesn't create a new version or interfere with pending changes in the other tabs.",
       "nameLabel": "Name",
       "descriptionLabel": "Description",

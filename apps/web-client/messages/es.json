@@ -3418,6 +3418,10 @@
       "restoring": "Restaurando…"
     },
     "SettingsTab": {
+      "inactivityLabel": "Cerrar conversaciones tras (horas sin mensajes)",
+      "inactivityPlaceholder": "Predeterminado: 168 (7 días)",
+      "inactivityHint": "Entre 1 hora y 720 (30 días). Vacío usa el valor predeterminado. Al guardar se recalcula el cierre de las conversaciones abiertas de este workflow.",
+      "inactivityInvalid": "El cierre por inactividad debe ser un número entero de horas, mínimo 1.",
       "intro": "Estos ajustes no forman parte del config, así que guardarlos no crea una versión nueva ni interfiere con los cambios que tengas pendientes en las otras pestañas.",
       "nameLabel": "Nombre",
       "descriptionLabel": "Descripción",
