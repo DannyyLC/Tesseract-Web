@@ -302,6 +302,64 @@ export const toolCatalogs: ToolCatalogSeed[] = [
     ],
   },
   {
+    // Tool especial del sistema, como `dataset`: una instancia por workflow (con la plantilla de
+    // cada canal en su `config`) y se asigna por agente. El alcance a la conversación lo da un
+    // token firmado por el Gateway; el modelo nunca elige la conversación.
+    // Ver docs/plans/eventos-programados.md.
+    toolName: 'scheduled_events',
+    displayName: 'Eventos programados',
+    description:
+      'Permite al agente programar seguimientos y recordatorios en la conversacion, y responderlos cuando llegan.',
+    provider: 'platform',
+    category: 'productivity',
+    icon: 'mdi:calendar-clock',
+    isActive: true,
+    isInBeta: false,
+    functions: [
+      {
+        functionName: 'listar_eventos',
+        displayName: 'Listar eventos',
+        description: 'Lista los eventos pendientes de la conversacion.',
+        icon: 'mdi:format-list-bulleted',
+        category: 'read',
+        dangerLevel: 'SAFE',
+      },
+      {
+        functionName: 'crear_evento',
+        displayName: 'Crear evento',
+        description: 'Programa un seguimiento o recordatorio en la conversacion.',
+        icon: 'mdi:calendar-plus',
+        category: 'write',
+        dangerLevel: 'SAFE',
+      },
+      {
+        functionName: 'editar_evento',
+        displayName: 'Editar evento',
+        description: 'Cambia la fecha o la nota de un evento pendiente.',
+        icon: 'mdi:calendar-edit',
+        category: 'write',
+        dangerLevel: 'SAFE',
+      },
+      {
+        functionName: 'eliminar_evento',
+        displayName: 'Eliminar evento',
+        description: 'Elimina un evento pendiente de la conversacion.',
+        icon: 'mdi:calendar-remove',
+        category: 'delete',
+        dangerLevel: 'SAFE',
+      },
+      {
+        functionName: 'responder_evento',
+        displayName: 'Responder evento',
+        description:
+          'Unica salida cuando un evento despierta al agente: enviar un mensaje, llenar la plantilla o no enviar nada.',
+        icon: 'mdi:send-clock',
+        category: 'write',
+        dangerLevel: 'SAFE',
+      },
+    ],
+  },
+  {
     toolName: 'google_calendar',
     displayName: 'Google Calendar',
     description: 'Gestion de agenda y eventos en Google Calendar.',

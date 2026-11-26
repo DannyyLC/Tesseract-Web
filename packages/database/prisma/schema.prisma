@@ -226,11 +226,14 @@ model Organization {
 
   // Overrides de límites del plan (para super admins)
   // null = usar valores por defecto del plan
-  customMaxUsers       Int? // Override del límite de usuarios
-  customMaxApiKeys     Int? // Override del límite de API keys
-  customMaxWorkflows   Int? // Override del límite de workflows
-  customMaxDatasets    Int? // Override del límite de datasets
-  customMaxDatasetRows Int? // Override del límite de filas (sumadas entre todos los datasets)
+  customMaxUsers                        Int? // Override del límite de usuarios
+  customMaxApiKeys                      Int? // Override del límite de API keys
+  customMaxWorkflows                    Int? // Override del límite de workflows
+  customMaxDatasets                     Int? // Override del límite de datasets
+  customMaxDatasetRows                  Int? // Override del límite de filas (sumadas entre todos los datasets)
+  // Eventos programados (docs/plans/eventos-programados.md). null = valor del plan.
+  customMaxPendingEventsPerConversation Int? // Override de eventos pendientes por conversación
+  customMaxEventHorizonDays             Int? // Override de qué tan lejos se puede programar un evento
 
   // Estado
   isActive  Boolean   @default(true)
@@ -272,6 +275,7 @@ model Organization {
   endUsers         EndUser[]
   cronTriggers     WorkflowCronTrigger[]
   datasets         Dataset[]
+  scheduledEvents  ScheduledEvent[]
 
   // Credit System Relations
   creditBalance      CreditBalance?
@@ -736,6 +740,9 @@ model Conversation {
   compactingLockedAt  DateTime? // Timestamp para TTL y recuperación de lock stale
   lastMessageAt       DateTime? // Último mensaje (para calcular inactividad)
   lastMessageRole     ChatRole? // Para auto-cierre eficiente
+  // Último mensaje DEL CLIENTE (rol USER). `lastMessageAt` cuenta cualquier mensaje; la ventana
+  // de servicio de WhatsApp/Messenger (24 h) se mide contra este.
+  lastInboundAt       DateTime?
   autoCloseAt         DateTime? // Próximo autocierre calculado según configuración de inactividad
   currentCompactionId String?   @unique // FK a la compactación activa (nullable para conversaciones nuevas)
 
@@ -753,9 +760,10 @@ model Conversation {
   organization      Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   currentCompaction ConversationCompaction? @relation("ActiveCompaction", fields: [currentCompactionId], references: [id])
 
-  messages    Message[] // Una conversación tiene muchos mensajes
-  executions  Execution[] // Ejecuciones asociadas a esta conversación
-  compactions ConversationCompaction[] @relation("CompactionHistory")
+  messages        Message[] // Una conversación tiene muchos mensajes
+  executions      Execution[] // Ejecuciones asociadas a esta conversación
+  compactions     ConversationCompaction[] @relation("CompactionHistory")
+  scheduledEvents ScheduledEvent[]
 
   @@index([organizationId])
   @@index([userId])
@@ -1453,6 +1461,7 @@ model Workflow {
   apiKeys          ApiKey[]
   cronTriggers     WorkflowCronTrigger[]
   configVersions   WorkflowConfigVersion[]
+  scheduledEvents  ScheduledEvent[]
 
   @@index([organizationId])
   @@index([isActive])
@@ -1715,6 +1724,10 @@ model WhatsAppTemplate {
   // Define qué variables espera cada componente, en orden posicional.
   // Ej: { "body": ["nombre_paciente", "fecha_cita"], "header": [], "buttons": [] }
   variables Json @default("{}")
+
+  // Texto del cuerpo tal como está aprobado en Meta, con {{1}}, {{2}}… Lo necesita el agente
+  // para saber qué está llenando y el historial para guardar el mensaje que de verdad salió.
+  body String? @db.Text
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -2051,4 +2064,89 @@ model ProcessedWebhookEvent {
   @@unique([provider, eventId])
   @@index([processedAt])
   @@map("processed_webhook_events")
+}
+
+// ============================================
+// EVENTOS PROGRAMADOS (docs/plans/eventos-programados.md)
+// ============================================
+
+enum ScheduledEventLevel {
+  PLATFORM_INTERNAL // Solo super admin: limpiezas y tareas de la plataforma
+  PLATFORM_ENFORCED // Obligatorio por organización (cierre de conversaciones); no se puede borrar
+  ORGANIZATION
+  WORKFLOW
+  CONVERSATION // Seguimientos, recordatorios: los crea el agente o una persona
+}
+
+enum ScheduledEventStatus {
+  PENDING // Esperando su hora
+  QUEUED // Ya hay una tarea en Cloud Tasks; impide que el despachador lo vuelva a tomar
+  RUNNING // El ejecutor empezó; un reintento que lo encuentra así no reenvía nada
+  DONE
+  EXPIRED // Llegó tarde, o la conversación estaba cerrada / en HITL
+  FAILED
+  PAUSED // Evento de plataforma pausado desde el panel de super admin: el despachador lo salta
+}
+
+enum ScheduledEventActorType {
+  USER
+  AGENT
+  SYSTEM
+}
+
+/// Evento con fecha que, al llegar su momento, dispara una acción. La fila es la fuente de
+/// verdad; Cloud Tasks solo la transporta. Fechas en UTC (`timestamp(3)` sin zona).
+model ScheduledEvent {
+  id     String              @id @default(uuid())
+  level  ScheduledEventLevel
+  /// Qué ejecuta: `AGENT_TURN`, `CLOSE_INACTIVE_CONVERSATIONS`, `CLEANUP_REFRESH_TOKENS`, …
+  /// Texto y no enum para agregar acciones sin migración; se valida en el gateway.
+  action String
+
+  /// Clave única de los eventos de sistema recurrentes (`platform:cleanup_refresh_tokens`,
+  /// `org:<id>:close_inactive`). Permite asegurar que existan sin duplicarlos. NULL en el resto.
+  systemKey String? @unique
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workflowId     String?
+  workflow       Workflow?     @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  dueAt              DateTime
+  /// Expresión cron (5 campos) y su zona IANA. Solo niveles de plataforma, organización y workflow.
+  recurrence         String?
+  recurrenceTimezone String?
+
+  /// Lo lee el agente al despertar: qué es el evento y qué hacer.
+  notes            String? @db.Text
+  /// Retraso máximo aceptado. NULL = no caduca (acciones del sistema).
+  toleranceMinutes Int?
+
+  status    ScheduledEventStatus @default(PENDING)
+  /// Sube en cada edición y forma parte del nombre de la tarea: una tarea vieja se descarta sola.
+  version   Int                  @default(1)
+  attempts  Int                  @default(0)
+  lastError String?              @db.Text
+  /// Respuesta del agente (`responder_evento`) o resumen de la ejecución.
+  result    Json?                @db.JsonB
+
+  createdByType ScheduledEventActorType
+  createdById   String?
+  updatedByType ScheduledEventActorType?
+  updatedById   String?
+
+  queuedAt   DateTime?
+  executedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  // Más un índice parcial sobre `dueAt` WHERE status IN ('PENDING','QUEUED'), creado en el SQL
+  // de la migración: es el que usa el despachador.
+  @@index([conversationId, status])
+  @@index([organizationId, status])
+  @@index([workflowId, status])
+  @@index([status, executedAt])
+  @@map("scheduled_events")
 }

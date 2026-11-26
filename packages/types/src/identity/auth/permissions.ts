@@ -45,6 +45,9 @@ export type AppPermission =
   | 'conversations:read'
   | 'conversations:update'
   | 'conversations:delete'
+  // Eventos programados (seguimientos, recordatorios). Ver docs/plans/eventos-programados.md.
+  | 'scheduled_events:read'
+  | 'scheduled_events:manage'
   | 'audit_logs:read'
   | 'channels:read'
   | 'channels:manage'
@@ -115,6 +118,8 @@ export const ROLE_PERMISSIONS: Record<string, AppPermission[]> = {
 
     'conversations:read',
     'conversations:update',
+    'scheduled_events:read',
+    'scheduled_events:manage',
     'conversations:delete',
 
     // Bitácora de su organización. VIEWER no: es actividad de todo el equipo.
@@ -193,6 +198,8 @@ export const ROLE_PERMISSIONS: Record<string, AppPermission[]> = {
 
     'conversations:read',
     'conversations:update',
+    'scheduled_events:read',
+    'scheduled_events:manage',
     'conversations:delete',
 
     'audit_logs:read',
@@ -234,6 +241,7 @@ export const ROLE_PERMISSIONS: Record<string, AppPermission[]> = {
     'support:request',
 
     'conversations:read',
+    'scheduled_events:read',
     'conversations:update',
 
     'channels:read',

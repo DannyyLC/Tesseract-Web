@@ -55,6 +55,8 @@ export interface WhatsAppTemplate {
   displayName: string | null;
   language: string;
   variables: { body?: string[]; header?: string[]; buttons?: string[] };
+  /** Texto del cuerpo tal como está aprobado en Meta, con {{1}}, {{2}}… */
+  body?: string | null;
   isActive: boolean;
   whatsAppConfigId: string;
   createdAt: Date;

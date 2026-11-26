@@ -372,6 +372,99 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "updatedAt" = now();
 
 INSERT INTO "tool_catalog" ("id", "toolName", "displayName", "description", "displayNameEn", "descriptionEn", "provider", "category", "icon", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), 'scheduled_events', 'Eventos programados', 'Permite al agente programar seguimientos y recordatorios en la conversacion, y responderlos cuando llegan.', 'Scheduled events', 'Lets the agent schedule follow-ups and reminders in the conversation, and answer them when they fire.', 'platform', 'productivity', 'mdi:calendar-clock', true, false, now(), now())
+ON CONFLICT ("toolName") DO UPDATE SET
+  "displayName" = EXCLUDED."displayName",
+  "description" = EXCLUDED."description",
+  "displayNameEn" = EXCLUDED."displayNameEn",
+  "descriptionEn" = EXCLUDED."descriptionEn",
+  "provider" = EXCLUDED."provider",
+  "category" = EXCLUDED."category",
+  "icon" = EXCLUDED."icon",
+  "isActive" = EXCLUDED."isActive",
+  "isInBeta" = EXCLUDED."isInBeta",
+  "updatedAt" = now();
+
+DELETE FROM "tool_functions"
+WHERE "toolCatalogId" = (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events')
+  AND "functionName" NOT IN ('listar_eventos', 'crear_evento', 'editar_evento', 'eliminar_evento', 'responder_evento');
+
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'listar_eventos', 'Listar eventos', 'Lista los eventos pendientes de la conversacion.', 'List events', 'Lists the conversation''s pending events.', 'mdi:format-list-bulleted', 'read', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
+  "displayName" = EXCLUDED."displayName",
+  "description" = EXCLUDED."description",
+  "displayNameEn" = EXCLUDED."displayNameEn",
+  "descriptionEn" = EXCLUDED."descriptionEn",
+  "icon" = EXCLUDED."icon",
+  "category" = EXCLUDED."category",
+  "dangerLevel" = EXCLUDED."dangerLevel",
+  "oauthScopes" = EXCLUDED."oauthScopes",
+  "isActive" = true,
+  "isInBeta" = false,
+  "updatedAt" = now();
+
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'crear_evento', 'Crear evento', 'Programa un seguimiento o recordatorio en la conversacion.', 'Create event', 'Schedules a follow-up or reminder in the conversation.', 'mdi:calendar-plus', 'write', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
+  "displayName" = EXCLUDED."displayName",
+  "description" = EXCLUDED."description",
+  "displayNameEn" = EXCLUDED."displayNameEn",
+  "descriptionEn" = EXCLUDED."descriptionEn",
+  "icon" = EXCLUDED."icon",
+  "category" = EXCLUDED."category",
+  "dangerLevel" = EXCLUDED."dangerLevel",
+  "oauthScopes" = EXCLUDED."oauthScopes",
+  "isActive" = true,
+  "isInBeta" = false,
+  "updatedAt" = now();
+
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'editar_evento', 'Editar evento', 'Cambia la fecha o la nota de un evento pendiente.', 'Edit event', 'Changes the date or the note of a pending event.', 'mdi:calendar-edit', 'write', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
+  "displayName" = EXCLUDED."displayName",
+  "description" = EXCLUDED."description",
+  "displayNameEn" = EXCLUDED."displayNameEn",
+  "descriptionEn" = EXCLUDED."descriptionEn",
+  "icon" = EXCLUDED."icon",
+  "category" = EXCLUDED."category",
+  "dangerLevel" = EXCLUDED."dangerLevel",
+  "oauthScopes" = EXCLUDED."oauthScopes",
+  "isActive" = true,
+  "isInBeta" = false,
+  "updatedAt" = now();
+
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'eliminar_evento', 'Eliminar evento', 'Elimina un evento pendiente de la conversacion.', 'Delete event', 'Deletes a pending event from the conversation.', 'mdi:calendar-remove', 'delete', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
+  "displayName" = EXCLUDED."displayName",
+  "description" = EXCLUDED."description",
+  "displayNameEn" = EXCLUDED."displayNameEn",
+  "descriptionEn" = EXCLUDED."descriptionEn",
+  "icon" = EXCLUDED."icon",
+  "category" = EXCLUDED."category",
+  "dangerLevel" = EXCLUDED."dangerLevel",
+  "oauthScopes" = EXCLUDED."oauthScopes",
+  "isActive" = true,
+  "isInBeta" = false,
+  "updatedAt" = now();
+
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'responder_evento', 'Responder evento', 'Unica salida cuando un evento despierta al agente: enviar un mensaje, llenar la plantilla o no enviar nada.', 'Answer event', 'The only output when an event wakes the agent: send a message, fill in the template or send nothing.', 'mdi:send-clock', 'write', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
+  "displayName" = EXCLUDED."displayName",
+  "description" = EXCLUDED."description",
+  "displayNameEn" = EXCLUDED."displayNameEn",
+  "descriptionEn" = EXCLUDED."descriptionEn",
+  "icon" = EXCLUDED."icon",
+  "category" = EXCLUDED."category",
+  "dangerLevel" = EXCLUDED."dangerLevel",
+  "oauthScopes" = EXCLUDED."oauthScopes",
+  "isActive" = true,
+  "isInBeta" = false,
+  "updatedAt" = now();
+
+INSERT INTO "tool_catalog" ("id", "toolName", "displayName", "description", "displayNameEn", "descriptionEn", "provider", "category", "icon", "isActive", "isInBeta", "createdAt", "updatedAt")
 VALUES (gen_random_uuid(), 'google_calendar', 'Google Calendar', 'Gestion de agenda y eventos en Google Calendar.', 'Google Calendar', 'Calendar and event management in Google Calendar.', 'google', 'productivity', 'logos:google-calendar', true, false, now(), now())
 ON CONFLICT ("toolName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",

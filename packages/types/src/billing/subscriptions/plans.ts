@@ -80,6 +80,15 @@ export interface PlanLimits {
    * (almacenamiento e índice GIN), y por eso este es el límite que sube plan con plan.
    */
   maxDatasetRows: number;
+  /**
+   * Eventos programados pendientes por conversación (seguimientos, recordatorios). Es también
+   * cuántos eventos recibe el agente en su contexto en cada turno, así que subirlo aquí (o con
+   * `customMaxPendingEventsPerConversation`) basta para que el agente vea todos.
+   * En `0` la tool de eventos no puede crear nada: el plan gratuito no la usa.
+   */
+  maxPendingEventsPerConversation: number;
+  /** Qué tan lejos (en días) se puede programar un evento. */
+  maxEventHorizonDays: number;
   monthlyCredits: number; // Créditos incluidos por mes
   overageLimit: number; // Límite de créditos en negativo (overage)
   allowOverages: boolean; // Si permite balance negativo
@@ -251,6 +260,8 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       maxApiKeys: 3,
       maxDatasets: 1,
       maxDatasetRows: 100,
+      maxPendingEventsPerConversation: 0,
+      maxEventHorizonDays: 0,
       monthlyCredits: 0,
       overageLimit: 0,
       allowOverages: false,
@@ -269,6 +280,8 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       maxApiKeys: 50,
       maxDatasets: 3,
       maxDatasetRows: 1000,
+      maxPendingEventsPerConversation: 3,
+      maxEventHorizonDays: 30,
       monthlyCredits: 750,
       overageLimit: 750,
       allowOverages: true,
@@ -287,6 +300,8 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       maxApiKeys: 100,
       maxDatasets: 10,
       maxDatasetRows: 5000,
+      maxPendingEventsPerConversation: 3,
+      maxEventHorizonDays: 30,
       monthlyCredits: 2550,
       overageLimit: 2550,
       allowOverages: true,
@@ -306,6 +321,8 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       maxApiKeys: 250,
       maxDatasets: 25,
       maxDatasetRows: 15000,
+      maxPendingEventsPerConversation: 3,
+      maxEventHorizonDays: 30,
       monthlyCredits: 6900,
       overageLimit: 6900,
       allowOverages: true,
@@ -325,6 +342,8 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       maxApiKeys: 500,
       maxDatasets: 50,
       maxDatasetRows: 50000,
+      maxPendingEventsPerConversation: 3,
+      maxEventHorizonDays: 30,
       monthlyCredits: 18750,
       overageLimit: 18750,
       allowOverages: true,
@@ -344,6 +363,11 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       maxApiKeys: -1, // Ilimitado (se configura custom)
       maxDatasets: -1, // Ilimitado (se configura custom)
       maxDatasetRows: -1, // Ilimitado (se configura custom)
+      // Los eventos no son "ilimitados" ni en Enterprise: cada pendiente viaja en el contexto del
+      // agente en cada turno. Mismos valores que los demás planes de pago; se suben por
+      // organización con `customMax…`.
+      maxPendingEventsPerConversation: 3,
+      maxEventHorizonDays: 30,
       monthlyCredits: -1, // Ilimitado (se configura custom)
       overageLimit: -1, // Ilimitado (se configura custom)
       allowOverages: true,
@@ -381,6 +405,8 @@ export function getPlanLimits(
       maxApiKeys: plan.limits.maxApiKeys,
       maxDatasets: enterpriseConfig.customMaxDatasets ?? plan.limits.maxDatasets,
       maxDatasetRows: enterpriseConfig.customMaxDatasetRows ?? plan.limits.maxDatasetRows,
+      maxPendingEventsPerConversation: plan.limits.maxPendingEventsPerConversation,
+      maxEventHorizonDays: plan.limits.maxEventHorizonDays,
       monthlyCredits: enterpriseConfig.customMonthlyCredits ?? plan.limits.monthlyCredits,
       overageLimit: enterpriseConfig.customOverageLimit ?? plan.limits.overageLimit,
       allowOverages: plan.limits.allowOverages,

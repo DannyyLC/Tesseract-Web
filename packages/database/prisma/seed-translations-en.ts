@@ -94,6 +94,34 @@ export const toolTranslationsEn: Record<
       },
     },
   },
+  scheduled_events: {
+    displayName: 'Scheduled events',
+    description:
+      'Lets the agent schedule follow-ups and reminders in the conversation, and answer them when they fire.',
+    functions: {
+      listar_eventos: {
+        displayName: 'List events',
+        description: "Lists the conversation's pending events.",
+      },
+      crear_evento: {
+        displayName: 'Create event',
+        description: 'Schedules a follow-up or reminder in the conversation.',
+      },
+      editar_evento: {
+        displayName: 'Edit event',
+        description: 'Changes the date or the note of a pending event.',
+      },
+      eliminar_evento: {
+        displayName: 'Delete event',
+        description: 'Deletes a pending event from the conversation.',
+      },
+      responder_evento: {
+        displayName: 'Answer event',
+        description:
+          'The only output when an event wakes the agent: send a message, fill in the template or send nothing.',
+      },
+    },
+  },
   google_calendar: {
     displayName: 'Google Calendar',
     description: 'Calendar and event management in Google Calendar.',
