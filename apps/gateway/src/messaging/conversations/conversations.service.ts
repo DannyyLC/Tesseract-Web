@@ -101,10 +101,10 @@ export class ConversationsService {
     return map[channel?.toUpperCase()] ?? ConversationChannel.API;
   }
 
-  private resolveInactivityHours(workflowHours?: number | null, orgHours?: number | null) {
+  private resolveInactivityHours(workflowHours?: number | null) {
     // El cierre es obligatorio y acotado por la plataforma: `null` ya no significa "nunca"
     // (docs/plans/eventos-programados.md, fase 2). Lo ejecuta el evento obligatorio por organización.
-    return boundInactivityHours(workflowHours, orgHours, this.inactivitySettings);
+    return boundInactivityHours(workflowHours, this.inactivitySettings);
   }
 
   private readonly inactivitySettings = readScheduledEventsSettings({
@@ -161,11 +161,6 @@ export class ConversationsService {
         workflow: {
           select: {
             inactivityHours: true,
-          },
-        },
-        organization: {
-          select: {
-            defaultInactivityHours: true,
           },
         },
       },
@@ -703,7 +698,6 @@ export class ConversationsService {
       if (normalizedStatus === ConversationStatus.ACTIVE) {
         const inactivityHours = this.resolveInactivityHours(
           currentConversation.workflow?.inactivityHours,
-          currentConversation.organization?.defaultInactivityHours,
         );
 
         updateData.status = ConversationStatus.ACTIVE;
@@ -1190,11 +1184,6 @@ export class ConversationsService {
                 inactivityHours: true,
               },
             },
-            organization: {
-              select: {
-                defaultInactivityHours: true,
-              },
-            },
           },
         });
 
@@ -1225,10 +1214,7 @@ export class ConversationsService {
         });
 
         const messageTimestamp = new Date();
-        const inactivityHours = this.resolveInactivityHours(
-          conversation.workflow?.inactivityHours,
-          conversation.organization?.defaultInactivityHours,
-        );
+        const inactivityHours = this.resolveInactivityHours(conversation.workflow?.inactivityHours);
 
         // Título automático con el primer mensaje del usuario. Aquí y no en cada canal
         // porque `addMessage` es por donde pasan todos: mientras esto vivió en el

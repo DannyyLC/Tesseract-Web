@@ -4,7 +4,6 @@ export interface Organization {
   slug: string;
   plan: string;
   defaultMaxMessages?: number;
-  defaultInactivityHours?: number;
   defaultMaxCostPerConv?: number;
   allowOverages: boolean;
   overageLimit?: number;

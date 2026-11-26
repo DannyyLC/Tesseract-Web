@@ -463,7 +463,6 @@ describe('WorkflowsAdminService', () => {
         isInternal: false,
         category: 'STANDARD',
         maxHistoryTokens: 50000,
-        organization: { defaultInactivityHours: null },
       });
       prisma.workflow.update.mockResolvedValue({ id: 'wf-1', inactivityHours: 24 });
       prisma.$executeRaw = jest.fn().mockResolvedValue(3);

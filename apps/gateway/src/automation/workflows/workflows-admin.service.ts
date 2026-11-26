@@ -376,7 +376,6 @@ export class WorkflowsAdminService {
         isInternal: true,
         category: true,
         maxHistoryTokens: true,
-        organization: { select: { defaultInactivityHours: true } },
       },
     });
     if (!exists) throw new NotFoundException('Workflow no encontrado');
@@ -433,11 +432,7 @@ export class WorkflowsAdminService {
     // El cierre usa el `autoCloseAt` de cada conversación, que se calcula al llegar un mensaje.
     // Sin recalcularlo aquí, el valor nuevo solo aplicaría tras el siguiente mensaje de cada una.
     if (dto.inactivityHours !== undefined) {
-      const hours = boundInactivityHours(
-        dto.inactivityHours,
-        exists.organization.defaultInactivityHours,
-        inactivity,
-      );
+      const hours = boundInactivityHours(dto.inactivityHours, inactivity);
       const recalculated = await this.prisma.$executeRaw`
         UPDATE "conversations"
         SET "autoCloseAt" = "lastMessageAt" + make_interval(hours => ${hours}::int)

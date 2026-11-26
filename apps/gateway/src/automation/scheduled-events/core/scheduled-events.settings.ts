@@ -49,19 +49,20 @@ export function readScheduledEventsSettings(config: ConfigService): ScheduledEve
 }
 
 /**
- * Horas de inactividad efectivas de una conversación: las del workflow, si no las de la
- * organización, si no el valor por defecto de plataforma; siempre dentro de los topes. `null`
- * ya no significa "nunca": una conversación que no se cierra acumula historial sin límite.
+ * Horas de inactividad efectivas de una conversación: las del workflow o, si no tiene, el valor
+ * por defecto de plataforma; siempre dentro de los topes. `null` ya no significa "nunca": una
+ * conversación que no se cierra acumula historial sin límite.
+ *
+ * No hay nivel de organización: o se deja el valor de plataforma o se ajusta por workflow.
  */
 export function boundInactivityHours(
   workflowHours: number | null | undefined,
-  orgHours: number | null | undefined,
   settings: Pick<
     ScheduledEventsSettings,
     'inactivityMinHours' | 'inactivityMaxHours' | 'inactivityDefaultHours'
   >,
 ): number {
-  const raw = workflowHours ?? orgHours ?? settings.inactivityDefaultHours;
+  const raw = workflowHours ?? settings.inactivityDefaultHours;
   const value = raw > 0 ? raw : settings.inactivityDefaultHours;
   return Math.min(settings.inactivityMaxHours, Math.max(settings.inactivityMinHours, value));
 }

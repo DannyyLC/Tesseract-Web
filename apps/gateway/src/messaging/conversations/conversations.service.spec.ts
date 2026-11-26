@@ -297,7 +297,6 @@ describe('ConversationsService', () => {
       mockPrismaService.conversation.findFirst.mockResolvedValue({
         id: 'c-1',
         workflow: { inactivityHours: null },
-        organization: { defaultInactivityHours: null },
         lastMessageAt: null,
       });
       mockPrismaService.conversation.findUnique.mockResolvedValue({ userId: null });
@@ -323,7 +322,6 @@ describe('ConversationsService', () => {
       mockPrismaService.conversation.findFirst.mockResolvedValue({
         id: 'c-1',
         workflow: { inactivityHours: null },
-        organization: { defaultInactivityHours: null },
         lastMessageAt: null,
       });
       mockPrismaService.scheduledEvent.count.mockResolvedValueOnce(2);
@@ -343,7 +341,6 @@ describe('ConversationsService', () => {
         id: 'c-1',
         userId: 'u-1',
         workflow: { inactivityHours: null },
-        organization: { defaultInactivityHours: null },
         lastMessageAt: null,
       });
 

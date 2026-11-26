@@ -217,7 +217,6 @@ model Organization {
 
   // Defaults para nuevos workflows (opcionales)
   defaultMaxMessages     Int? // null = sin límite de mensajes por conversación
-  defaultInactivityHours Int? // null = sin límite temporal de inactividad
   defaultMaxCostPerConv  Decimal? @db.Decimal(19, 4) // null = sin límite de costo por conversación
 
   // Credit System - Overage Control

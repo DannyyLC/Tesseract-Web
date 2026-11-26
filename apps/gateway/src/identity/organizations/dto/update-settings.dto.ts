@@ -11,14 +11,6 @@ export class UpdateSettingsDto {
   defaultMaxMessages?: number;
 
   @ApiProperty({
-    description: 'Default number of hours before a conversation is considered inactive. Optional.',
-  })
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  defaultInactivityHours?: number;
-
-  @ApiProperty({
     description: 'Default maximum cost allowed per conversation in credits. Optional.',
   })
   @IsOptional()

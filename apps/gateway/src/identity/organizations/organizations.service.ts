@@ -460,7 +460,6 @@ export class OrganizationsService {
       where: { id: organizationId },
       data: {
         defaultMaxMessages: dto.defaultMaxMessages,
-        defaultInactivityHours: dto.defaultInactivityHours,
         defaultMaxCostPerConv: dto.defaultMaxCostPerConv,
       },
     });

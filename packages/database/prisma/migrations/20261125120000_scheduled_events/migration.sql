@@ -15,7 +15,10 @@ CREATE TYPE "ScheduledEventStatus" AS ENUM ('PENDING', 'QUEUED', 'RUNNING', 'DON
 CREATE TYPE "ScheduledEventActorType" AS ENUM ('USER', 'AGENT', 'SYSTEM');
 
 -- AlterTable
-ALTER TABLE "organizations" ADD COLUMN     "customMaxEventHorizonDays" INTEGER,
+-- `defaultInactivityHours` se elimina: el cierre por inactividad se ajusta por workflow o usa el
+-- valor de plataforma. Nunca hubo forma de escribirla, así que siempre estuvo en NULL.
+ALTER TABLE "organizations" DROP COLUMN "defaultInactivityHours",
+ADD COLUMN     "customMaxEventHorizonDays" INTEGER,
 ADD COLUMN     "customMaxPendingEventsPerConversation" INTEGER;
 
 -- AlterTable
