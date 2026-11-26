@@ -522,17 +522,10 @@ export default function WorkflowChatPage() {
                     >
                       <ArrowLeft size={20} />
                     </button>
-                    <div>
-                      {/* Mismo tratamiento que la tarjeta del listado: etiqueta que
-                          nombra el campo y hueco con sombra interior al pasar por
-                          encima. Con la conversación vacía el encabezado muestra el
-                          nombre del workflow, no un asunto, así que ahí no va la
-                          etiqueta. */}
-                      {!isEmpty && (
-                        <span className="block text-[10px] font-medium uppercase tracking-wide text-text-tertiary">
-                          {t('topicLabel')}
-                        </span>
-                      )}
+                    <div className="min-w-0">
+                      {/* Sin etiqueta "Asunto": siempre es el mismo texto y solo agregaba
+                          altura. El hueco con sombra interior al pasar por encima basta
+                          para saber que el título se edita. */}
                       {isEditing ? (
                         <input
                           value={renameValue}
@@ -598,12 +591,14 @@ export default function WorkflowChatPage() {
                           )}
                         </h1>
                       )}
-                      <p className="max-w-[180px] truncate text-xs text-text-tertiary lg:max-w-md">
+                      {/* El motivo de seguimiento va en la misma línea que el canal, no en
+                          una propia: el encabezado no crece cuando la conversación lo tiene. */}
+                      <p className="max-w-[180px] truncate text-xs text-text-tertiary lg:max-w-2xl">
                         {isEmpty ? (
                           workflow?.description || t('interactiveTester')
                         ) : (
-                          <span className="flex items-center gap-2">
-                            <span className="font-medium text-text-secondary">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="shrink-0 font-medium text-text-secondary">
                               {workflow?.name}
                             </span>
                             {conversationData && (
@@ -616,14 +611,17 @@ export default function WorkflowChatPage() {
                                 showChannel={false}
                               />
                             )}
+                            {conversationData?.needsFollowUp && conversationData.followUpReason && (
+                              <span
+                                className="min-w-0 truncate text-[var(--info-text-adaptive)]"
+                                title={conversationData.followUpReason}
+                              >
+                                · {conversationData.followUpReason}
+                              </span>
+                            )}
                           </span>
                         )}
                       </p>
-                      {conversationData?.needsFollowUp && conversationData.followUpReason && (
-                        <p className="mt-1 max-w-[180px] truncate text-xs text-info-600 lg:max-w-md">
-                          {conversationData.followUpReason}
-                        </p>
-                      )}
                     </div>
                   </div>
 
@@ -756,6 +754,9 @@ export default function WorkflowChatPage() {
                               setIsCloseConfirmOpen(true);
                             }}
                             disabled={updateConversation.isPending}
+                            title={
+                              conversationData.status === 'CLOSED' ? t('reopenTitle') : t('closeTitle')
+                            }
                             className={`flex items-center gap-1.5 rounded-full border px-2 py-1.5 text-xs font-medium shadow-sm transition-all lg:px-3 ${
                               conversationData.status === 'CLOSED'
                                 ? 'border-border bg-surface-secondary text-text-secondary hover:bg-surface-elevated'
@@ -799,12 +800,12 @@ export default function WorkflowChatPage() {
                     )}
 
                     {isStreaming && !isExternalUser ? (
-                      <div className="bg-success-500/10 flex items-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-medium text-success-600 lg:px-3">
+                      <div className="flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-[var(--success-text-adaptive)]">
                         <Loader2 size={12} className="animate-spin" />
                         <span className="hidden lg:inline">{t('generating')}</span>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1.5 rounded-full bg-surface-secondary px-2 py-1.5 text-xs font-medium text-text-tertiary lg:px-3">
+                      <div className="flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-text-tertiary">
                         <div className="h-1.5 w-1.5 rounded-full bg-current" />
                         <span className="hidden lg:inline">{t('ready')}</span>
                       </div>
