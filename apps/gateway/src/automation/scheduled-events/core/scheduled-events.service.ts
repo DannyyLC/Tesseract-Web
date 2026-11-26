@@ -18,6 +18,8 @@ import {
 import { getPlanLimits } from '@tesseract/types';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { CloudTasksService } from '@/platform/tasks/cloud-tasks.service';
+import { resolveTimezone } from '@/platform/common/utils/resolve-timezone';
+import { parseLocalDateTime } from './event-time';
 import { EVENTS_EXECUTE_PATH, ScheduledEventAction } from './scheduled-events.constants';
 import { readScheduledEventsSettings, ScheduledEventsSettings } from './scheduled-events.settings';
 
@@ -147,6 +149,52 @@ export class ScheduledEventsService {
         planLimits.maxPendingEventsPerConversation,
       horizonDays: organization.customMaxEventHorizonDays ?? planLimits.maxEventHorizonDays,
     };
+  }
+
+  // ─── Fechas del panel ─────────────────────────────────────────────────
+
+  /**
+   * Convierte la fecha sin zona que manda el panel ("2026-11-27T14:00") al instante real, en la
+   * zona del workflow de la conversación. Es la misma regla que sigue el agente: así una persona
+   * en otro país que escribe "14:00" agenda las 14:00 del workflow, no las suyas.
+   *
+   * Se identifica la conversación directamente (alta) o por el evento (edición).
+   */
+  async resolveLocalDueAt(
+    organizationId: string,
+    target: { conversationId: string } | { eventId: string },
+    localDateTime: string,
+  ): Promise<Date> {
+    let conversationId: string | null;
+    if ('eventId' in target) {
+      const event = await this.prisma.scheduledEvent.findFirst({
+        where: { id: target.eventId, organizationId },
+        select: { conversationId: true },
+      });
+      if (!event) throw new NotFoundException('Evento no encontrado');
+      conversationId = event.conversationId;
+    } else {
+      conversationId = target.conversationId;
+    }
+    if (!conversationId) {
+      throw new BadRequestException('Solo los eventos de una conversación se editan desde aquí');
+    }
+
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, organizationId, deletedAt: null },
+      select: { workflow: { select: { timezone: true, organization: { select: { timezone: true } } } } },
+    });
+    if (!conversation) throw new NotFoundException('Conversación no encontrada');
+
+    const timezone = resolveTimezone(
+      conversation.workflow?.organization?.timezone,
+      conversation.workflow?.timezone,
+    );
+    const instant = parseLocalDateTime(localDateTime, timezone);
+    if (!instant) {
+      throw new BadRequestException(`Fecha inválida: "${localDateTime}"`);
+    }
+    return instant;
   }
 
   // ─── Lectura ──────────────────────────────────────────────────────────

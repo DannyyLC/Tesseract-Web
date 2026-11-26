@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Shield, ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { toApiError } from '@/lib/api/api-error';
 import { useTranslations } from 'next-intl';
 import { useRouter, Link } from '@/i18n/routing';
 import Image from 'next/image';
@@ -38,10 +39,8 @@ export default function Verify2FAPage() {
         toast.success(t('successToast'));
         router.push('/dashboard');
       },
-      onError: (error) => {
-        toast.error(error.message || t('invalidCode'));
-        setCode('');
-      },
+      // El error se muestra en el recuadro del formulario, no en un toast: así no sale dos veces.
+      onError: () => setCode(''),
     });
   };
 
@@ -187,8 +186,12 @@ export default function Verify2FAPage() {
 
               <form onSubmit={handleSubmit} className="space-y-5">
                 {error && (
-                  <div className="rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm text-danger-600">
-                    {(error as Error).message || 'Código inválido'}
+                  <div className="rounded-xl border border-[var(--danger-banner-border)] bg-[var(--danger-banner-bg)] p-4 text-sm text-[var(--danger-text-adaptive)]">
+                    {/* Texto traducido según el estado y no el `message` del servidor, que no
+                        tiene garantía de idioma. */}
+                    {toApiError(error).response?.status === 401
+                      ? t('invalidCode')
+                      : t('verifyError')}
                   </div>
                 )}
 

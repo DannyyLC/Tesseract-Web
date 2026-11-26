@@ -21,5 +21,6 @@ export class ConversationDetailDto implements IConversationDetailDto {
   endUserId: string | null;
   endUserBlockedAt: Date | null;
   endUserBlockedReason: string | null;
+  timezone: string;
   messages: ConversationMessageDto[];
 }

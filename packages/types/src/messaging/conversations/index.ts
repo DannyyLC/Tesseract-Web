@@ -125,6 +125,11 @@ export interface ConversationDetailDto {
   /** Con valor, el contacto está en la lista negra y sus mensajes ya no llegan. */
   endUserBlockedAt: Date | null;
   endUserBlockedReason: string | null;
+  /**
+   * Zona IANA del workflow (o de la organización si el workflow no la fija). Las fechas de los
+   * eventos programados se eligen y se muestran en esta zona, no en la del navegador.
+   */
+  timezone: string;
   messages: Message[];
 }
 

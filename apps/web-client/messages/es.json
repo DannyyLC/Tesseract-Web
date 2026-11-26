@@ -121,6 +121,7 @@
     "backToLogin": "Volver al login",
     "codeLengthError": "El código debe tener 6 dígitos",
     "successToast": "Verificación exitosa",
+    "verifyError": "No se pudo verificar el código. Intenta de nuevo en un momento.",
     "invalidCode": "Código inválido. Por favor, intenta nuevamente.",
     "invalidCodeFallback": "Código inválido",
     "verifyingAuth": "Verificando"
@@ -1249,6 +1250,7 @@
     "newTitle": "Programar un evento",
     "editTitle": "Editar evento",
     "dateLabel": "Fecha y hora",
+    "timezoneHint": "Hora del workflow: {zone}. Se agenda a esa hora, sin importar dónde estés.",
     "notesLabel": "Nota",
     "notesPlaceholder": "Ej.: Recordarle su cita del jueves y que traiga identificación.",
     "notesHint": "El agente lee esta nota cuando llega el evento.",

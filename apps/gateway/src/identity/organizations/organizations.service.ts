@@ -32,7 +32,6 @@ import {
   UpdateCustomLimitsDto,
   UpdateOrganizationDto,
   UpdateOverageSettingsDto,
-  UpdateSettingsDto,
   QueryOrganizationsAdminDto,
 } from './dto';
 import { maskEmail } from '@/platform/common/utils/mask-email';
@@ -439,34 +438,6 @@ export class OrganizationsService {
     return (
       effectiveLimits.maxApiKeys === -1 || organization._count.apiKeys < effectiveLimits.maxApiKeys
     );
-  }
-
-  // ============================================
-  // CONFIGURACIÓN DE ORGANIZACIÓN
-  // ============================================
-  /**
-   * Actualiza la configuración general de la organización
-   */
-  async updateSettings(organizationId: string, dto: UpdateSettingsDto) {
-    const organization = await this.prisma.organization.findUnique({
-      where: { id: organizationId },
-    });
-
-    if (!organization) {
-      throw new NotFoundException('Organización no encontrada');
-    }
-
-    const updated = await this.prisma.organization.update({
-      where: { id: organizationId },
-      data: {
-        defaultMaxMessages: dto.defaultMaxMessages,
-        defaultMaxCostPerConv: dto.defaultMaxCostPerConv,
-      },
-    });
-
-    this.logger.info(`Configuración de organización ${organizationId} actualizada`);
-
-    return updated;
   }
 
   /**

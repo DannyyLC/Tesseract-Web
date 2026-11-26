@@ -43,14 +43,18 @@ export interface ScheduledEventLimits {
 
 export interface CreateScheduledEventInput {
   conversationId: string;
-  /** ISO 8601. */
-  dueAt: string;
+  /**
+   * "AAAA-MM-DDTHH:MM" sin zona: el gateway lo interpreta en la zona del workflow, no en la del
+   * navegador de quien agenda.
+   */
+  dueAtLocal: string;
   notes?: string;
   toleranceMinutes?: number;
 }
 
 export interface UpdateScheduledEventInput {
-  dueAt?: string;
+  /** Igual que en el alta: sin zona, en la del workflow. */
+  dueAtLocal?: string;
   notes?: string | null;
   toleranceMinutes?: number;
 }

@@ -115,14 +115,20 @@ class ApiRequestManager {
         const originalRequest = error.config;
         const status = error.response?.status;
 
-        // Si recibimos 401 y no hemos intentado refrescar aún
+        // Si recibimos 401 y no hemos intentado refrescar aún.
+        //
+        // Las exclusiones son rutas del API (no de páginas) donde un 401 es la respuesta normal a
+        // un dato mal escrito y todavía no hay sesión que renovar. Antes decía `/verify-2fa`, que
+        // es la página: un código 2FA incorrecto (`/auth/verify2facode`) disparaba el refresh, que
+        // fallaba sin cookie, y el usuario veía "Refresh token no encontrado" en vez de
+        // "código inválido".
         if (
           status === 401 &&
           !originalRequest._retry &&
           !originalRequest.url.includes('/login') &&
           !originalRequest.url.includes('/signup') &&
-          !originalRequest.url.includes('/verify-2fa') &&
-          !originalRequest.url.includes('/forgot-password') &&
+          !originalRequest.url.includes('/auth/verify2facode') &&
+          !originalRequest.url.includes('/auth/reset-password') &&
           !originalRequest.url.includes('/auth/refresh')
         ) {
           if (isRefreshing) {

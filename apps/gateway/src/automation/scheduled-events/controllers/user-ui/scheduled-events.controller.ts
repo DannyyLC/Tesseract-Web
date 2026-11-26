@@ -79,10 +79,15 @@ export class ScheduledEventsController {
     @CurrentUser() user: UserPayload,
     @Body() body: CreateScheduledEventDto,
   ): Promise<ApiResponse> {
+    const dueAt = await this.scheduledEventsService.resolveLocalDueAt(
+      user.organizationId,
+      { conversationId: body.conversationId },
+      body.dueAtLocal,
+    );
     const event = await this.scheduledEventsService.createConversationEvent({
       organizationId: user.organizationId,
       conversationId: body.conversationId,
-      dueAt: new Date(body.dueAt),
+      dueAt,
       notes: body.notes,
       toleranceMinutes: body.toleranceMinutes,
       actor: { type: ScheduledEventActorType.USER, id: user.sub },
@@ -102,8 +107,15 @@ export class ScheduledEventsController {
     @Param('id') id: string,
     @Body() body: UpdateScheduledEventDto,
   ): Promise<ApiResponse> {
+    const dueAt = body.dueAtLocal
+      ? await this.scheduledEventsService.resolveLocalDueAt(
+          user.organizationId,
+          { eventId: id },
+          body.dueAtLocal,
+        )
+      : undefined;
     const event = await this.scheduledEventsService.updateEvent(user.organizationId, id, {
-      ...(body.dueAt && { dueAt: new Date(body.dueAt) }),
+      ...(dueAt && { dueAt }),
       ...(body.notes !== undefined && { notes: body.notes }),
       ...(body.toleranceMinutes !== undefined && { toleranceMinutes: body.toleranceMinutes }),
       actor: { type: ScheduledEventActorType.USER, id: user.sub },

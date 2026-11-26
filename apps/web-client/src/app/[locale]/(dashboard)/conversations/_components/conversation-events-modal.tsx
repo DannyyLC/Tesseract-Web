@@ -13,6 +13,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
+import { formatTimezoneLabel } from '@tesseract/types';
 import { Modal } from '@/components/ui/modal';
 import {
   useConversationEvents,
@@ -38,18 +39,35 @@ interface ConversationEventsModalProps {
   canManage: boolean;
   /** En una conversación cerrada no se programan eventos. */
   isClosed: boolean;
+  /**
+   * Zona IANA del workflow. Las fechas se eligen y se muestran en ella, no en la del navegador:
+   * "14:00" son las 14:00 del workflow, esté donde esté quien agenda.
+   */
+  timezone: string;
 }
 
 /** Qué formulario está abierto: ninguno, el de crear o el de editar dentro de una tarjeta. */
 type FormMode = { kind: 'none' } | { kind: 'create' } | { kind: 'edit'; id: string };
 
-/** "AAAA-MM-DDTHH:MM" en hora local del navegador, para `<input type="datetime-local">`. */
-function toLocalInputValue(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return (
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
-    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+/**
+ * "AAAA-MM-DDTHH:MM" en la zona del workflow, para `<input type="datetime-local">`. Los getters de
+ * `Date` usan la zona del navegador, así que las partes salen de `Intl` con la zona explícita.
+ */
+function toZonedInputValue(date: Date, timezone: string): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value]),
   );
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -70,6 +88,8 @@ const STATUS_STYLE: Record<ScheduledEventStatus, { className: string; Icon: type
 
 interface EventFormProps {
   title: string;
+  /** Etiqueta de la zona del workflow, para decir en qué hora se agenda. */
+  timezoneLabel: string;
   initialDueAt?: string;
   initialNotes?: string;
   submitLabel: string;
@@ -78,7 +98,7 @@ interface EventFormProps {
   /** Sin `onCancel` no hay botón de cancelar (el formulario es lo único que se muestra). */
   onCancel?: () => void;
   onSubmit: (
-    input: { dueAt: string; notes: string },
+    input: { dueAtLocal: string; notes: string },
     onError: (message: string) => void,
   ) => void;
 }
@@ -86,6 +106,7 @@ interface EventFormProps {
 /** Formulario de fecha y nota. El mismo para crear (abajo) y para editar (dentro de la tarjeta). */
 function EventForm({
   title,
+  timezoneLabel,
   initialDueAt = '',
   initialNotes = '',
   submitLabel,
@@ -105,7 +126,8 @@ function EventForm({
       setError(t('dateRequired'));
       return;
     }
-    onSubmit({ dueAt: new Date(dueAtInput).toISOString(), notes: notes.trim() }, setError);
+    // Tal cual lo escribió: el gateway lo interpreta en la zona del workflow.
+    onSubmit({ dueAtLocal: dueAtInput, notes: notes.trim() }, setError);
   };
 
   return (
@@ -119,6 +141,9 @@ function EventForm({
           onChange={(event) => setDueAtInput(event.target.value)}
           className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary"
         />
+        <span className="block text-xs text-text-tertiary">
+          {t('timezoneHint', { zone: timezoneLabel })}
+        </span>
       </label>
       <label className="block space-y-1">
         <span className="text-xs text-text-tertiary">{t('notesLabel')}</span>
@@ -176,6 +201,7 @@ export default function ConversationEventsModal({
   onClose,
   canManage,
   isClosed,
+  timezone,
 }: ConversationEventsModalProps) {
   const t = useTranslations('ScheduledEvents');
   const locale = useLocale();
@@ -208,9 +234,11 @@ export default function ConversationEventsModal({
         month: 'short',
         hour: '2-digit',
         minute: '2-digit',
+        timeZone: timezone,
       }),
-    [locale],
+    [locale, timezone],
   );
+  const timezoneLabel = formatTimezoneLabel(timezone);
 
   const maxNoteLength = limits?.maxNoteLength ?? 1000;
   const featureOff = !!limits && limits.maxPendingPerConversation <= 0;
@@ -302,15 +330,16 @@ export default function ConversationEventsModal({
           <div className="mt-3 border-t border-border pt-3">
             <EventForm
               title={t('editTitle')}
-              initialDueAt={toLocalInputValue(new Date(event.dueAt))}
+              timezoneLabel={timezoneLabel}
+              initialDueAt={toZonedInputValue(new Date(event.dueAt), timezone)}
               initialNotes={event.notes ?? ''}
               submitLabel={t('save')}
               maxNoteLength={maxNoteLength}
               isSaving={updateEvent.isPending}
               onCancel={closeForm}
-              onSubmit={({ dueAt, notes }, onError) =>
+              onSubmit={({ dueAtLocal, notes }, onError) =>
                 updateEvent.mutate(
-                  { id: event.id, input: { dueAt, notes: notes || null } },
+                  { id: event.id, input: { dueAtLocal, notes: notes || null } },
                   {
                     onSuccess: closeForm,
                     onError: (error: unknown) => onError(errorMessage(error, t('saveError'))),
@@ -378,13 +407,14 @@ export default function ConversationEventsModal({
               <section className="rounded-xl border border-border p-4">
                 <EventForm
                   title={t('newTitle')}
+                  timezoneLabel={timezoneLabel}
                   submitLabel={t('schedule')}
                   maxNoteLength={maxNoteLength}
                   isSaving={createEvent.isPending}
                   onCancel={showCreateInline ? undefined : closeForm}
-                  onSubmit={({ dueAt, notes }, onError) =>
+                  onSubmit={({ dueAtLocal, notes }, onError) =>
                     createEvent.mutate(
-                      { dueAt, notes: notes || undefined },
+                      { dueAtLocal, notes: notes || undefined },
                       {
                         onSuccess: closeForm,
                         onError: (error: unknown) => onError(errorMessage(error, t('saveError'))),

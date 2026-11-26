@@ -262,4 +262,64 @@ describe('ScheduledEventsService', () => {
       await expect(service.deleteEvent(ORG, 'evt-x')).rejects.toThrow(NotFoundException);
     });
   });
+
+  describe('resolveLocalDueAt (fechas del panel)', () => {
+    const workflowIn = (timezone: string | null, orgTimezone = 'America/Mexico_City') => ({
+      workflow: { timezone, organization: { timezone: orgTimezone } },
+    });
+
+    it('interpreta la hora en la zona del workflow, no en la de quien agenda', async () => {
+      prisma.conversation = { findFirst: jest.fn().mockResolvedValue(workflowIn(null)) };
+
+      const dueAt = await service.resolveLocalDueAt(
+        ORG,
+        { conversationId: CONV },
+        '2026-12-01T14:00',
+      );
+
+      // 14:00 en Ciudad de México (UTC-6) son las 20:00 UTC.
+      expect(dueAt.toISOString()).toBe('2026-12-01T20:00:00.000Z');
+      expect(prisma.conversation.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: CONV, organizationId: ORG, deletedAt: null } }),
+      );
+    });
+
+    it('la zona propia del workflow manda sobre la de la organización', async () => {
+      prisma.conversation = {
+        findFirst: jest.fn().mockResolvedValue(workflowIn('America/Bogota')),
+      };
+
+      const dueAt = await service.resolveLocalDueAt(
+        ORG,
+        { conversationId: CONV },
+        '2026-12-01T14:00',
+      );
+
+      expect(dueAt.toISOString()).toBe('2026-12-01T19:00:00.000Z');
+    });
+
+    it('en una edición resuelve la conversación por el evento, dentro de la organización', async () => {
+      prisma.scheduledEvent.findFirst.mockResolvedValue({ conversationId: CONV });
+      prisma.conversation = { findFirst: jest.fn().mockResolvedValue(workflowIn(null)) };
+
+      await service.resolveLocalDueAt(ORG, { eventId: 'evt-1' }, '2026-12-01 09:30');
+
+      expect(prisma.scheduledEvent.findFirst).toHaveBeenCalledWith({
+        where: { id: 'evt-1', organizationId: ORG },
+        select: { conversationId: true },
+      });
+    });
+
+    it('rechaza fechas que no existen y conversaciones ajenas', async () => {
+      prisma.conversation = { findFirst: jest.fn().mockResolvedValue(workflowIn(null)) };
+      await expect(
+        service.resolveLocalDueAt(ORG, { conversationId: CONV }, '2026-02-31T10:00'),
+      ).rejects.toThrow(BadRequestException);
+
+      prisma.conversation.findFirst.mockResolvedValue(null);
+      await expect(
+        service.resolveLocalDueAt(ORG, { conversationId: 'ajena' }, '2026-12-01T10:00'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
 });

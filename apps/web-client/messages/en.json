@@ -121,6 +121,7 @@
     "backToLogin": "Back to login",
     "codeLengthError": "The code must be 6 digits",
     "successToast": "Verification successful",
+    "verifyError": "The code could not be verified. Try again in a moment.",
     "invalidCode": "Invalid code. Please try again.",
     "invalidCodeFallback": "Invalid code",
     "verifyingAuth": "Verifying"
@@ -1249,6 +1250,7 @@
     "newTitle": "Schedule an event",
     "editTitle": "Edit event",
     "dateLabel": "Date and time",
+    "timezoneHint": "Workflow time: {zone}. It is scheduled at that time, wherever you are.",
     "notesLabel": "Note",
     "notesPlaceholder": "E.g.: Remind them of Thursday's appointment and to bring an ID.",
     "notesHint": "The agent reads this note when the event fires.",

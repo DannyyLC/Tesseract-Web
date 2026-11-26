@@ -30,7 +30,7 @@ import remarkGfm from 'remark-gfm';
 import { Modal } from '@/components/ui/modal';
 import PermissionGuard from '@/components/auth/permission-guard';
 import { useAuth } from '@/hooks/identity/use-auth';
-import { ROLE_PERMISSIONS } from '@tesseract/types';
+import { DEFAULT_TIMEZONE, ROLE_PERMISSIONS } from '@tesseract/types';
 import { useTranslations } from 'next-intl';
 import RecordingBar from '@/components/ui/recording-bar';
 import ConversationChannelMeta from '../_components/conversation-channel-meta';
@@ -1270,6 +1270,7 @@ export default function WorkflowChatPage() {
             onClose={() => setIsEventsOpen(false)}
             canManage={canManageEvents}
             isClosed={conversationData?.status === 'CLOSED'}
+            timezone={conversationData?.timezone ?? DEFAULT_TIMEZONE}
           />
 
           <BlockContactModal

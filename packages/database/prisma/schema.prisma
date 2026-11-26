@@ -216,8 +216,6 @@ model Organization {
   plan SubscriptionPlan @default(FREE)
 
   // Defaults para nuevos workflows (opcionales)
-  defaultMaxMessages     Int? // null = sin límite de mensajes por conversación
-  defaultMaxCostPerConv  Decimal? @db.Decimal(19, 4) // null = sin límite de costo por conversación
 
   // Credit System - Overage Control
   allowOverages Boolean @default(false) // Permite balance negativo

@@ -36,6 +36,7 @@ import { buildLastMessagePreview, resolveLastMessageAuthor } from './last-messag
 import { buildConversationSearchWhere, normalizeConversationSearch } from './conversation-search';
 import { messengerExternalId } from '@/platform/common/utils/messenger-external-id';
 import { normalizePhone } from '@/platform/common/utils/normalize-phone';
+import { resolveTimezone } from '@/platform/common/utils/resolve-timezone';
 import { KmsService } from '@/automation/tools/core/kms.service';
 import { firstValueFrom } from 'rxjs';
 
@@ -637,6 +638,7 @@ export class ConversationsService {
           select: { phoneNumber: true, name: true, blockedAt: true, blockedReason: true },
         },
         messengerConfig: { select: { pageName: true } },
+        workflow: { select: { timezone: true, organization: { select: { timezone: true } } } },
       },
     });
 
@@ -646,6 +648,10 @@ export class ConversationsService {
 
     return {
       ...conversation,
+      timezone: resolveTimezone(
+        conversation.workflow?.organization?.timezone,
+        conversation.workflow?.timezone,
+      ),
       endUserPhoneNumber: conversation.endUser?.phoneNumber ?? null,
       endUserName: conversation.endUser?.name ?? null,
       endUserBlockedAt: conversation.endUser?.blockedAt ?? null,

@@ -1,24 +1,33 @@
 import { Type } from 'class-transformer';
 import {
-  IsDateString,
   IsEnum,
   IsInt,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   Min,
   ValidateIf,
 } from 'class-validator';
 import { ScheduledEventLevel, ScheduledEventStatus } from '@tesseract/database';
 
-/** Alta desde el panel: un evento en una conversación. La fecha va en ISO 8601 (UTC o con zona). */
+/** Formato de `dueAtLocal`: fecha y hora sin zona, como las da `<input type="datetime-local">`. */
+const LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/;
+const LOCAL_DATETIME_MESSAGE = 'dueAtLocal debe tener el formato AAAA-MM-DDTHH:MM';
+
+/**
+ * Alta desde el panel: un evento en una conversación.
+ *
+ * La fecha va **sin zona** y se interpreta en la zona del workflow, igual que cuando la elige el
+ * agente: "14:00" son las 14:00 donde está el workflow, sin importar dónde esté quien lo agenda.
+ */
 export class CreateScheduledEventDto {
   @IsUUID()
   conversationId: string;
 
-  @IsDateString()
-  dueAt: string;
+  @Matches(LOCAL_DATETIME, { message: LOCAL_DATETIME_MESSAGE })
+  dueAtLocal: string;
 
   @IsOptional()
   @IsString()
@@ -30,9 +39,10 @@ export class CreateScheduledEventDto {
 }
 
 export class UpdateScheduledEventDto {
+  /** Igual que en el alta: sin zona, en la del workflow. */
   @IsOptional()
-  @IsDateString()
-  dueAt?: string;
+  @Matches(LOCAL_DATETIME, { message: LOCAL_DATETIME_MESSAGE })
+  dueAtLocal?: string;
 
   @IsOptional()
   @ValidateIf((_object, value) => value !== null)

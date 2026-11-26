@@ -271,7 +271,25 @@ describe('ConversationsService', () => {
         endUserBlockedAt: null,
         endUserBlockedReason: null,
         messengerPageName: null,
+        // Sin workflow cargado no hay zona propia ni de organización: cae al valor por defecto.
+        timezone: 'UTC',
       });
+    });
+
+    it('expone la zona del workflow, o la de la organización si el workflow no la fija', async () => {
+      mockPrismaService.conversation.findFirst.mockResolvedValue({
+        id: 'c-1',
+        messages: [],
+        workflow: { timezone: null, organization: { timezone: 'America/Mexico_City' } },
+      });
+      expect((await service.findOne('org-1', 'c-1')).timezone).toBe('America/Mexico_City');
+
+      mockPrismaService.conversation.findFirst.mockResolvedValue({
+        id: 'c-1',
+        messages: [],
+        workflow: { timezone: 'America/Bogota', organization: { timezone: 'America/Mexico_City' } },
+      });
+      expect((await service.findOne('org-1', 'c-1')).timezone).toBe('America/Bogota');
     });
 
     it('should expose the end user phone number when present', async () => {
