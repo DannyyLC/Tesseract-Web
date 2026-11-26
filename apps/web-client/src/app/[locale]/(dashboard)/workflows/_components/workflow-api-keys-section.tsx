@@ -37,14 +37,14 @@ export default function WorkflowApiKeysSection({ workflowId }: { workflowId: str
   const apiKeys = data?.items ?? [];
 
   return (
-    <div className="mb-8 rounded-2xl border border-border bg-[var(--surface-subtle)] p-4">
+    <div className="mb-8 rounded-2xl border border-border bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="ml-1 text-sm font-semibold text-text-primary">{t('sectionTitle')}</h3>
         <PermissionGuard permissions="api_keys:create">
           <button
             type="button"
             onClick={() => setIsCreateOpen(true)}
-            className="flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-3 py-1.5 text-xs font-medium text-text-primary transition-all hover:bg-[var(--surface-tint)] active:scale-95"
+            className="flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:border-border-hover active:scale-95"
           >
             <Plus size={14} />
             {t('newButton')}

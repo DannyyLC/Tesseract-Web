@@ -32,17 +32,17 @@ interface MessengerPageCardProps {
 const STATUS_STYLES: Record<string, { dot: string; label: string; textKey: string }> = {
   CONNECTED: {
     dot: 'bg-success-500',
-    label: 'bg-success-500/10 text-[var(--badge-success-text-strong)]',
+    label: 'text-[var(--success-text-adaptive)]',
     textKey: 'statusConfigured',
   },
   ERROR: {
     dot: 'bg-danger',
-    label: 'bg-danger/10 text-[var(--badge-danger-text-strong)]',
+    label: 'text-[var(--danger-text-adaptive)]',
     textKey: 'statusError',
   },
   DISCONNECTED: {
     dot: 'bg-warning-500',
-    label: 'bg-warning-500/10 text-[var(--badge-warning-text-strong)]',
+    label: 'text-[var(--warning-text-adaptive)]',
     textKey: 'statusNotConfigured',
   },
 };
@@ -62,8 +62,8 @@ export function MessengerPageCard({
   const status =
     STATUS_STYLES[page.connectionStatus ?? 'DISCONNECTED'] ?? STATUS_STYLES.DISCONNECTED;
   const connectionLabel = isActive
-    ? 'bg-success-500/10 text-[var(--badge-success-text-strong)]'
-    : 'bg-danger/10 text-[var(--badge-danger-text-strong)]';
+    ? 'text-[var(--success-text-adaptive)]'
+    : 'text-[var(--danger-text-adaptive)]';
   const connectionDot = isActive ? 'bg-success-500' : 'bg-danger';
   const connectionText = isActive ? t('connected') : t('disconnected');
   // La fecha sigue al idioma elegido, no a un 'es-MX' fijo.
@@ -78,9 +78,9 @@ export function MessengerPageCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.06 }}
-      className="group relative flex h-full w-full items-start gap-3 rounded-2xl border border-border bg-surface-elevated p-4 transition-shadow hover:shadow-md"
+      className="group relative flex h-full w-full items-start gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-hover"
     >
-      <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--surface-tint)] text-[#0084FF]">
+      <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl border border-border text-[#0084FF]">
         <FaFacebookMessenger className="h-6 w-6 text-[#0084FF]" />
       </div>
 
@@ -89,16 +89,16 @@ export function MessengerPageCard({
         <p className="text-xs text-text-tertiary">{t('subtitle')}</p>
         <p className="mt-0.5 text-xs text-text-tertiary">{t('addedOn', { date: createdDate })}</p>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${status.label}`}
+            className={`inline-flex items-center gap-1.5 text-xs font-medium ${status.label}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
             {t(status.textKey)}
           </span>
 
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${connectionLabel}`}
+            className={`inline-flex items-center gap-1.5 text-xs font-medium ${connectionLabel}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${connectionDot}`} />
             {connectionText}

@@ -39,10 +39,10 @@ export function ApiKeyRow({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ delay: index * 0.05 }}
-      className={`group flex flex-col gap-4 rounded-xl border border-transparent bg-transparent p-4 transition-all duration-200 hover:border-border hover:bg-surface-panel hover:shadow-sm md:flex-row md:items-start ${!apiKey.isActive ? 'opacity-60' : ''}`}
+      className={`group flex flex-col gap-4 rounded-xl border border-transparent bg-transparent p-4 transition-all duration-200 hover:border-border md:flex-row md:items-start ${!apiKey.isActive ? 'opacity-60' : ''}`}
     >
       <div
-        className={`flex-shrink-0 rounded-lg p-2 ${apiKey.isActive ? 'bg-surface-secondary text-text-secondary' : 'bg-surface-secondary text-text-tertiary'}`}
+        className={`flex-shrink-0 rounded-lg border border-border p-2 ${apiKey.isActive ? 'text-text-secondary' : 'text-text-tertiary'}`}
       >
         <Key size={18} />
       </div>
@@ -55,16 +55,14 @@ export function ApiKeyRow({
             {apiKey.name}
           </h3>
 
-          <div className="flex items-center gap-1.5 rounded-full bg-surface-secondary px-2 py-0.5">
-            <div
+          <span
+            className={`flex shrink-0 items-center gap-1.5 text-xs font-medium ${apiKey.isActive ? 'text-[var(--success-text-adaptive)]' : 'text-[var(--neutral-text-adaptive)]'}`}
+          >
+            <span
               className={`h-1.5 w-1.5 rounded-full ${apiKey.isActive ? 'bg-success-500' : 'bg-neutral-400'}`}
             />
-            <span
-              className={`text-[10px] font-medium uppercase tracking-wide ${apiKey.isActive ? 'text-success-600' : 'text-neutral-500'}`}
-            >
-              {apiKey.isActive ? t('statusActive') : t('statusInactive')}
-            </span>
-          </div>
+            {apiKey.isActive ? t('statusActive') : t('statusInactive')}
+          </span>
         </div>
 
         {apiKey.description && (
