@@ -151,7 +151,8 @@ export interface CsvHeaderMatch {
  * Dos reglas, las mismas desde que existe la importación:
  *
  * - Las columnas calculadas quedan fuera. Su valor sale de la fórmula al guardar cada fila, así que
- *   pedirlas en el archivo sería pedir un dato que se va a descartar.
+ *   pedirlas en el archivo sería pedir un dato que se va a descartar. Si el archivo las trae (un CSV
+ *   exportado las trae), se ignoran sin reportarlas como desconocidas.
  * - El encabezado puede traer la `key` interna o el nombre visible, sin distinguir mayúsculas ni
  *   espacios en el borde. Pedirle al cliente que conozca las keys sería absurdo cuando la UI se las
  *   esconde, y un espacio de más al copiar de Excel no debería costarle una columna.
@@ -169,17 +170,30 @@ export function matchCsvHeader(fields: DatasetField[], header: string[]): CsvHea
     byHeader.set(field.label.toLowerCase(), field);
   }
 
-  const columns = header.map((name) => byHeader.get(name.trim().toLowerCase()) ?? null);
+  // `fromCsvCell`: un nombre de columna también sale neutralizado si empieza como fórmula.
+  const names = header.map((name) => fromCsvCell(name.trim()).toLowerCase());
+  const columns = names.map((name) => byHeader.get(name) ?? null);
 
   const recognizedKeys = new Set(
     columns.filter((column): column is DatasetField => column !== null).map((column) => column.key),
   );
 
+  // Las columnas calculadas que trae el archivo (un CSV exportado las trae todas) se ignoran en
+  // silencio: no son un error de escritura, se recalculan al guardar cada fila.
+  const computed = new Set<string>();
+  for (const field of fields.filter((candidate) => candidate.formula)) {
+    computed.add(field.key.toLowerCase());
+    computed.add(field.label.toLowerCase());
+  }
+
   return {
     columns,
     recognized: capturable.filter((field) => recognizedKeys.has(field.key)),
     // Una coma final deja un encabezado vacío que no es una columna mal escrita: no se reporta.
-    unknownHeaders: header.filter((name, index) => columns[index] === null && name.trim() !== ''),
+    unknownHeaders: header.filter(
+      (name, index) =>
+        columns[index] === null && name.trim() !== '' && !computed.has(names[index]),
+    ),
     missingFields: capturable.filter((field) => !recognizedKeys.has(field.key)),
   };
 }
@@ -213,4 +227,40 @@ export function looksLikeCsvText(text: string): boolean {
   const suspicious = head.replace(/[\t\r\n]/g, '').match(/[\x00-\x1f\x7f\ufffd]/g);
 
   return (suspicious?.length ?? 0) / Math.max(head.length, 1) <= 0.02;
+}
+
+/**
+ * Caracteres con los que Excel y Sheets interpretan una celda como fórmula al abrir un CSV. Un texto
+ * capturado como `=HYPERLINK(...)` se ejecutaría en la computadora de quien abre la exportación
+ * (inyección de CSV); por eso al exportar se le antepone un apóstrofo y al importar se le quita.
+ */
+const CSV_FORMULA_START = /^[=+\-@\t\r]/;
+
+/**
+ * Una celda lista para escribirse en un CSV.
+ *
+ * Los números salen tal cual (un `-5` es un número, no una fórmula). El texto que empieza como
+ * fórmula se neutraliza con un apóstrofo, y se entrecomilla todo lo que lo necesite: comas,
+ * comillas, saltos de línea o espacios en el borde, que el parser de la importación conservaría
+ * pero un editor podría recortar.
+ */
+export function toCsvCell(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+
+  const text = CSV_FORMULA_START.test(value) ? `'${value}` : value;
+  return /[",\r\n]|^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** Una fila de CSV con su salto de línea. CRLF, que es lo que espera Excel. */
+export function toCsvLine(values: (string | number | null | undefined)[]): string {
+  return `${values.map(toCsvCell).join(',')}\r\n`;
+}
+
+/**
+ * Deshace la neutralización de `toCsvCell` al importar: `'=algo` vuelve a ser `=algo`. Así un CSV
+ * exportado se puede volver a importar sin que sus textos ganen un apóstrofo.
+ */
+export function fromCsvCell(cell: string): string {
+  return cell.startsWith("'") && CSV_FORMULA_START.test(cell.slice(1)) ? cell.slice(1) : cell;
 }

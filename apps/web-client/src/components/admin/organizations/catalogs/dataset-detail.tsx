@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, Eraser, FileUp, Loader2, Settings2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, Eraser, FileUp, Loader2, Settings2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DatasetField } from '@tesseract/types';
 import { ImportCsvModal } from '@/components/datasets/import-csv-modal';
@@ -76,6 +76,7 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
     updateRecord,
     deleteRecords,
     importCsv,
+    exportCsv,
   } = useAdminDatasetMutations();
 
   const selection = useRecordSelection(
@@ -213,6 +214,24 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
             title={atRowLimit ? t('writesBlocked') : undefined}
           >
             <FileUp size={14} /> {t('import')}
+          </button>
+          <button
+            className={btnGhost}
+            disabled={exportCsv.isPending}
+            title={t('exportHint')}
+            onClick={() =>
+              exportCsv.mutate(
+                { organizationId, id: datasetId, name: dataset.name },
+                { onError: () => toast.error(t('exportError')) },
+              )
+            }
+          >
+            {exportCsv.isPending ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Download size={14} />
+            )}{' '}
+            {t('export')}
           </button>
           <button
             onClick={() => setIsClearing(true)}

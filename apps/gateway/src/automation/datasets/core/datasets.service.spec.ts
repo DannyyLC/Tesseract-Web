@@ -494,4 +494,79 @@ describe('DatasetsService', () => {
       ).rejects.toThrow('filters no es JSON válido');
     });
   });
+
+  describe('exportCsv', () => {
+    const collect = async (chunks: AsyncGenerator<string>) => {
+      let text = '';
+      for await (const chunk of chunks) text += chunk;
+      return text;
+    };
+
+    it('exporta encabezados visibles, valores calculados y BOM, y vuelve a importarse', async () => {
+      const dataset = datasetWith([
+        { ...PRECIO_BASE, label: 'Precio base' },
+        { ...PORCENTAJE, label: 'Porcentaje' },
+        { ...PRECIO_FINAL, label: 'Precio final' },
+      ]);
+      mockPrismaService.dataset.findFirst.mockResolvedValue(dataset);
+      mockPrismaService.datasetRecord.findMany.mockResolvedValueOnce([
+        { id: 'r1', data: { precio_base: 100, porcentaje: 10, precio_final: 110 } },
+        { id: 'r2', data: { precio_base: 200, porcentaje: null, precio_final: null } },
+      ]);
+
+      const { name, chunks } = await service.exportCsv(ORG_ID, DATASET_ID);
+      const csv = await collect(chunks);
+
+      expect(name).toBe('Vehículos');
+      expect(csv).toBe(
+        '\uFEFFPrecio base,Porcentaje,Precio final\r\n100,10,110\r\n200,,\r\n',
+      );
+      // Ida y vuelta: el archivo exportado entra tal cual y la calculada se recalcula.
+      mockPrismaService.organization.findUnique.mockResolvedValue({
+        plan: 'FREE',
+        customMaxDatasets: null,
+        customMaxDatasetRows: -1,
+      });
+      mockPrismaService.datasetRecord.count.mockResolvedValue(0);
+      mockPrismaService.datasetRecord.createMany.mockResolvedValue({ count: 2 });
+
+      const result = await service.importCsv(ORG_ID, DATASET_ID, csv);
+
+      expect(result).toMatchObject({ imported: 2, failed: 0, ignoredColumns: [] });
+      expect(mockPrismaService.datasetRecord.createMany.mock.calls[0][0].data[0].data).toEqual({
+        precio_base: 100,
+        porcentaje: 10,
+        precio_final: 110,
+      });
+    });
+
+    it('lee por lotes con cursor estable hasta agotar las filas', async () => {
+      mockPrismaService.dataset.findFirst.mockResolvedValue(datasetWith([PRECIO_BASE]));
+      const batch = Array.from({ length: 1000 }, (_, index) => ({
+        id: `r${index}`,
+        data: { precio_base: index },
+      }));
+      mockPrismaService.datasetRecord.findMany
+        .mockResolvedValueOnce(batch)
+        .mockResolvedValueOnce([{ id: 'ultimo', data: { precio_base: 1 } }]);
+
+      const { chunks } = await service.exportCsv(ORG_ID, DATASET_ID);
+      const lines = (await collect(chunks)).trimEnd().split('\r\n');
+
+      expect(lines).toHaveLength(1 + 1000 + 1);
+      const calls = mockPrismaService.datasetRecord.findMany.mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls[0][0]).toMatchObject({
+        where: { datasetId: DATASET_ID },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: 1000,
+      });
+      expect(calls[1][0]).toMatchObject({ cursor: { id: 'r999' }, skip: 1 });
+    });
+
+    it('no exporta un dataset de otra organización', async () => {
+      mockPrismaService.dataset.findFirst.mockResolvedValue(null);
+      await expect(service.exportCsv(ORG_ID, DATASET_ID)).rejects.toThrow('Dataset no encontrado');
+    });
+  });
 });

@@ -230,6 +230,19 @@ class DatasetsApi {
    * la transacción del servidor, así que el usuario vería un error sobre filas que **sí** se
    * guardaron y al reintentar las duplicaría.
    */
+  /**
+   * GET /datasets/:id/export — el catálogo completo en CSV (OWNER y ADMIN).
+   *
+   * Como blob y no con un `<a href>`: el endpoint exige el token de sesión, que va en la cabecera.
+   */
+  public async exportCsv(id: string): Promise<Blob> {
+    const result = await this.apiRequestManager.get<Blob>(`${DatasetsApi.BASE_URL}/${id}/export`, {
+      responseType: 'blob',
+      timeout: 300_000,
+    });
+    return result.data;
+  }
+
   public async importCsv(
     id: string,
     csv: string,

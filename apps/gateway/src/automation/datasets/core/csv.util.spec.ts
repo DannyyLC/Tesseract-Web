@@ -1,5 +1,13 @@
 import { DatasetField } from '@tesseract/types';
-import { looksLikeCsvText, matchCsvHeader, parseCsv, parseCsvFirstRow } from './csv.util';
+import {
+  fromCsvCell,
+  looksLikeCsvText,
+  matchCsvHeader,
+  parseCsv,
+  parseCsvFirstRow,
+  toCsvCell,
+  toCsvLine,
+} from './csv.util';
 
 describe('parseCsv', () => {
   it('lee un archivo simple', () => {
@@ -92,11 +100,25 @@ describe('matchCsvHeader', () => {
     expect(match.missingFields).toEqual([]);
   });
 
-  it('deja fuera las columnas calculadas: no se capturan ni se echan de menos', () => {
-    const match = matchCsvHeader(FIELDS, ['precio_base', 'porcentaje', 'precio_final']);
+  it('deja fuera las columnas calculadas: no se capturan, no se echan de menos ni se reportan', () => {
+    // Un CSV exportado trae todas las columnas, también las calculadas: no son un error de
+    // escritura, se recalculan al importar.
+    const match = matchCsvHeader(FIELDS, ['precio_base', 'porcentaje', 'Precio final']);
 
-    expect(match.unknownHeaders).toEqual(['precio_final']);
+    expect(match.columns.map((column) => column?.key ?? null)).toEqual([
+      'precio_base',
+      'porcentaje',
+      null,
+    ]);
+    expect(match.unknownHeaders).toEqual([]);
     expect(match.missingFields).toEqual([]);
+  });
+
+  it('reconoce un encabezado neutralizado por la exportación', () => {
+    const fields = [campo('margen', '-Margen')];
+    expect(matchCsvHeader(fields, ["'-Margen"]).recognized.map((field) => field.key)).toEqual([
+      'margen',
+    ]);
   });
 
   it('reporta lo que no coincide y lo que falta, en vez de adivinar', () => {
@@ -142,5 +164,41 @@ describe('looksLikeCsvText', () => {
 
   it('acepta un archivo vacío: de eso se queja quien valida el contenido', () => {
     expect(looksLikeCsvText('')).toBe(true);
+  });
+});
+
+describe('toCsvCell / fromCsvCell', () => {
+  it('deja los valores simples tal cual y los vacíos en blanco', () => {
+    expect(toCsvCell('Toyota')).toBe('Toyota');
+    expect(toCsvCell(320000)).toBe('320000');
+    expect(toCsvCell(-5.5)).toBe('-5.5');
+    expect(toCsvCell(null)).toBe('');
+    expect(toCsvCell(undefined)).toBe('');
+  });
+
+  it('entrecomilla comas, comillas, saltos de línea y espacios en el borde', () => {
+    expect(toCsvCell('Land Cruiser, blindado')).toBe('"Land Cruiser, blindado"');
+    expect(toCsvCell('Mide 5" de ancho')).toBe('"Mide 5"" de ancho"');
+    expect(toCsvCell('línea 1\nlínea 2')).toBe('"línea 1\nlínea 2"');
+    expect(toCsvCell(' con espacio')).toBe('" con espacio"');
+  });
+
+  it('neutraliza el texto que Excel ejecutaría como fórmula', () => {
+    expect(toCsvCell('=HYPERLINK("http://x")')).toBe('"\'=HYPERLINK(""http://x"")"');
+    expect(toCsvCell('+52 33 1234')).toBe("'+52 33 1234");
+    expect(toCsvCell('@usuario')).toBe("'@usuario");
+    expect(toCsvCell('-')).toBe("'-");
+  });
+
+  it('una fila exportada vuelve a leerse igual (ida y vuelta)', () => {
+    const values = ['=1+1', 'Land Cruiser, blindado', 'Mide 5" de ancho', '+52 33', 'normal'];
+    const [row] = parseCsv(toCsvLine(values));
+    expect(row.map(fromCsvCell)).toEqual(values);
+  });
+
+  it('fromCsvCell solo quita el apóstrofo que neutraliza una fórmula', () => {
+    expect(fromCsvCell("'=algo")).toBe('=algo');
+    expect(fromCsvCell("'hola")).toBe("'hola");
+    expect(fromCsvCell('normal')).toBe('normal');
   });
 });

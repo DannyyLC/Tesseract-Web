@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Eraser, FileUp, Loader2, Settings2 } from 'lucide-react';
+import { Download, Eraser, FileUp, Loader2, Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DatasetField } from '@tesseract/types';
 import PermissionGuard from '@/components/auth/permission-guard';
@@ -57,8 +57,15 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
     filters,
     sortBy: filterState.sortBy,
   });
-  const { updateFields, clearRecords, createRecord, updateRecord, deleteRecords, importCsv } =
-    useDatasetMutations();
+  const {
+    updateFields,
+    clearRecords,
+    createRecord,
+    updateRecord,
+    deleteRecords,
+    importCsv,
+    exportCsv,
+  } = useDatasetMutations();
 
   // La selección abarca solo la página visible, así que se vacía al paginar o al buscar.
   const selection = useRecordSelection(
@@ -190,6 +197,26 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
               >
                 <FileUp size={16} />
                 {t('import')}
+              </button>
+              {/* Solo OWNER y ADMIN (este bloque ya lo exige): ver las filas no es lo mismo que
+                  llevarse el catálogo entero. El gateway lo registra en la bitácora. */}
+              <button
+                onClick={() =>
+                  exportCsv.mutate(
+                    { id, name: dataset.name },
+                    { onError: () => toast.error(t('exportError')) },
+                  )
+                }
+                disabled={exportCsv.isPending}
+                title={t('exportHint')}
+                className="flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-[var(--surface-tint)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {exportCsv.isPending ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Download size={16} />
+                )}
+                {t('export')}
               </button>
               <button
                 onClick={() => setIsClearing(true)}

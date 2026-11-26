@@ -21,6 +21,7 @@ import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '@/identity/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { UserPayload } from '@/platform/common/types/jwt-payload.type';
+import { sendCsvExport } from '../../core/csv-export.response';
 import { DatasetsService } from '../../core/datasets.service';
 import { DatasetFieldsDto } from '../../dto/dataset-field.dto';
 import {
@@ -375,6 +376,26 @@ export class DatasetsController {
       .setSuccess(true);
 
     return res.status(HttpStatusCode.Ok).json(apiResponse.build());
+  }
+
+  /**
+   * Descarga el catálogo completo en CSV.
+   *
+   * Solo OWNER y ADMIN: VIEWER puede ver las filas, pero llevarse el catálogo entero es otra cosa.
+   * Queda en la bitácora igual que vaciar e importar, las otras acciones sensibles sobre las filas.
+   * El archivo se escribe por partes conforme sale de la base.
+   */
+  @Get(':id/export')
+  @Audit('export', 'datasets/records')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async exportCsv(
+    @CurrentUser() user: UserPayload,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const { name, chunks } = await this.datasetsService.exportCsv(user.organizationId, id);
+    await sendCsvExport(res, name, chunks);
   }
 
   @Post(':id/import')

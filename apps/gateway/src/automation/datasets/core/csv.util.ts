@@ -5,4 +5,12 @@
  *
  * Este archivo se queda como re-export para no tocar los imports de todo el módulo.
  */
-export { looksLikeCsvText, matchCsvHeader, parseCsv, parseCsvFirstRow } from '@tesseract/types';
+export {
+  fromCsvCell,
+  looksLikeCsvText,
+  matchCsvHeader,
+  parseCsv,
+  parseCsvFirstRow,
+  toCsvCell,
+  toCsvLine,
+} from '@tesseract/types';

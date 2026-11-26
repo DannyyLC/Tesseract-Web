@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import RootApi from '@/lib/api/endpoints/root-api';
 import { DEFAULT_PAGE_SIZE, DatasetField } from '@tesseract/types';
+import { downloadBlob, safeFileName } from '@/lib/download-file';
 
 const KEY = 'admin-datasets';
 
@@ -206,6 +207,18 @@ export function useAdminDatasetMutations() {
     },
   });
 
+  const exportCsv = useMutation({
+    mutationFn: async ({
+      organizationId,
+      id,
+      name,
+    }: {
+      organizationId: string;
+      id: string;
+      name: string;
+    }) => downloadBlob(await api().exportCsv(organizationId, id), safeFileName(name, 'csv')),
+  });
+
   const linkWorkflow = useMutation({
     mutationFn: async ({
       organizationId,
@@ -249,6 +262,7 @@ export function useAdminDatasetMutations() {
     deleteRecord,
     deleteRecords,
     importCsv,
+    exportCsv,
     linkWorkflow,
     unlinkWorkflow,
   };
