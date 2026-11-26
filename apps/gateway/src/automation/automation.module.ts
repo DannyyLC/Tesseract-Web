@@ -9,11 +9,12 @@ import { ToolsCatalogModule } from './tools/catalog/tools-catalog.module';
 import { TenantToolModule } from './tools/tenant/tenant-tool.module';
 import { CronTriggersModule } from './cron-triggers/cron-triggers.module';
 import { DatasetsModule } from './datasets/datasets.module';
+import { ScheduledEventsModule } from './scheduled-events/scheduled-events.module';
 
 /**
  * Dominio del motor de ejecución. Agrupa y reexporta sus submódulos:
  * workflows, ejecuciones, agentes, modelos LLM, procesamiento de medios,
- * herramientas (core/catálogo/tenant), datasets y cron-triggers.
+ * herramientas (core/catálogo/tenant), datasets, cron-triggers y eventos programados.
  */
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { DatasetsModule } from './datasets/datasets.module';
     TenantToolModule,
     CronTriggersModule,
     DatasetsModule,
+    ScheduledEventsModule,
   ],
   exports: [
     WorkflowsModule,

@@ -1,0 +1,290 @@
+import { ChatRole, ScheduledEventStatus } from '@tesseract/database';
+import {
+  renderTemplateBody,
+  ScheduledEventAgentTurnService,
+  templateBodyFields,
+} from './scheduled-event-agent-turn.service';
+
+const HOUR = 60 * 60 * 1000;
+
+function makeEvent(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'evt-1',
+    action: 'AGENT_TURN',
+    status: ScheduledEventStatus.RUNNING,
+    version: 2,
+    dueAt: new Date(),
+    notes: 'seguimiento 1 de 5',
+    createdByType: 'AGENT',
+    organizationId: 'org-1',
+    conversationId: 'conv-1',
+    ...overrides,
+  };
+}
+
+function makeConversation(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'conv-1',
+    organizationId: 'org-1',
+    channel: 'WHATSAPP',
+    status: 'ACTIVE',
+    isHumanInTheLoop: false,
+    lastInboundAt: new Date(Date.now() - 2 * HOUR),
+    whatsappConfigId: 'wac-1',
+    whatsappConfig: { phoneNumber: '5218100000000' },
+    phoneNumberSender: '5215511111111',
+    messengerConfigId: null,
+    messengerSenderId: null,
+    endUser: { blockedAt: null },
+    workflow: {
+      id: 'wf-1',
+      isActive: true,
+      isPaused: false,
+      deletedAt: null,
+      timezone: null,
+      organization: { timezone: 'America/Mexico_City' },
+      tenantTools: [{ id: 'tt-ev', config: { templates: { whatsapp: 'tpl-1' } } }],
+    },
+    ...overrides,
+  };
+}
+
+describe('helpers de plantilla', () => {
+  it('renderTemplateBody llena {{n}} en orden', () => {
+    expect(renderTemplateBody('Hola {{1}}, ¿pudo revisar {{ 2 }}?', ['Carlos', 'el stand'])).toBe(
+      'Hola Carlos, ¿pudo revisar el stand?',
+    );
+    expect(renderTemplateBody(null, ['x'])).toBeNull();
+  });
+
+  it('templateBodyFields lee los nombres del cuerpo', () => {
+    expect(templateBodyFields({ variables: { body: ['nombre', 'producto'] } } as any)).toEqual([
+      'nombre',
+      'producto',
+    ]);
+    expect(templateBodyFields({ variables: {} } as any)).toEqual([]);
+  });
+});
+
+describe('ScheduledEventAgentTurnService', () => {
+  let prisma: any;
+  let workflows: { execute: jest.Mock };
+  let conversations: { addMessage: jest.Mock };
+  let whatsapp: { sendTextMessage: jest.Mock; sendTemplateMessage: jest.Mock };
+  let whatsappQueue: { acquireTurn: jest.Mock; releaseTurn: jest.Mock };
+  let messenger: { getMessengerConfigById: jest.Mock; sendTextMessage: jest.Mock };
+  let messengerQueue: { acquireTurn: jest.Mock; releaseTurn: jest.Mock };
+  let service: ScheduledEventAgentTurnService;
+  let storedResult: any;
+
+  const respondWith = (response: unknown) => {
+    prisma.scheduledEvent.findUnique.mockImplementation(() =>
+      Promise.resolve({
+        result: { ...storedResult, ...(response !== undefined && { response }) },
+      }),
+    );
+  };
+
+  beforeEach(() => {
+    storedResult = undefined;
+    prisma = {
+      conversation: {
+        findFirst: jest.fn().mockResolvedValue(makeConversation()),
+        update: jest.fn(),
+      },
+      whatsAppTemplate: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'tpl-1',
+          name: 'seguimiento_rgm',
+          language: 'es_MX',
+          body: 'Hola {{1}}, ¿seguimos con {{2}}?',
+          variables: { body: ['nombre', 'producto'] },
+        }),
+      },
+      scheduledEvent: {
+        update: jest.fn(({ data }) => {
+          storedResult = data.result;
+          return Promise.resolve();
+        }),
+        findUnique: jest.fn(),
+      },
+    };
+    workflows = {
+      execute: jest.fn().mockResolvedValue({ id: 'exec-1', result: { messages: [] } }),
+    };
+    conversations = { addMessage: jest.fn() };
+    whatsapp = { sendTextMessage: jest.fn(), sendTemplateMessage: jest.fn() };
+    whatsappQueue = {
+      acquireTurn: jest.fn().mockResolvedValue({ acquired: true, token: 't' }),
+      releaseTurn: jest.fn(),
+    };
+    messenger = { getMessengerConfigById: jest.fn(), sendTextMessage: jest.fn() };
+    messengerQueue = { acquireTurn: jest.fn(), releaseTurn: jest.fn() };
+    service = new ScheduledEventAgentTurnService(
+      prisma,
+      workflows as any,
+      conversations as any,
+      whatsapp as any,
+      whatsappQueue as any,
+      messenger as any,
+      messengerQueue as any,
+      { error: jest.fn(), info: jest.fn(), warn: jest.fn() } as any,
+    );
+  });
+
+  it.each([
+    ['cerrada', { status: 'CLOSED' }],
+    ['intervenida', { isHumanInTheLoop: true }],
+    ['con el contacto bloqueado', { endUser: { blockedAt: new Date() } }],
+  ])('caduca si la conversación está %s', async (_label, overrides) => {
+    prisma.conversation.findFirst.mockResolvedValue(makeConversation(overrides));
+    await expect(service.run(makeEvent() as any)).resolves.toMatchObject({ kind: 'expired' });
+    expect(workflows.execute).not.toHaveBeenCalled();
+  });
+
+  it('falla si el workflow no tiene la tool de eventos', async () => {
+    prisma.conversation.findFirst.mockResolvedValue(
+      makeConversation({ workflow: { ...makeConversation().workflow, tenantTools: [] } }),
+    );
+    await expect(service.run(makeEvent() as any)).resolves.toMatchObject({ kind: 'failed' });
+  });
+
+  it('fuera de la ventana sin plantilla configurada: FAILED (es de la plataforma)', async () => {
+    prisma.conversation.findFirst.mockResolvedValue(
+      makeConversation({ lastInboundAt: new Date(Date.now() - 30 * HOUR) }),
+    );
+    prisma.whatsAppTemplate.findFirst.mockResolvedValue(null);
+    await expect(service.run(makeEvent() as any)).resolves.toMatchObject({ kind: 'failed' });
+    expect(workflows.execute).not.toHaveBeenCalled();
+  });
+
+  it('si otro turno ocupa la conversación, avisa que está ocupada', async () => {
+    whatsappQueue.acquireTurn.mockResolvedValue({ acquired: false, token: null });
+    await expect(service.run(makeEvent() as any)).resolves.toEqual({ kind: 'busy' });
+    expect(workflows.execute).not.toHaveBeenCalled();
+  });
+
+  it('ventana abierta: corre el turno, manda el texto por WhatsApp y lo guarda', async () => {
+    respondWith({ send: true, text: '¿Pudo revisar la información?' });
+
+    const outcome = await service.run(makeEvent() as any);
+
+    expect(outcome).toMatchObject({ kind: 'done', result: { sent: true } });
+    expect(workflows.execute).toHaveBeenCalledWith(
+      'org-1',
+      'wf-1',
+      { message: expect.stringContaining('NO es un mensaje del cliente') },
+      expect.objectContaining({
+        channel: 'WHATSAPP',
+        scheduledEventTurn: expect.objectContaining({ eventId: 'evt-1', version: 2, mode: 'free' }),
+      }),
+      undefined,
+      undefined,
+      undefined,
+      'SCHEDULE',
+    );
+    expect(whatsapp.sendTextMessage).toHaveBeenCalledWith(
+      '5218100000000',
+      '5215511111111',
+      '¿Pudo revisar la información?',
+    );
+    expect(conversations.addMessage).toHaveBeenCalledWith(
+      'conv-1',
+      ChatRole.ASSISTANT,
+      '¿Pudo revisar la información?',
+      expect.objectContaining({ source: 'scheduled_event', eventId: 'evt-1' }),
+    );
+    expect(whatsappQueue.releaseTurn).toHaveBeenCalledWith(
+      'org-1',
+      '5218100000000',
+      '5215511111111',
+      't',
+    );
+  });
+
+  it('ventana cerrada: manda la plantilla con los campos en orden y guarda el texto llenado', async () => {
+    prisma.conversation.findFirst.mockResolvedValue(
+      makeConversation({ lastInboundAt: new Date(Date.now() - 30 * HOUR) }),
+    );
+    respondWith({ send: true, fields: { producto: 'el stand de tiro', nombre: 'Carlos' } });
+
+    const outcome = await service.run(makeEvent() as any);
+
+    expect(outcome.kind).toBe('done');
+    expect(storedResult.turn).toEqual({ mode: 'template', templateFields: ['nombre', 'producto'] });
+    expect(whatsapp.sendTemplateMessage).toHaveBeenCalledWith(
+      '5218100000000',
+      '5215511111111',
+      'seguimiento_rgm',
+      'es_MX',
+      { body: ['Carlos', 'el stand de tiro'] },
+    );
+    expect(conversations.addMessage).toHaveBeenCalledWith(
+      'conv-1',
+      ChatRole.ASSISTANT,
+      'Hola Carlos, ¿seguimos con el stand de tiro?',
+      expect.objectContaining({ template: 'seguimiento_rgm' }),
+    );
+    expect(whatsapp.sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('las opciones [[opciones: …]] nunca salen crudas: quedan numeradas', async () => {
+    respondWith({ send: true, text: '¿Le acomoda?\n[[opciones: Llamada || Visita presencial]]' });
+
+    await service.run(makeEvent() as any);
+
+    const sent = whatsapp.sendTextMessage.mock.calls[0][2] as string;
+    expect(sent).not.toContain('[[');
+    expect(sent).toContain('1. Llamada');
+    expect(sent).toContain('2. Visita presencial');
+  });
+
+  it('si el agente decide no enviar, no sale nada', async () => {
+    respondWith({ send: false });
+    await expect(service.run(makeEvent() as any)).resolves.toMatchObject({
+      kind: 'done',
+      result: { sent: false },
+    });
+    expect(whatsapp.sendTextMessage).not.toHaveBeenCalled();
+    expect(conversations.addMessage).not.toHaveBeenCalled();
+  });
+
+  it('si el agente no llamó responder_evento, tampoco sale nada', async () => {
+    respondWith(undefined);
+    const outcome = await service.run(makeEvent() as any);
+    expect(outcome).toMatchObject({ kind: 'done', result: { sent: false } });
+    expect(whatsapp.sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('en el panel (DASHBOARD) solo guarda el mensaje en la conversación', async () => {
+    prisma.conversation.findFirst.mockResolvedValue(
+      makeConversation({
+        channel: 'DASHBOARD',
+        whatsappConfigId: null,
+        whatsappConfig: null,
+        phoneNumberSender: null,
+        lastInboundAt: null,
+      }),
+    );
+    respondWith({ send: true, text: 'Te recuerdo revisar el reporte.' });
+
+    await expect(service.run(makeEvent() as any)).resolves.toMatchObject({ kind: 'done' });
+    expect(whatsappQueue.acquireTurn).not.toHaveBeenCalled();
+    expect(whatsapp.sendTextMessage).not.toHaveBeenCalled();
+    expect(conversations.addMessage).toHaveBeenCalledWith(
+      'conv-1',
+      ChatRole.ASSISTANT,
+      'Te recuerdo revisar el reporte.',
+      expect.any(Object),
+    );
+  });
+
+  it('si el canal rechaza el envío, FAILED y suelta el turno', async () => {
+    respondWith({ send: true, text: 'Hola' });
+    whatsapp.sendTextMessage.mockRejectedValue(new Error('YCloud 500'));
+
+    await expect(service.run(makeEvent() as any)).resolves.toMatchObject({ kind: 'failed' });
+    expect(conversations.addMessage).not.toHaveBeenCalled();
+    expect(whatsappQueue.releaseTurn).toHaveBeenCalled();
+  });
+});

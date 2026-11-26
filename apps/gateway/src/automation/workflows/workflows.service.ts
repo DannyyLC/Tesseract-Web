@@ -74,6 +74,11 @@ import {
 } from '../agents/dto/agent-execution-request.dto';
 import { ExecutionMetadataDto } from '../agents/dto/agent-execution-response.dto';
 import { DatasetTokenService } from '../datasets/core/dataset-token.service';
+import { SCHEDULED_EVENTS_TOOL_NAME } from '../scheduled-events/core/scheduled-events.constants';
+import {
+  EventTurnContext,
+  ScheduledEventsContextService,
+} from '../scheduled-events/core/scheduled-events-context.service';
 import { TokenUsage } from '../llm-models/dto/types';
 import { ToolsService } from '../tools/core/tools.service';
 import {
@@ -183,6 +188,7 @@ export class WorkflowsService {
     private readonly interventionTokenService: InterventionTokenService,
     private readonly endUsersService: EndUsersService,
     private readonly secretFieldsCipher: SecretFieldsCipher,
+    private readonly scheduledEventsContext: ScheduledEventsContextService,
   ) {
     this.compactionApiBaseUrl = this.configService
       .get<string>('COMPACTION_API_BASE_URL', 'https://api.openai.com/v1')
@@ -948,6 +954,12 @@ export class WorkflowsService {
 
     // 4. GESTIONAR CONVERSACIÓN
     const channel = metadataString(metadata, 'channel') ?? 'API';
+    // Turno que despertó un evento programado (ver ScheduledEventAgentTurnService). La
+    // conversación ya existe y se toma por id; no hay mensaje del cliente que guardar, y la
+    // respuesta del agente no se guarda ni se envía aquí: la decide `responder_evento`.
+    const eventTurn = metadata?.scheduledEventTurn as
+      | (EventTurnContext & { conversationId: string })
+      | undefined;
     const conversationId = metadataString(metadata, 'conversationId');
     const endUserId = metadataString(metadata, 'endUserId');
     // El worker de WhatsApp procesa los adjuntos antes de llamar aquí, porque necesita
@@ -973,7 +985,20 @@ export class WorkflowsService {
     let userMessage = '';
 
     let conversation;
-    if (channel === 'WHATSAPP') {
+    if (eventTurn) {
+      conversation = await this.prisma.conversation.findFirst({
+        where: {
+          id: eventTurn.conversationId,
+          organizationId,
+          workflowId,
+          deletedAt: null,
+        },
+      });
+
+      if (!conversation) {
+        throw new NotFoundException('La conversación del evento ya no existe');
+      }
+    } else if (channel === 'WHATSAPP') {
       if (whatsappData) {
         conversation = await this.conversationsService.findOrCreateConversationFromWhatsAppMessage(
           workflowId,
@@ -1060,7 +1085,10 @@ export class WorkflowsService {
     }
     userMessage = messageFromInput(input);
 
-    if (preProcessedAttachments) {
+    if (eventTurn) {
+      // Un turno de evento no trae adjuntos.
+      attachments = undefined;
+    } else if (preProcessedAttachments) {
       attachments = preProcessedAttachments.map(toAttachmentInput);
     } else {
       const ocrPrompt = (workflow.config as { mediaProcessing?: { ocrPrompt?: string } } | null)
@@ -1122,6 +1150,17 @@ export class WorkflowsService {
         messageCount: { increment: 1 },
       });
 
+      return this.executionsService.getByIdFull(execution.id, organizationId);
+    }
+
+    // 4.1.4 TURNO DE EVENTO con la conversación intervenida: el humano manda y el agente no se
+    // despierta. No se guarda nada (no hubo mensaje del cliente).
+    if (eventTurn && conversation.isHumanInTheLoop) {
+      await this.executionsService.updateStatus(execution.id, ExecutionStatus.COMPLETED, {
+        result: { messages: [], skipped: 'hitl', conversationId: conversation.id },
+        cost: 0,
+        tokensUsed: 0,
+      });
       return this.executionsService.getByIdFull(execution.id, organizationId);
     }
 
@@ -1192,14 +1231,16 @@ export class WorkflowsService {
     // Esto evita duplicados en el message_history que enviamos al agente
     const messageHistory = await this.conversationsService.getMessageHistory(conversation.id);
 
-    // GUARDAR MENSAJE DEL USUARIO INMEDIATAMENTE
-    await this.conversationsService.addMessage(
-      conversation.id,
-      ChatRole.USER,
-      userMessage,
-      userMessageMetadata,
-      attachments,
-    );
+    // GUARDAR MENSAJE DEL USUARIO INMEDIATAMENTE (un turno de evento no tiene mensaje del cliente)
+    if (!eventTurn) {
+      await this.conversationsService.addMessage(
+        conversation.id,
+        ChatRole.USER,
+        userMessage,
+        userMessageMetadata,
+        attachments,
+      );
+    }
 
     // 5. EJECUTAR WORKFLOW CON EL SERVICIO DE AGENTS
     try {
@@ -1220,10 +1261,13 @@ export class WorkflowsService {
         channel,
         historyForPayload,
         compactionContext.activeSummary,
-        metadataString(metadata, 'whatsAppConfigId'),
+        metadataString(metadata, 'whatsAppConfigId') ?? conversation.whatsappConfigId ?? undefined,
         {
-          client_number: whatsappData?.getFromNumber()
-        }
+          client_number:
+            whatsappData?.getFromNumber() ??
+            (eventTurn ? (conversation.phoneNumberSender ?? undefined) : undefined),
+        },
+        eventTurn,
       );
 
       // Llamar al servicio de agents (Python)
@@ -1248,6 +1292,13 @@ export class WorkflowsService {
         this.logger.log(
           `Conversación ${conversation.id} intervenida durante la ejecución ${execution.id}: ` +
             `la respuesta del asistente se descarta.`,
+        );
+      } else if (eventTurn) {
+        // La respuesta de un turno de evento no se guarda ni se envía aquí: el agente la entregó
+        // con `responder_evento` y el ejecutor de eventos decide qué sale.
+        this.logger.debug(
+          `Turno de evento ${eventTurn.eventId} en conversación ${conversation.id}: ` +
+            `el texto final del agente se descarta`,
         );
       } else if (lastMessage?.role?.toUpperCase() === ChatRole.ASSISTANT) {
         // El `?.` del rol no es decorativo: si el servicio de agentes no devuelve ningún
@@ -1360,7 +1411,8 @@ export class WorkflowsService {
       }
 
       // 8. ACTUALIZAR EXECUTION Y CONVERSATION EN PARALELO
-      const messageIncrement = assistantMessageSaved ? 2 : 1; // user + assistant (o solo user)
+      // user + assistant (o solo user). En un turno de evento no se guardó ninguno de los dos.
+      const messageIncrement = eventTurn ? 0 : assistantMessageSaved ? 2 : 1;
 
       // Execution y Conversation son tablas DIFERENTES → Seguro paralelizar. La
       // conversación de un workflow interno se crea con `isInternalWorkflow: true`
@@ -1396,8 +1448,10 @@ export class WorkflowsService {
         // Batch update de conversation (tabla diferente, sin conflicto)
         updates.push(
           this.conversationsService.update(organizationId, conversation.id, {
-            messageCount: { increment: messageIncrement },
-            lastMessageAt: new Date(),
+            ...(!eventTurn && {
+              messageCount: { increment: messageIncrement },
+              lastMessageAt: new Date(),
+            }),
             ...(totalTokens > 0 ? { totalTokens: { increment: totalTokens } } : {}),
             ...(costUSD > 0 ? { totalCost: { increment: Number(costUSD.toFixed(9)) } } : {}),
           }),
@@ -2056,6 +2110,8 @@ export class WorkflowsService {
     // Datos del canal para este turno (p.ej. {client_number}). Se exponen en
     // user_metadata (→ {{context.user_metadata.*}} en el motor).
     channelContext?: Record<string, unknown>,
+    // Solo cuando el turno lo despertó un evento programado.
+    eventTurn?: EventTurnContext,
   ) {
     // 1. Extraer nueva estructura unificada de config
     // JSON libre del workflow; el validador ya comprobó graph y agents al guardarlo.
@@ -2275,6 +2331,30 @@ export class WorkflowsService {
             workflow.timeout ?? 300,
           ),
         };
+      }
+    }
+
+    // Enriquecer la tool de eventos programados: token con alcance a ESTA conversación, URL del
+    // gateway y el bloque de eventos pendientes que el motor pega al system prompt (el historial no
+    // guarda las llamadas a tools, así que sin él el agente no sabría qué programó).
+    for (const tenantTool of workflow.tenantTools) {
+      if (tenantTool.toolCatalog.toolName !== SCHEDULED_EVENTS_TOOL_NAME) continue;
+
+      const enrichment = await this.scheduledEventsContext.buildToolEnrichment({
+        organizationId: workflow.organizationId,
+        workflowId: workflow.id,
+        conversationId: conversation.id,
+        timezone: resolveTimezone(workflow.organization?.timezone, workflow.timezone),
+        workflowTimeoutSeconds: workflow.timeout ?? 300,
+        eventTurn,
+      });
+
+      if (enrichment) {
+        toolInstances[tenantTool.id].config = {
+          ...toolInstances[tenantTool.id].config,
+          ...enrichment.config,
+        };
+        toolInstances[tenantTool.id].credentials = enrichment.credentials;
       }
     }
 

@@ -490,6 +490,8 @@ export class OrganizationsService {
         customMaxApiKeys: dto.customMaxApiKeys,
         customMaxDatasets: dto.customMaxDatasets,
         customMaxDatasetRows: dto.customMaxDatasetRows,
+        customMaxPendingEventsPerConversation: dto.customMaxPendingEventsPerConversation,
+        customMaxEventHorizonDays: dto.customMaxEventHorizonDays,
       },
     });
 
@@ -902,7 +904,10 @@ export class OrganizationsService {
       | 'customMaxDatasetRows'
       | 'overageLimit'
       | 'allowOverages'
-    >,
+    > &
+      Partial<
+        Pick<Organization, 'customMaxPendingEventsPerConversation' | 'customMaxEventHorizonDays'>
+      >,
   ) {
     const planDefaults = PLANS[organization.plan as SubscriptionPlan].limits;
 
@@ -912,6 +917,11 @@ export class OrganizationsService {
       maxApiKeys: organization.customMaxApiKeys ?? planDefaults.maxApiKeys,
       maxDatasets: organization.customMaxDatasets ?? planDefaults.maxDatasets,
       maxDatasetRows: organization.customMaxDatasetRows ?? planDefaults.maxDatasetRows,
+      maxPendingEventsPerConversation:
+        organization.customMaxPendingEventsPerConversation ??
+        planDefaults.maxPendingEventsPerConversation,
+      maxEventHorizonDays:
+        organization.customMaxEventHorizonDays ?? planDefaults.maxEventHorizonDays,
       monthlyCredits: planDefaults.monthlyCredits,
       overageLimit: organization.overageLimit ?? planDefaults.overageLimit,
       allowOverages: organization.allowOverages ?? planDefaults.allowOverages,

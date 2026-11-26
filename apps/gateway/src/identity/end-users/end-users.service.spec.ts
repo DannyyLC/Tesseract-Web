@@ -25,6 +25,9 @@ const mockPrismaService = {
   conversation: {
     updateMany: jest.fn(),
   },
+  scheduledEvent: {
+    deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+  },
   $transaction: jest.fn((operations: Promise<unknown>[]) => Promise.all(operations)),
 };
 
@@ -449,7 +452,16 @@ describe('EndUsersService', () => {
         data: { status: ConversationStatus.CLOSED, closedAt: expect.any(Date) },
       });
 
-      // Las dos escrituras van juntas: un bloqueo sin cierre deja en la bandeja una
+      // Bloquear impide cualquier mensaje futuro: los eventos programados de sus conversaciones
+      // se eliminan en la misma transacción, antes del cierre.
+      expect(mockPrismaService.scheduledEvent.deleteMany).toHaveBeenCalledWith({
+        where: {
+          conversation: { endUserId },
+          status: { in: ['PENDING', 'QUEUED'] },
+        },
+      });
+
+      // Las escrituras van juntas: un bloqueo sin cierre deja en la bandeja una
       // conversación viva que nadie va a contestar.
       expect(mockPrismaService.$transaction).toHaveBeenCalledTimes(1);
       expect(result.blockedByName).toBe('Daniel');

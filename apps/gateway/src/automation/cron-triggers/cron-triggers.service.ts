@@ -1,46 +1,47 @@
-import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
-import { SchedulerRegistry } from '@nestjs/schedule';
-import { TriggerType, WorkflowCronTrigger } from '@tesseract/database';
-import { CronJob } from 'cron';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Prisma,
+  ScheduledEventActorType,
+  ScheduledEventLevel,
+  ScheduledEventStatus,
+  TriggerType,
+  WorkflowCronTrigger,
+} from '@tesseract/database';
 import { PrismaService } from '../../platform/database/prisma.service';
 import { InvalidTimezoneException } from '../../platform/common/exceptions';
 import { isValidTimezone } from '../../platform/common/utils/resolve-timezone';
 import { WorkflowsService } from '../workflows/workflows.service';
+import { isValidCron, nextCronOccurrence } from '../scheduled-events/core/event-time';
+import {
+  cronTriggerSystemKey,
+  ScheduledEventAction,
+} from '../scheduled-events/core/scheduled-events.constants';
+import { ScheduledEventsService } from '../scheduled-events/core/scheduled-events.service';
 import { CreateCronTriggerDto, UpdateCronTriggerDto } from './dto';
 
+/**
+ * Cron triggers de workflows: ejecutar un workflow con un mensaje fijo según una expresión cron.
+ *
+ * No hay ningún cron dentro del proceso: cada trigger activo es un evento programado recurrente
+ * (nivel `WORKFLOW`, acción `RUN_CRON_TRIGGER`) y lo dispara el despachador de eventos, que corre
+ * aunque Cloud Run esté en cero. Antes se registraban en memoria al arrancar y solo corrían si había
+ * una instancia encendida justo a esa hora. Aquí se mantiene ese evento sincronizado con el trigger.
+ */
 @Injectable()
-export class CronTriggersService implements OnModuleInit {
+export class CronTriggersService {
   private readonly logger = new Logger(CronTriggersService.name);
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly schedulerRegistry: SchedulerRegistry,
     private readonly workflowsService: WorkflowsService,
+    private readonly scheduledEventsService: ScheduledEventsService,
   ) {}
-
-  // ─── Lifecycle ────────────────────────────────────────────────────────────
-
-  async onModuleInit(): Promise<void> {
-    this.logger.log('Loading active cron triggers from DB...');
-    const triggers = await this.prisma.workflowCronTrigger.findMany({
-      where: { isActive: true },
-    });
-    for (const trigger of triggers) {
-      try {
-        this.scheduleTrigger(trigger);
-      } catch (err) {
-        this.logger.error(
-          `Failed to register cron trigger "${trigger.id}" (${trigger.cronExpression}): ${(err as Error).message}`,
-        );
-      }
-    }
-    this.logger.log(`Registered ${triggers.length} cron trigger(s).`);
-  }
 
   // ─── Public CRUD ──────────────────────────────────────────────────────────
 
   async create(organizationId: string, dto: CreateCronTriggerDto): Promise<WorkflowCronTrigger> {
-    this.validateCronExpression(dto.cronExpression);
+    const tz = dto.timezone ?? 'UTC';
+    this.validateCronExpression(dto.cronExpression, tz);
     if (dto.timezone) this.validateTimezone(dto.timezone);
 
     const workflow = await this.prisma.workflow.findFirst({
@@ -58,7 +59,6 @@ export class CronTriggersService implements OnModuleInit {
       if (!wac) throw new NotFoundException('WhatsApp config not found');
     }
 
-    const tz = dto.timezone ?? 'UTC';
     const trigger = await this.prisma.workflowCronTrigger.create({
       data: {
         name: dto.name,
@@ -73,7 +73,7 @@ export class CronTriggersService implements OnModuleInit {
       },
     });
 
-    if (trigger.isActive) this.scheduleTrigger(trigger);
+    await this.syncEvent(trigger);
     return trigger;
   }
 
@@ -84,8 +84,10 @@ export class CronTriggersService implements OnModuleInit {
   ): Promise<WorkflowCronTrigger> {
     const trigger = await this.findOwnedOrFail(triggerId, organizationId);
 
-    if (dto.cronExpression) this.validateCronExpression(dto.cronExpression);
+    const newCron = dto.cronExpression ?? trigger.cronExpression;
+    const newTz = dto.timezone ?? trigger.timezone;
     if (dto.timezone) this.validateTimezone(dto.timezone);
+    this.validateCronExpression(newCron, newTz);
 
     if (dto.whatsAppConfigId) {
       const wac = await this.prisma.whatsAppConfig.findFirst({
@@ -94,22 +96,20 @@ export class CronTriggersService implements OnModuleInit {
       if (!wac) throw new NotFoundException('WhatsApp config not found');
     }
 
-    const newCron = dto.cronExpression ?? trigger.cronExpression;
-    const newTz = dto.timezone ?? trigger.timezone;
-
     const updated = await this.prisma.workflowCronTrigger.update({
       where: { id: triggerId },
       data: { ...dto, nextRunAt: this.calcNextRunAt(newCron, newTz) },
     });
 
-    this.unscheduleTrigger(triggerId);
-    if (updated.isActive) this.scheduleTrigger(updated);
+    await this.syncEvent(updated);
     return updated;
   }
 
   async delete(organizationId: string, triggerId: string): Promise<void> {
     await this.findOwnedOrFail(triggerId, organizationId);
-    this.unscheduleTrigger(triggerId);
+    await this.prisma.scheduledEvent.deleteMany({
+      where: { systemKey: cronTriggerSystemKey(triggerId) },
+    });
     await this.prisma.workflowCronTrigger.delete({ where: { id: triggerId } });
   }
 
@@ -125,12 +125,7 @@ export class CronTriggersService implements OnModuleInit {
       data: { isActive },
     });
 
-    if (isActive) {
-      this.unscheduleTrigger(triggerId);
-      this.scheduleTrigger(updated);
-    } else {
-      this.unscheduleTrigger(triggerId);
-    }
+    await this.syncEvent(updated);
     return updated;
   }
 
@@ -145,7 +140,97 @@ export class CronTriggersService implements OnModuleInit {
     return this.findOwnedOrFail(triggerId, organizationId);
   }
 
+  // ─── Ejecución (la llama el ejecutor de eventos) ───────────────────────────
+
+  /**
+   * Ejecuta el trigger dueño del evento `cron-trigger:<id>`. Lanza si la ejecución falla: el evento
+   * guarda el error en `lastError` y, como es recurrente, se rearma para su siguiente ocurrencia.
+   */
+  async runFromEvent(systemKey: string | null): Promise<Prisma.InputJsonObject> {
+    const prefix = cronTriggerSystemKey('');
+    const triggerId = systemKey?.startsWith(prefix) ? systemKey.slice(prefix.length) : null;
+    const trigger = triggerId
+      ? await this.prisma.workflowCronTrigger.findUnique({ where: { id: triggerId } })
+      : null;
+
+    if (!trigger?.isActive) {
+      this.logger.warn(`El cron trigger de ${systemKey} ya no existe o está inactivo`);
+      return { executed: false, reason: 'inactive' };
+    }
+
+    const now = new Date();
+    await this.prisma.workflowCronTrigger.update({
+      where: { id: trigger.id },
+      data: {
+        lastRunAt: now,
+        nextRunAt: this.calcNextRunAt(trigger.cronExpression, trigger.timezone),
+      },
+    });
+
+    this.logger.log(
+      `Cron trigger "${trigger.name}" [${trigger.id}] ejecuta el workflow ${trigger.workflowId}`,
+    );
+
+    const execution = await this.workflowsService.execute(
+      trigger.organizationId,
+      trigger.workflowId,
+      { message: trigger.triggerMessage },
+      {
+        channel: 'CRON',
+        cronTriggerId: trigger.id,
+        ...(trigger.whatsAppConfigId && { whatsAppConfigId: trigger.whatsAppConfigId }),
+      },
+      undefined,
+      undefined,
+      undefined,
+      TriggerType.SCHEDULE,
+    );
+
+    return { executed: true, triggerId: trigger.id, executionId: execution.id };
+  }
+
   // ─── Private helpers ──────────────────────────────────────────────────────
+
+  /**
+   * Mantiene el evento recurrente del trigger: lo crea o actualiza si está activo, lo borra si no.
+   * Cada cambio sube la versión, así que una tarea ya encolada con la expresión vieja se descarta.
+   */
+  private async syncEvent(trigger: WorkflowCronTrigger): Promise<void> {
+    const systemKey = cronTriggerSystemKey(trigger.id);
+
+    if (!trigger.isActive) {
+      await this.prisma.scheduledEvent.deleteMany({ where: { systemKey } });
+      return;
+    }
+
+    const dueAt = nextCronOccurrence(trigger.cronExpression, trigger.timezone, new Date());
+    const event = await this.prisma.scheduledEvent.upsert({
+      where: { systemKey },
+      create: {
+        level: ScheduledEventLevel.WORKFLOW,
+        action: ScheduledEventAction.RUN_CRON_TRIGGER,
+        systemKey,
+        organizationId: trigger.organizationId,
+        workflowId: trigger.workflowId,
+        dueAt,
+        recurrence: trigger.cronExpression,
+        recurrenceTimezone: trigger.timezone,
+        createdByType: ScheduledEventActorType.SYSTEM,
+      },
+      update: {
+        workflowId: trigger.workflowId,
+        dueAt,
+        recurrence: trigger.cronExpression,
+        recurrenceTimezone: trigger.timezone,
+        status: ScheduledEventStatus.PENDING,
+        queuedAt: null,
+        lastError: null,
+        version: { increment: 1 },
+      },
+    });
+
+    await this.scheduledEventsService.queueIfDueSoon(event);
+  }
 
   private async findOwnedOrFail(
     triggerId: string,
@@ -158,99 +243,12 @@ export class CronTriggersService implements OnModuleInit {
     return trigger;
   }
 
-  private scheduleTrigger(trigger: WorkflowCronTrigger): void {
-    const jobName = this.jobKey(trigger.id);
-
-    // Idempotent: evict stale job if it already exists (e.g. hot-reload)
-    if (this.schedulerRegistry.doesExist('cron', jobName)) {
-      this.schedulerRegistry.deleteCronJob(jobName);
-    }
-
-    const job = new CronJob(
-      trigger.cronExpression,
-      () => void this.executeTrigger(trigger.id),
-      null,
-      true,
-      trigger.timezone,
-    );
-
-    this.schedulerRegistry.addCronJob(jobName, job);
-    this.logger.log(
-      `Scheduled cron trigger "${trigger.name}" [${trigger.id}] — ${trigger.cronExpression} (${trigger.timezone})`,
-    );
-  }
-
-  private unscheduleTrigger(triggerId: string): void {
-    const jobName = this.jobKey(triggerId);
-    if (this.schedulerRegistry.doesExist('cron', jobName)) {
-      this.schedulerRegistry.deleteCronJob(jobName);
-      this.logger.log(`Unscheduled cron trigger ${triggerId}`);
-    }
-  }
-
-  private async executeTrigger(triggerId: string): Promise<void> {
-    const now = new Date();
-
-    // Reload from DB — avoids acting on stale closure data
-    const trigger = await this.prisma.workflowCronTrigger.findUnique({
-      where: { id: triggerId },
-    });
-
-    if (!trigger?.isActive) {
-      this.logger.warn(`Cron trigger ${triggerId} fired but is no longer active. Skipping.`);
-      return;
-    }
-
-    this.logger.log(
-      `Cron trigger "${trigger.name}" [${triggerId}] fired for workflow ${trigger.workflowId}`,
-    );
-
-    // Update timestamps before executing so a slow workflow doesn't delay the display
-    await this.prisma.workflowCronTrigger.update({
-      where: { id: triggerId },
-      data: {
-        lastRunAt: now,
-        nextRunAt: this.calcNextRunAt(trigger.cronExpression, trigger.timezone),
-      },
-    });
-
-    try {
-      await this.workflowsService.execute(
-        trigger.organizationId,
-        trigger.workflowId,
-        { message: trigger.triggerMessage },
-        {
-          channel: 'CRON',
-          cronTriggerId: triggerId,
-          ...(trigger.whatsAppConfigId && { whatsAppConfigId: trigger.whatsAppConfigId }),
-        },
-        undefined,
-        undefined,
-        undefined,
-        TriggerType.SCHEDULE,
-      );
-    } catch (err) {
-      // Never rethrow — a cron execution error must not crash the scheduler
-      this.logger.error(
-        `Cron trigger "${trigger.name}" [${triggerId}] execution failed: ${(err as Error).message}`,
-        (err as Error).stack,
-      );
-    }
-  }
-
-  private jobKey(triggerId: string): string {
-    return `workflow_cron_trigger_${triggerId}`;
-  }
-
   private calcNextRunAt(cronExpression: string, timezone: string): Date {
-    const job = new CronJob(cronExpression, () => undefined, null, false, timezone);
-    return job.nextDate().toJSDate();
+    return nextCronOccurrence(cronExpression, timezone, new Date());
   }
 
-  private validateCronExpression(expr: string): void {
-    try {
-      new CronJob(expr, () => undefined);
-    } catch {
+  private validateCronExpression(expr: string, timezone: string): void {
+    if (!isValidCron(expr, isValidTimezone(timezone) ? timezone : 'UTC')) {
       throw new Error(`Invalid cron expression: "${expr}"`);
     }
   }

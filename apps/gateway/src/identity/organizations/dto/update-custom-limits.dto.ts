@@ -58,4 +58,24 @@ export class UpdateCustomLimitsDto {
   @IsInt()
   @Min(-1)
   customMaxDatasetRows?: number | null;
+
+  @ApiProperty({
+    description:
+      'Custom maximum number of pending scheduled events per conversation. Every pending event is sent to the agent on each turn, so there is no "unlimited". `null` clears the override back to the plan default. Optional.',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  customMaxPendingEventsPerConversation?: number | null;
+
+  @ApiProperty({
+    description:
+      'Custom maximum number of days ahead a scheduled event can be set. `null` clears the override back to the plan default. Optional.',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  customMaxEventHorizonDays?: number | null;
 }

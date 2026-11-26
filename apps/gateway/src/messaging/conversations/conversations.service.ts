@@ -1,4 +1,15 @@
-import { Injectable, Logger, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  boundInactivityHours,
+  readScheduledEventsSettings,
+} from '@/automation/scheduled-events/core/scheduled-events.settings';
 import { HttpService } from '@nestjs/axios';
 import { PrismaService } from '@/platform/database/prisma.service';
 import {
@@ -17,6 +28,7 @@ import {
   CompactionStatus,
   ExecutionStatus,
   Prisma,
+  ScheduledEventStatus,
 } from '@tesseract/database';
 import { UtilityService } from '@/platform/utility/utility.service';
 import { buildConversationTitle } from './conversation-title';
@@ -90,9 +102,38 @@ export class ConversationsService {
   }
 
   private resolveInactivityHours(workflowHours?: number | null, orgHours?: number | null) {
-    if (workflowHours != null) return workflowHours;
-    if (orgHours != null) return orgHours;
-    return null;
+    // El cierre es obligatorio y acotado por la plataforma: `null` ya no significa "nunca"
+    // (docs/plans/eventos-programados.md, fase 2). Lo ejecuta el evento obligatorio por organización.
+    return boundInactivityHours(workflowHours, orgHours, this.inactivitySettings);
+  }
+
+  private readonly inactivitySettings = readScheduledEventsSettings({
+    get: (key: string) => process.env[key],
+  } as unknown as ConfigService);
+
+  /**
+   * Una conversación con eventos programados vivos no se cierra: cerrarla los perdería (un
+   * recordatorio de cita, un seguimiento). Primero hay que eliminar los eventos.
+   */
+  private async assertNoLiveEvents(conversationId: string): Promise<void> {
+    const live = await this.prisma.scheduledEvent.count({
+      where: {
+        conversationId,
+        status: {
+          in: [
+            ScheduledEventStatus.PENDING,
+            ScheduledEventStatus.QUEUED,
+            ScheduledEventStatus.RUNNING,
+          ],
+        },
+      },
+    });
+
+    if (live > 0) {
+      throw new ConflictException(
+        `La conversación tiene ${live} evento(s) programado(s). Elimínalos antes de cerrarla.`,
+      );
+    }
   }
 
   private calculateAutoCloseAt(baseDate: Date, inactivityHours: number | null) {
@@ -653,6 +694,7 @@ export class ConversationsService {
       const normalizedStatus = updateData.status.toUpperCase();
 
       if (normalizedStatus === ConversationStatus.CLOSED) {
+        await this.assertNoLiveEvents(id);
         updateData.status = ConversationStatus.CLOSED;
         updateData.closedAt = updateData.closedAt ?? new Date();
         updateData.autoCloseAt = null;
@@ -1202,6 +1244,8 @@ export class ConversationsService {
             ...(generatedTitle && { title: generatedTitle }),
             lastMessageAt: messageTimestamp,
             lastMessageRole: role === ChatRole.USER ? ChatRole.USER : role, // Normalize 'human' to 'user' if needed by schema enum, or keep string
+            // La ventana de 24 h de WhatsApp/Messenger se mide contra el último mensaje del cliente.
+            ...(role === ChatRole.USER && { lastInboundAt: messageTimestamp }),
             autoCloseAt: this.calculateAutoCloseAt(messageTimestamp, inactivityHours),
             // messageCount increment removed to avoid double counting with batchUpdate
           },

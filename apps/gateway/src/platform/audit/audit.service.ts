@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
 import { Prisma, UserRole } from '@tesseract/database';
 import {
   AuditActorScope,
@@ -53,10 +52,13 @@ const NOT_SUPER_ADMIN: Prisma.AuditLogWhereInput = {
 };
 
 /**
- * Días que se conservan los eventos. Sin la variable el cron no borra nada: el plazo se decide
+ * Días que se conservan los eventos. Sin la variable la purga no borra nada: el plazo se decide
  * con fundamento legal (ver docs/todo.md), no por defecto en el código.
  */
 const RETENTION_ENV = 'AUDIT_LOG_RETENTION_DAYS';
+
+/** Correo con el que se registran las acciones que ejecuta la plataforma, sin usuario detrás. */
+export const SYSTEM_ACTOR_EMAIL = 'sistema@tesseract.internal';
 
 @Injectable()
 export class AuditService {
@@ -254,10 +256,55 @@ export class AuditService {
   }
 
   /**
-   * Purga diaria según `AUDIT_LOG_RETENTION_DAYS`. Sin la variable (o con un valor inválido) no
+   * Registra una acción que no salió de una petición HTTP (la ejecutó la plataforma), como la
+   * ejecución de un evento programado. El actor es "Sistema". Nunca lanza.
+   */
+  async recordSystem(entry: {
+    organizationId: string | null;
+    action: string;
+    resource: string;
+    resourceId?: string | null;
+    success: boolean;
+    errorMessage?: string | null;
+    metadata?: Prisma.InputJsonValue;
+  }): Promise<void> {
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          userId: null,
+          userEmail: SYSTEM_ACTOR_EMAIL,
+          userName: 'Sistema',
+          actorRole: null,
+          action: entry.action,
+          resource: entry.resource,
+          resourceId: entry.resourceId ?? null,
+          method: 'SYSTEM',
+          endpoint: `system/${entry.resource}`,
+          changes: Prisma.DbNull,
+          metadata: entry.metadata ?? Prisma.DbNull,
+          ipAddress: '',
+          userAgent: null,
+          statusCode: entry.success ? 200 : 500,
+          success: entry.success,
+          errorMessage: shortError(entry.errorMessage ?? undefined) ?? null,
+          duration: null,
+          organizationId: entry.organizationId,
+        },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo registrar en la bitácora la acción de sistema ${entry.action}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  /**
+   * Purga según `AUDIT_LOG_RETENTION_DAYS`. La ejecuta a diario el evento de plataforma
+   * `PURGE_AUDIT_LOGS`. Sin la variable (o con un valor inválido) no
    * hace nada: borrar evidencia con un plazo equivocado no tiene vuelta atrás.
    */
-  @Cron('30 3 * * *')
   async purgeExpired(): Promise<number> {
     const raw = process.env[RETENTION_ENV];
     const days = Number(raw);

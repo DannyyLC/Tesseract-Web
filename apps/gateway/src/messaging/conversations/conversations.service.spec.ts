@@ -3,7 +3,7 @@ import { HttpService } from '@nestjs/axios';
 import { ConversationsService } from './conversations.service';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { CursorPaginatedResponseUtils } from '@/platform/common/responses/cursor-paginated-response';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { UtilityService } from '@/platform/utility/utility.service';
 import { KmsService } from '@/automation/tools/core/kms.service';
 import { ChatRole, ConversationChannel } from '@tesseract/database';
@@ -45,6 +45,9 @@ const mockPrismaService = {
   },
   subscription: {
     findFirst: jest.fn(),
+  },
+  scheduledEvent: {
+    count: jest.fn().mockResolvedValue(0),
   },
   $transaction: jest.fn(),
 };
@@ -314,6 +317,25 @@ describe('ConversationsService', () => {
           autoCloseAt: null,
         },
       });
+    });
+
+    it('rechaza cerrar una conversación con eventos programados vivos', async () => {
+      mockPrismaService.conversation.findFirst.mockResolvedValue({
+        id: 'c-1',
+        workflow: { inactivityHours: null },
+        organization: { defaultInactivityHours: null },
+        lastMessageAt: null,
+      });
+      mockPrismaService.scheduledEvent.count.mockResolvedValueOnce(2);
+      mockPrismaService.conversation.update.mockClear();
+
+      await expect(service.update('org-1', 'c-1', { status: 'closed' })).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockPrismaService.scheduledEvent.count).toHaveBeenCalledWith({
+        where: { conversationId: 'c-1', status: { in: ['PENDING', 'QUEUED', 'RUNNING'] } },
+      });
+      expect(mockPrismaService.conversation.update).not.toHaveBeenCalled();
     });
 
     it('should throw ForbiddenException if internal user tries to toggle HITL', async () => {

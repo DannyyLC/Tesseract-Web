@@ -19,6 +19,14 @@ export class CreateTemplateDto {
   @IsOptional()
   @IsObject()
   variables?: { body?: string[]; header?: string[]; buttons?: string[] };
+
+  /**
+   * Texto del cuerpo tal como está aprobado en Meta, con {{1}}, {{2}}… Lo necesitan los eventos
+   * programados: el agente lo lee para saber qué llena, y es lo que queda en el historial.
+   */
+  @IsOptional()
+  @IsString()
+  body?: string;
 }
 
 export class UpdateTemplateDto {
@@ -41,6 +49,10 @@ export class UpdateTemplateDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsString()
+  body?: string;
 }
 
 export class SendTemplateDto {

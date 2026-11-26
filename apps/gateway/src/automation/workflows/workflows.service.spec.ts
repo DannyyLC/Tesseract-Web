@@ -6,6 +6,7 @@ import { DatasetTokenService } from '../datasets/core/dataset-token.service';
 import { InterventionTokenService } from '@/messaging/conversations/core/intervention-token.service';
 import { EndUsersService } from '@/identity/end-users/end-users.service';
 import { SecretFieldsCipher } from '@/automation/tools/core/secret-fields-cipher.service';
+import { ScheduledEventsContextService } from '../scheduled-events/core/scheduled-events-context.service';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { ExecutionsService } from '@/automation/executions/executions.service';
 import { OrganizationsService } from '@/identity/organizations/organizations.service';
@@ -23,6 +24,7 @@ import {
   WorkflowNotFoundException,
 } from '@/platform/common/exceptions';
 import { WorkflowCategory } from '@tesseract/types';
+import { TriggerType } from '@tesseract/database';
 
 describe('WorkflowsService', () => {
   let service: WorkflowsService;
@@ -118,6 +120,14 @@ describe('WorkflowsService', () => {
     sign: jest.fn().mockResolvedValue('intervention-token'),
   };
 
+  // Por defecto el workflow no tiene la tool de eventos, y sin ella esto no se llama.
+  const mockScheduledEventsContext = {
+    buildToolEnrichment: jest.fn().mockResolvedValue({
+      config: { api_base: 'https://gw/api', context_block: 'EVENTOS PROGRAMADOS ...' },
+      credentials: { access_token: 'events-token' },
+    }),
+  };
+
   // Por defecto nadie está bloqueado: la lista negra es la excepción, no el caso normal.
   const mockEndUsersService = {
     isBlockedById: jest.fn().mockResolvedValue(false),
@@ -140,6 +150,7 @@ describe('WorkflowsService', () => {
         { provide: DatasetTokenService, useValue: mockDatasetTokenService },
         { provide: InterventionTokenService, useValue: mockInterventionTokenService },
         { provide: EndUsersService, useValue: mockEndUsersService },
+        { provide: ScheduledEventsContextService, useValue: mockScheduledEventsContext },
         {
           provide: SecretFieldsCipher,
           useValue: { decryptFields: jest.fn(async (data: unknown) => data) },
@@ -622,6 +633,149 @@ describe('WorkflowsService', () => {
 
         expect(toolInstance.credentials.access_token).toBe('intervention-token');
         expect(toolInstance.config.api_base).toBeDefined();
+      });
+
+      describe('eventos programados', () => {
+        const eventsTool = {
+          id: 'tt-ev-1',
+          toolCatalog: {
+            toolName: 'scheduled_events',
+            functions: [{ functionName: 'crear_evento' }, { functionName: 'responder_evento' }],
+          },
+          config: { templates: {} },
+        };
+
+        const arrange = (conversation: Record<string, unknown>) => {
+          prisma.workflow.findFirst = jest.fn().mockResolvedValue({
+            ...wfMock,
+            timeout: 120,
+            tenantTools: [eventsTool],
+            config: {
+              ...wfMock.config,
+              agents: { agent1: { model: 'gpt-4o', tools: ['tt-ev-1'] } },
+            },
+          });
+          (mockCreditsService as any).canExecuteWorkflow = jest
+            .fn()
+            .mockResolvedValue({ allowed: true });
+          (mockCreditsService as any).deductCredits = jest.fn();
+          (mockExecutionsService as any).create = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).linkToConversation = jest.fn();
+          (mockExecutionsService as any).getByIdFull = jest
+            .fn()
+            .mockResolvedValue({ id: 'exec1', status: 'completed' });
+          (mockExecutionsService as any).updateStatus = jest.fn();
+          (mockConversationsService as any).findOrCreateConversation = jest
+            .fn()
+            .mockResolvedValue(conversation);
+          (mockConversationsService as any).getMessageHistory = jest.fn().mockResolvedValue([]);
+          (mockConversationsService as any).addMessage = jest.fn();
+          (mockConversationsService as any).update = jest.fn();
+          (prisma as any).conversation = {
+            ...((prisma as any).conversation ?? {}),
+            findFirst: jest.fn().mockResolvedValue(conversation),
+          };
+          (mockAgentsService as any).execute = jest.fn().mockResolvedValue({
+            messages: [{ role: 'assistant', content: 'texto final que no debe salir' }],
+            metadata: { total_tokens: 15, usage_by_model: { 'gpt-4o': 15 } },
+          });
+        };
+
+        it('enriquece la tool scheduled_events con token y bloque de eventos de la conversación', async () => {
+          arrange({ id: 'conv1', isHumanInTheLoop: false });
+
+          await service.execute(orgId, wfId, { message: 'Hola' });
+
+          expect(mockScheduledEventsContext.buildToolEnrichment).toHaveBeenCalledWith(
+            expect.objectContaining({
+              organizationId: orgId,
+              workflowId: wfId,
+              conversationId: 'conv1',
+              workflowTimeoutSeconds: 120,
+              eventTurn: undefined,
+            }),
+          );
+
+          const payload = (mockAgentsService as any).execute.mock.calls[0][0];
+          const tool = payload.agent_tool_instances.agent1['tt-ev-1'];
+          expect(tool.credentials.access_token).toBe('events-token');
+          expect(tool.config.context_block).toBe('EVENTOS PROGRAMADOS ...');
+        });
+
+        it('un turno de evento no guarda mensaje del cliente ni la respuesta del agente', async () => {
+          arrange({
+            id: 'conv-ev',
+            isHumanInTheLoop: false,
+            channel: 'WHATSAPP',
+            whatsappConfigId: 'wac-1',
+            phoneNumberSender: '5215511111111',
+          });
+          const eventTurn = {
+            conversationId: 'conv-ev',
+            eventId: 'evt-1',
+            version: 2,
+            mode: 'free',
+            notes: 'seguimiento 1',
+            dueAt: new Date(),
+            createdByType: 'AGENT',
+          };
+
+          await service.execute(
+            orgId,
+            wfId,
+            { message: '[EVENTO PROGRAMADO]' },
+            { channel: 'WHATSAPP', scheduledEventTurn: eventTurn },
+            undefined,
+            undefined,
+            undefined,
+            TriggerType.SCHEDULE,
+          );
+
+          // La conversación se toma por id: no se busca ni crea por número.
+          expect((mockConversationsService as any).findOrCreateConversation).not.toHaveBeenCalled();
+          expect((mockConversationsService as any).addMessage).not.toHaveBeenCalled();
+          expect(mockScheduledEventsContext.buildToolEnrichment).toHaveBeenCalledWith(
+            expect.objectContaining({ conversationId: 'conv-ev', eventTurn }),
+          );
+
+          const payload = (mockAgentsService as any).execute.mock.calls[0][0];
+          expect(payload.user_metadata.client_number).toBe('5215511111111');
+
+          // Ni contador de mensajes ni lastMessageAt: no se guardó ningún mensaje.
+          const update = (mockConversationsService as any).update.mock.calls[0][2];
+          expect(update.messageCount).toBeUndefined();
+          expect(update.lastMessageAt).toBeUndefined();
+        });
+
+        it('un turno de evento con la conversación intervenida no despierta al agente', async () => {
+          arrange({ id: 'conv-ev', isHumanInTheLoop: true, channel: 'WHATSAPP' });
+
+          await service.execute(
+            orgId,
+            wfId,
+            { message: '[EVENTO PROGRAMADO]' },
+            {
+              channel: 'WHATSAPP',
+              scheduledEventTurn: {
+                conversationId: 'conv-ev',
+                eventId: 'evt-1',
+                version: 1,
+                mode: 'free',
+                notes: null,
+                dueAt: new Date(),
+                createdByType: 'AGENT',
+              },
+            },
+          );
+
+          expect((mockAgentsService as any).execute).not.toHaveBeenCalled();
+          expect((mockConversationsService as any).addMessage).not.toHaveBeenCalled();
+          expect((mockExecutionsService as any).updateStatus).toHaveBeenCalledWith(
+            'exec1',
+            'COMPLETED',
+            expect.objectContaining({ result: expect.objectContaining({ skipped: 'hitl' }) }),
+          );
+        });
       });
 
       it('no persiste sourceUrl de los adjuntos en triggerData, aunque sí lo use para armar el mensaje', async () => {

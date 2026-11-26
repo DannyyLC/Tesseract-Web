@@ -603,7 +603,13 @@ export class WhatsappConfigService {
 
   async createTemplate(
     whatsAppConfigId: string,
-    data: { name: string; displayName?: string; language?: string; variables?: object },
+    data: {
+      name: string;
+      displayName?: string;
+      language?: string;
+      variables?: object;
+      body?: string;
+    },
   ): Promise<WhatsAppTemplate> {
     return this.prismaService.whatsAppTemplate.create({
       data: {
@@ -612,6 +618,7 @@ export class WhatsappConfigService {
         displayName: data.displayName,
         language: data.language ?? 'es_MX',
         variables: data.variables ?? {},
+        body: data.body,
       },
     });
   }
@@ -635,6 +642,7 @@ export class WhatsappConfigService {
       language?: string;
       variables?: object;
       isActive?: boolean;
+      body?: string;
     },
   ): Promise<WhatsAppTemplate> {
     return this.prismaService.whatsAppTemplate.update({ where: { id }, data });
