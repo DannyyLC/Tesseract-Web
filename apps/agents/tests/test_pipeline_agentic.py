@@ -265,3 +265,52 @@ class TestBackwardCompatibility:
         upd = run(node)
 
         assert upd["messages"][-1].content == "sin tools"
+
+
+# ── Eventos programados: bloque de pendientes en el system prompt ──────────────
+
+class RecordingLLM(FakeAgenticLLM):
+    """Guarda los mensajes que recibe, para revisar el system prompt."""
+
+    def __init__(self, responses):
+        super().__init__(responses)
+        self.received = []
+
+    def invoke(self, messages, config=None):
+        self.received.append(list(messages))
+        return super().invoke(messages, config)
+
+
+def _system_text(messages):
+    return "\n".join(str(m.content) for m in messages if getattr(m, "type", "") == "system")
+
+
+class TestScheduledEventsContext:
+
+    def _node(self, llm, tool_instances):
+        ctx = make_ctx()
+        ctx.agent_tool_instances = {"ventas": tool_instances}
+        with patch("tools.registry.get_llm", return_value=llm), \
+             patch("tools.registry.load_tools", return_value=[FakeTool("crear_evento")]):
+            return make_agent_node("agent_ventas", "ventas", None, ctx, max_iterations=3)
+
+    def test_agrega_el_bloque_de_eventos_al_system_prompt(self):
+        llm = RecordingLLM([AIMessage(content="ok")])
+        node = self._node(llm, {
+            "uuid-ev": {
+                "tool_name": "scheduled_events",
+                "config": {"context_block": "EVENTOS PROGRAMADOS DE ESTA CONVERSACIÓN:\n- Ninguno."},
+            },
+        })
+        run(node)
+
+        system = _system_text(llm.received[0])
+        assert system.startswith("SP")
+        assert "EVENTOS PROGRAMADOS DE ESTA CONVERSACIÓN" in system
+
+    def test_sin_la_tool_no_agrega_nada(self):
+        llm = RecordingLLM([AIMessage(content="ok")])
+        node = self._node(llm, {"uuid-ds": {"tool_name": "dataset", "config": {}}})
+        run(node)
+
+        assert "EVENTOS PROGRAMADOS" not in _system_text(llm.received[0])
