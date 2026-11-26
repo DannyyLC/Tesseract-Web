@@ -1235,6 +1235,47 @@
     "lastMessageAuthorAi": "Asistente:",
     "lastMessageAuthorYou": "Tú:"
   },
+  "ScheduledEvents": {
+    "title": "Eventos programados",
+    "description": "Seguimientos y recordatorios de esta conversación. Cuando llega la hora, el agente lee la nota y decide qué enviar.",
+    "headerButton": "Eventos",
+    "headerButtonTitle": "Ver y programar seguimientos y recordatorios",
+    "pendingTitle": "Pendientes",
+    "pendingCount": "{count} de {max}",
+    "noPending": "No hay eventos pendientes.",
+    "finishedTitle": "Recientes",
+    "newTitle": "Programar un evento",
+    "editTitle": "Editar evento",
+    "dateLabel": "Fecha y hora",
+    "notesLabel": "Nota",
+    "notesPlaceholder": "Ej.: Recordarle su cita del jueves y que traiga identificación.",
+    "notesHint": "El agente lee esta nota cuando llega el evento.",
+    "schedule": "Programar",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "edit": "Editar",
+    "delete": "Eliminar",
+    "confirmDelete": "¿Eliminar?",
+    "dateRequired": "Elige la fecha y hora.",
+    "saveError": "No se pudo guardar el evento.",
+    "deleteError": "No se pudo eliminar el evento.",
+    "limitReached": "La conversación ya tiene el máximo de eventos pendientes. Edita o elimina uno para programar otro.",
+    "closedConversation": "La conversación está cerrada: no se le pueden programar eventos.",
+    "notInPlan": "Tu plan no incluye eventos programados.",
+    "createdByAgent": "Lo programó el agente",
+    "createdByUser": "Lo programó una persona",
+    "createdBySystem": "Lo programó el sistema",
+    "closeBlocked": "No se puede cerrar: la conversación tiene eventos programados. Elimínalos primero.",
+    "status": {
+      "PENDING": "Pendiente",
+      "QUEUED": "Pendiente",
+      "RUNNING": "Ejecutándose",
+      "DONE": "Ejecutado",
+      "EXPIRED": "Caducó",
+      "FAILED": "Falló",
+      "PAUSED": "Pausado"
+    }
+  },
   "ApiKeys": {
     "heading": "API Keys",
     "description": "Gestiona las llaves de acceso para ejecutar tus workflows externamente",
@@ -2247,7 +2288,8 @@
         "llmModels": "Modelos LLM",
         "settings": "Configuración",
         "auditLog": "Bitácora",
-        "supportTeam": "Equipo de soporte"
+        "supportTeam": "Equipo de soporte",
+        "platformEvents": "Eventos de plataforma"
       }
     },
     "Dashboard": {
@@ -2563,7 +2605,10 @@
       "saveError": "No se pudo guardar el template",
       "templateDeleted": "Template eliminado",
       "deleteError": "No se pudo eliminar",
-      "genericSaveError": "No se pudo guardar"
+      "genericSaveError": "No se pudo guardar",
+      "bodyLabel": "Texto de la plantilla",
+      "bodyPlaceholder": "Hola {{1}}, ¿pudo revisar la información de {{2}}?",
+      "bodyHint": "Cópialo tal como está aprobado en Meta, con {{1}}, {{2}}… Lo necesitan los eventos programados: el agente lo lee y es lo que queda en el historial."
     },
     "OrganizationDetail": {
       "loading": "Cargando organización",
@@ -2994,6 +3039,7 @@
         "media": "Media",
         "json": "JSON",
         "integrations": "Integraciones",
+        "events": "Eventos",
         "test": "Probar",
         "settings": "Ajustes",
         "history": "Historial",
@@ -3062,6 +3108,46 @@
         "pagerSummary": "Página {page} de {totalPages} · {total, plural, one {# integración} other {# integraciones}}",
         "copyId": "Copiar id",
         "idCopied": "Id copiado"
+      },
+      "events": {
+        "intro": "Seguimientos y recordatorios de las conversaciones de este workflow. La tool se da de alta aquí; que un agente la use (su id en tools) y lo que dice su prompt sigue siendo cosa del config.",
+        "toolTitle": "Tool de eventos",
+        "toolMissing": "Este workflow no tiene la tool de eventos. Sin ella ningún agente puede programar seguimientos.",
+        "enableTool": "Dar de alta la tool",
+        "toolCreated": "Tool de eventos creada y vinculada al workflow",
+        "assignedTo": "Asignada a: {agents}",
+        "notAssigned": "Ningún agente la tiene todavía: agrega su id al tools del agente que debe usarla.",
+        "toolHint": "Es opcional por agente. Recuerda describir en el prompt cuándo programar, mover o eliminar eventos.",
+        "templateTitle": "Plantilla de WhatsApp",
+        "templateIntro": "Pasadas 24 h desde el último mensaje del cliente, WhatsApp solo permite plantillas aprobadas. Es la única que el agente podrá llenar en ese caso.",
+        "templateLabel": "Plantilla",
+        "noTemplateOption": "Sin plantilla",
+        "noTemplates": "No hay plantillas activas en los números de WhatsApp de este workflow. Créalas en la organización, con su texto.",
+        "missingBody": "sin texto",
+        "missingBodyHint": "Esta plantilla no tiene su texto: agrégalo en la organización antes de asignarla.",
+        "fields": "Campos: {fields}",
+        "saveTemplate": "Guardar plantilla",
+        "templateSaved": "Plantilla de eventos actualizada",
+        "messengerNote": "Messenger fuera de la ventana necesita plantillas de utilidad, que aún no están disponibles: esos eventos caducan.",
+        "eventsTitle": "Eventos del workflow",
+        "noEvents": "Todavía no hay eventos en este workflow.",
+        "dispatchNow": "Correr despachador",
+        "dispatchHint": "Hace lo mismo que Cloud Scheduler cada hora, para todas las organizaciones.",
+        "dispatched": "Despachador ejecutado: {queued} eventos encolados",
+        "status": {
+          "PENDING": "Pendiente",
+          "QUEUED": "En cola",
+          "RUNNING": "Ejecutándose",
+          "DONE": "Ejecutado",
+          "EXPIRED": "Caducó",
+          "FAILED": "Falló",
+          "PAUSED": "Pausado"
+        },
+        "actor": {
+          "USER": "Persona",
+          "AGENT": "Agente",
+          "SYSTEM": "Sistema"
+        }
       }
     },
     "WorkflowMetrics": {
@@ -3482,6 +3568,67 @@
         "accept-invitation": "Aceptó invitación",
         "deactivate": "Desactivó",
         "reactivate": "Reactivó"
+      }
+    },
+    "PlatformEvents": {
+      "title": "Eventos de plataforma",
+      "subtitle": "Tareas que afectan a todas las organizaciones. Cada una tiene una acción fija; aquí se administra cuándo corre.",
+      "dispatchNow": "Correr despachador",
+      "dispatchHint": "Hace lo mismo que Cloud Scheduler cada hora.",
+      "dispatched": "Despachador ejecutado: {queued} eventos encolados",
+      "enforcedTitle": "Cierre de conversaciones inactivas",
+      "enforcedSummary": "Obligatorio para todas las organizaciones ({organizations}), cada hora. Usa las horas de inactividad de cada workflow, entre 1 hora y 30 días.",
+      "enforcedErrors": "{count} organizaciones con error en su última ejecución",
+      "enforcedOk": "Sin errores en la última ejecución",
+      "enforcedNote": "No se puede pausar: es lo que evita que las conversaciones acumulen historial sin límite.",
+      "empty": "Todavía no hay eventos de plataforma. Se crean solos en la primera corrida del despachador.",
+      "statusActive": "Activo",
+      "statusPaused": "Pausado",
+      "statusRunning": "Ejecutándose",
+      "nextRun": "Próxima ejecución",
+      "lastRun": "Última ejecución",
+      "never": "Nunca",
+      "cronLabel": "Horario (cron)",
+      "timezoneLabel": "Zona horaria",
+      "saveSchedule": "Guardar horario",
+      "scheduleSaved": "Horario actualizado",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "paused": "Evento pausado",
+      "resumed": "Evento reanudado desde su siguiente ocurrencia",
+      "actions": {
+        "CLEANUP_VERIFICATIONS": {
+          "name": "Limpiar códigos de verificación",
+          "description": "Borra los códigos de verificación vencidos."
+        },
+        "CLEANUP_REFRESH_TOKENS": {
+          "name": "Limpiar sesiones",
+          "description": "Borra refresh tokens vencidos y los revocados hace más de 7 días."
+        },
+        "CLEANUP_WEBHOOK_EVENTS": {
+          "name": "Limpiar deduplicación de webhooks",
+          "description": "Borra los registros de webhooks procesados de más de 30 días."
+        },
+        "CLEANUP_NOTIFICATIONS": {
+          "name": "Archivar notificaciones",
+          "description": "Archiva las notificaciones leídas de más de 30 días."
+        },
+        "PROBE_TOOL_CREDENTIALS": {
+          "name": "Revisar credenciales de integraciones",
+          "description": "Detecta credenciales revocadas antes de que las descubra un cliente."
+        },
+        "PURGE_AUDIT_LOGS": {
+          "name": "Purgar bitácora",
+          "description": "Borra eventos de la bitácora según AUDIT_LOG_RETENTION_DAYS."
+        },
+        "RETRY_CFDI": {
+          "name": "Reintentar timbrado de CFDI",
+          "description": "Vuelve a intentar las facturas que no se timbraron al cobrar."
+        },
+        "PURGE_SCHEDULED_EVENTS": {
+          "name": "Purgar eventos terminados",
+          "description": "Borra los eventos ejecutados, caducados o fallidos más viejos que la retención."
+        }
       }
     },
     "SupportTeam": {

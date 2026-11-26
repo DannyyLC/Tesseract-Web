@@ -1235,6 +1235,47 @@
     "lastMessageAuthorAi": "Assistant:",
     "lastMessageAuthorYou": "You:"
   },
+  "ScheduledEvents": {
+    "title": "Scheduled events",
+    "description": "Follow-ups and reminders for this conversation. When the time comes, the agent reads the note and decides what to send.",
+    "headerButton": "Events",
+    "headerButtonTitle": "View and schedule follow-ups and reminders",
+    "pendingTitle": "Pending",
+    "pendingCount": "{count} of {max}",
+    "noPending": "No pending events.",
+    "finishedTitle": "Recent",
+    "newTitle": "Schedule an event",
+    "editTitle": "Edit event",
+    "dateLabel": "Date and time",
+    "notesLabel": "Note",
+    "notesPlaceholder": "E.g.: Remind them of Thursday's appointment and to bring an ID.",
+    "notesHint": "The agent reads this note when the event fires.",
+    "schedule": "Schedule",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "delete": "Delete",
+    "confirmDelete": "Delete?",
+    "dateRequired": "Pick the date and time.",
+    "saveError": "The event could not be saved.",
+    "deleteError": "The event could not be deleted.",
+    "limitReached": "This conversation already has the maximum pending events. Edit or delete one to schedule another.",
+    "closedConversation": "The conversation is closed: events can't be scheduled on it.",
+    "notInPlan": "Your plan doesn't include scheduled events.",
+    "createdByAgent": "Scheduled by the agent",
+    "createdByUser": "Scheduled by a person",
+    "createdBySystem": "Scheduled by the system",
+    "closeBlocked": "It can't be closed: the conversation has scheduled events. Delete them first.",
+    "status": {
+      "PENDING": "Pending",
+      "QUEUED": "Pending",
+      "RUNNING": "Running",
+      "DONE": "Done",
+      "EXPIRED": "Expired",
+      "FAILED": "Failed",
+      "PAUSED": "Paused"
+    }
+  },
   "ApiKeys": {
     "heading": "API Keys",
     "description": "Manage access keys to run your workflows externally",
@@ -2247,7 +2288,8 @@
         "llmModels": "LLM Models",
         "settings": "Settings",
         "auditLog": "Audit log",
-        "supportTeam": "Support team"
+        "supportTeam": "Support team",
+        "platformEvents": "Platform events"
       }
     },
     "Dashboard": {
@@ -2563,7 +2605,10 @@
       "saveError": "Could not save the template",
       "templateDeleted": "Template deleted",
       "deleteError": "Could not delete",
-      "genericSaveError": "Could not save"
+      "genericSaveError": "Could not save",
+      "bodyLabel": "Template text",
+      "bodyPlaceholder": "Hi {{1}}, did you get a chance to review {{2}}?",
+      "bodyHint": "Copy it exactly as approved in Meta, with {{1}}, {{2}}… Scheduled events need it: the agent reads it and it is what stays in the history."
     },
     "OrganizationDetail": {
       "loading": "Loading organization",
@@ -2994,6 +3039,7 @@
         "media": "Media",
         "json": "JSON",
         "integrations": "Integrations",
+        "events": "Events",
         "test": "Test",
         "settings": "Settings",
         "history": "History",
@@ -3062,6 +3108,46 @@
         "pagerSummary": "Page {page} of {totalPages} · {total, plural, one {# integration} other {# integrations}}",
         "copyId": "Copy id",
         "idCopied": "Id copied"
+      },
+      "events": {
+        "intro": "Follow-ups and reminders for this workflow's conversations. The tool is enabled here; having an agent use it (its id in tools) and what its prompt says is still part of the config.",
+        "toolTitle": "Events tool",
+        "toolMissing": "This workflow doesn't have the events tool. Without it no agent can schedule follow-ups.",
+        "enableTool": "Enable the tool",
+        "toolCreated": "Events tool created and linked to the workflow",
+        "assignedTo": "Assigned to: {agents}",
+        "notAssigned": "No agent has it yet: add its id to the tools of the agent that should use it.",
+        "toolHint": "It's optional per agent. Remember to describe in the prompt when to schedule, move or delete events.",
+        "templateTitle": "WhatsApp template",
+        "templateIntro": "After 24 h since the customer's last message, WhatsApp only allows approved templates. This is the only one the agent can fill in that case.",
+        "templateLabel": "Template",
+        "noTemplateOption": "No template",
+        "noTemplates": "There are no active templates on this workflow's WhatsApp numbers. Create them in the organization, with their text.",
+        "missingBody": "no text",
+        "missingBodyHint": "This template has no text: add it in the organization before assigning it.",
+        "fields": "Fields: {fields}",
+        "saveTemplate": "Save template",
+        "templateSaved": "Events template updated",
+        "messengerNote": "Messenger outside the window needs utility templates, which aren't available yet: those events expire.",
+        "eventsTitle": "Workflow events",
+        "noEvents": "No events in this workflow yet.",
+        "dispatchNow": "Run dispatcher",
+        "dispatchHint": "Does what Cloud Scheduler does every hour, for all organizations.",
+        "dispatched": "Dispatcher ran: {queued} events queued",
+        "status": {
+          "PENDING": "Pending",
+          "QUEUED": "Queued",
+          "RUNNING": "Running",
+          "DONE": "Done",
+          "EXPIRED": "Expired",
+          "FAILED": "Failed",
+          "PAUSED": "Paused"
+        },
+        "actor": {
+          "USER": "Person",
+          "AGENT": "Agent",
+          "SYSTEM": "System"
+        }
       }
     },
     "WorkflowMetrics": {
@@ -3482,6 +3568,67 @@
         "accept-invitation": "Accepted invitation",
         "deactivate": "Deactivated",
         "reactivate": "Reactivated"
+      }
+    },
+    "PlatformEvents": {
+      "title": "Platform events",
+      "subtitle": "Tasks that affect every organization. Each one has a fixed action; here you manage when it runs.",
+      "dispatchNow": "Run dispatcher",
+      "dispatchHint": "Does what Cloud Scheduler does every hour.",
+      "dispatched": "Dispatcher ran: {queued} events queued",
+      "enforcedTitle": "Closing inactive conversations",
+      "enforcedSummary": "Mandatory for every organization ({organizations}), every hour. Uses each workflow's inactivity hours, between 1 hour and 30 days.",
+      "enforcedErrors": "{count} organizations failed on their last run",
+      "enforcedOk": "No errors on the last run",
+      "enforcedNote": "It can't be paused: it keeps conversations from piling up history without limit.",
+      "empty": "There are no platform events yet. They are created on the dispatcher's first run.",
+      "statusActive": "Active",
+      "statusPaused": "Paused",
+      "statusRunning": "Running",
+      "nextRun": "Next run",
+      "lastRun": "Last run",
+      "never": "Never",
+      "cronLabel": "Schedule (cron)",
+      "timezoneLabel": "Time zone",
+      "saveSchedule": "Save schedule",
+      "scheduleSaved": "Schedule updated",
+      "pause": "Pause",
+      "resume": "Resume",
+      "paused": "Event paused",
+      "resumed": "Event resumed from its next occurrence",
+      "actions": {
+        "CLEANUP_VERIFICATIONS": {
+          "name": "Clean verification codes",
+          "description": "Deletes expired verification codes."
+        },
+        "CLEANUP_REFRESH_TOKENS": {
+          "name": "Clean sessions",
+          "description": "Deletes expired refresh tokens and those revoked more than 7 days ago."
+        },
+        "CLEANUP_WEBHOOK_EVENTS": {
+          "name": "Clean webhook deduplication",
+          "description": "Deletes processed webhook records older than 30 days."
+        },
+        "CLEANUP_NOTIFICATIONS": {
+          "name": "Archive notifications",
+          "description": "Archives read notifications older than 30 days."
+        },
+        "PROBE_TOOL_CREDENTIALS": {
+          "name": "Check integration credentials",
+          "description": "Detects revoked credentials before a customer runs into them."
+        },
+        "PURGE_AUDIT_LOGS": {
+          "name": "Purge audit log",
+          "description": "Deletes audit log events according to AUDIT_LOG_RETENTION_DAYS."
+        },
+        "RETRY_CFDI": {
+          "name": "Retry CFDI stamping",
+          "description": "Retries invoices that weren't stamped at charge time."
+        },
+        "PURGE_SCHEDULED_EVENTS": {
+          "name": "Purge finished events",
+          "description": "Deletes executed, expired or failed events older than the retention."
+        }
       }
     },
     "SupportTeam": {

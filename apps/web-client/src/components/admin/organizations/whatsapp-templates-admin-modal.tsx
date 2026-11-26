@@ -29,6 +29,8 @@ interface FormState {
   language: string;
   /** Variables del cuerpo, separadas por coma — es lo que de verdad se usa al mandar. */
   bodyVariables: string;
+  /** Texto aprobado en Meta. Lo necesitan los eventos programados (el agente lo lee). */
+  body: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -37,6 +39,7 @@ const EMPTY_FORM: FormState = {
   displayName: '',
   language: 'es_MX',
   bodyVariables: '',
+  body: '',
 };
 
 /**
@@ -82,6 +85,7 @@ export function WhatsappTemplatesAdminModal({
       displayName: template.displayName ?? '',
       language: template.language,
       bodyVariables: (template.variables?.body ?? []).join(', '),
+      body: template.body ?? '',
     });
     setIsFormOpen(true);
   };
@@ -100,6 +104,7 @@ export function WhatsappTemplatesAdminModal({
       displayName: form.displayName.trim() || undefined,
       language: form.language.trim() || 'es_MX',
       variables: { body },
+      body: form.body.trim() || undefined,
     };
 
     const mutation = form.id
@@ -254,6 +259,17 @@ export function WhatsappTemplatesAdminModal({
                 placeholder={t('bodyVariablesPlaceholder')}
               />
               <p className="mt-1 text-[11px] text-text-tertiary">{t('bodyVariablesHint')}</p>
+            </div>
+
+            <div>
+              <label className={labelClass}>{t('bodyLabel')}</label>
+              <textarea
+                className={`${inputClass} min-h-[80px] resize-y`}
+                value={form.body}
+                onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
+                placeholder={t('bodyPlaceholder')}
+              />
+              <p className="mt-1 text-[11px] text-text-tertiary">{t('bodyHint')}</p>
             </div>
 
             <button

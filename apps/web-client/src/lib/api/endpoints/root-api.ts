@@ -21,6 +21,8 @@ import WorkflowsAdminApi from './automation/workflows/workflows-admin-api';
 import OrganizationsAdminApi from './identity/organizations/organizations-admin-api';
 import LlmCategoriesApi from './automation/llm-models/llm-categories-api';
 import DatasetsApi from './automation/datasets/datasets-api';
+import ScheduledEventsApi from './automation/scheduled-events/scheduled-events-api';
+import ScheduledEventsAdminApi from './automation/scheduled-events/scheduled-events-admin-api';
 import CreditsAdminApi from './billing/credits-admin-api';
 import SubscriptionAdminApi from './billing/subscription-admin-api';
 import ConversationsAdminApi from './messaging/conversations/conversations-admin-api';
@@ -60,6 +62,8 @@ class RootApi {
   private organizationsAdminApi: OrganizationsAdminApi;
   private llmCategoriesApi: LlmCategoriesApi;
   private datasetsApi: DatasetsApi;
+  private scheduledEventsApi: ScheduledEventsApi;
+  private scheduledEventsAdminApi: ScheduledEventsAdminApi;
   private creditsAdminApi: CreditsAdminApi;
   private subscriptionAdminApi: SubscriptionAdminApi;
   private conversationsAdminApi: ConversationsAdminApi;
@@ -98,6 +102,8 @@ class RootApi {
     this.organizationsAdminApi = new OrganizationsAdminApi();
     this.llmCategoriesApi = new LlmCategoriesApi();
     this.datasetsApi = new DatasetsApi();
+    this.scheduledEventsApi = new ScheduledEventsApi();
+    this.scheduledEventsAdminApi = new ScheduledEventsAdminApi();
     this.creditsAdminApi = new CreditsAdminApi();
     this.subscriptionAdminApi = new SubscriptionAdminApi();
     this.conversationsAdminApi = new ConversationsAdminApi();
@@ -210,6 +216,14 @@ class RootApi {
 
   public getDatasetsApi(): DatasetsApi {
     return this.datasetsApi;
+  }
+
+  public getScheduledEventsApi(): ScheduledEventsApi {
+    return this.scheduledEventsApi;
+  }
+
+  public getScheduledEventsAdminApi(): ScheduledEventsAdminApi {
+    return this.scheduledEventsAdminApi;
   }
 
   public getCreditsAdminApi(): CreditsAdminApi {

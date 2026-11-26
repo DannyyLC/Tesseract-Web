@@ -13,6 +13,7 @@ import { SuperAdminTwoFactorGate } from '@/components/admin/super-admin-two-fact
 import {
   Blocks,
   Building2,
+  CalendarClock,
   ChevronLeft,
   Cpu,
   LayoutDashboard,
@@ -38,6 +39,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { label: t('nav.workflows'), href: '/admin/workflows', icon: Workflow },
     { label: t('nav.announcements'), href: '/admin/anuncios', icon: Megaphone },
     { label: t('nav.auditLog'), href: '/admin/bitacora', icon: ScrollText },
+    { label: t('nav.platformEvents'), href: '/admin/eventos', icon: CalendarClock },
     { label: t('nav.supportTeam'), href: '/admin/equipo', icon: UserCog },
     { label: t('nav.integrations'), href: '/admin/integraciones', icon: Blocks },
     { label: t('nav.whatsappTemplates'), href: '/admin/wb-templates', icon: MessageSquareText },

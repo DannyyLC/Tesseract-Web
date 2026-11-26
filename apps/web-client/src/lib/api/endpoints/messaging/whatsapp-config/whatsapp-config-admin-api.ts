@@ -38,6 +38,7 @@ export interface CreateTemplateAdminInput {
   displayName?: string;
   language?: string;
   variables?: { body?: string[]; header?: string[]; buttons?: string[] };
+  body?: string;
 }
 
 export interface UpdateTemplateAdminInput {
@@ -45,6 +46,7 @@ export interface UpdateTemplateAdminInput {
   displayName?: string;
   language?: string;
   variables?: { body?: string[]; header?: string[]; buttons?: string[] };
+  body?: string;
   isActive?: boolean;
 }
 

@@ -17,7 +17,9 @@ import {
   Mic,
   ShieldBan,
   Pencil,
+  CalendarClock,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import Image from 'next/image';
 import { useWorkflow, useExecuteStream } from '@/hooks/automation/use-workflows';
 import { useDraftPersistence } from '@/hooks/shared/use-draft-persistence';
@@ -32,6 +34,9 @@ import { ROLE_PERMISSIONS } from '@tesseract/types';
 import { useTranslations } from 'next-intl';
 import RecordingBar from '@/components/ui/recording-bar';
 import ConversationChannelMeta from '../_components/conversation-channel-meta';
+import ConversationEventsModal from '../_components/conversation-events-modal';
+import { useConversationEvents } from '@/hooks/automation/use-scheduled-events';
+import { toApiError } from '@/lib/api/api-error';
 import { useDictation } from '@/hooks/use-dictation';
 import { useEndUserMutations } from '@/hooks/identity/use-end-users';
 import { BlockContactModal } from '@/components/contacts';
@@ -129,6 +134,18 @@ export default function WorkflowChatPage() {
   const { data: authUser } = useAuth();
   const userPermissions = authUser ? ROLE_PERMISSIONS[authUser.role] || [] : [];
   const canUpdate = userPermissions.includes('conversations:update');
+  const canReadEvents = userPermissions.includes('scheduled_events:read');
+  const canManageEvents = userPermissions.includes('scheduled_events:manage');
+  const tEvents = useTranslations('ScheduledEvents');
+  const [isEventsOpen, setIsEventsOpen] = useState(false);
+  // Solo el conteo de vivos para el botón de la cabecera; el modal trae el detalle.
+  const { data: conversationEvents = [] } = useConversationEvents(
+    conversationId,
+    canReadEvents && conversationId !== 'new',
+  );
+  const liveEventsCount = conversationEvents.filter((event) =>
+    ['PENDING', 'QUEUED', 'RUNNING'].includes(event.status),
+  ).length;
 
   const [isEditing, setIsEditing] = useState(false);
   const [renameValue, setRenameValue] = useState('');
@@ -651,6 +668,24 @@ export default function WorkflowChatPage() {
                             </button>
                           </PermissionGuard>
                         )}
+
+                        {/* Eventos programados: seguimientos y recordatorios del agente o del
+                            equipo. VIEWER los ve; OWNER y ADMIN los gestionan. */}
+                        <PermissionGuard permissions="scheduled_events:read">
+                          <button
+                            onClick={() => setIsEventsOpen(true)}
+                            className={`flex items-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-medium transition-colors lg:px-3 ${
+                              liveEventsCount > 0
+                                ? 'border border-accent text-accent hover:bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]'
+                                : 'bg-surface-secondary text-text-tertiary hover:bg-surface-elevated'
+                            }`}
+                            title={tEvents('headerButtonTitle')}
+                          >
+                            <CalendarClock size={13} className="shrink-0" />
+                            <span className="hidden lg:inline">{tEvents('headerButton')}</span>
+                            {liveEventsCount > 0 && <span>{liveEventsCount}</span>}
+                          </button>
+                        </PermissionGuard>
 
                         {/* Seguimiento: se levanta solo desde el workflow, pero el
                             boton va siempre visible para poder apagarlo cuando ya se
@@ -1204,7 +1239,18 @@ export default function WorkflowChatPage() {
                   onClick={() =>
                     updateConversation.mutate(
                       { id: conversationId, data: { status: 'CLOSED' } },
-                      { onSuccess: () => setIsCloseConfirmOpen(false) },
+                      {
+                        onSuccess: () => setIsCloseConfirmOpen(false),
+                        // Con eventos programados vivos el gateway rechaza el cierre (409): se
+                        // explica y se abren los eventos para que puedan eliminarse.
+                        onError: (error: unknown) => {
+                          if (toApiError(error).response?.status === 409) {
+                            toast.error(tEvents('closeBlocked'));
+                            setIsCloseConfirmOpen(false);
+                            setIsEventsOpen(true);
+                          }
+                        },
+                      },
                     )
                   }
                   disabled={updateConversation.isPending}
@@ -1216,6 +1262,14 @@ export default function WorkflowChatPage() {
               </div>
             </div>
           </Modal>
+
+          <ConversationEventsModal
+            conversationId={conversationId}
+            isOpen={isEventsOpen}
+            onClose={() => setIsEventsOpen(false)}
+            canManage={canManageEvents}
+            isClosed={conversationData?.status === 'CLOSED'}
+          />
 
           <BlockContactModal
             endUserId={isBlockOpen ? (conversationData?.endUserId ?? null) : null}
