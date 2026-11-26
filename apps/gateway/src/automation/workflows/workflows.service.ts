@@ -1073,6 +1073,30 @@ export class WorkflowsService {
         messengerData.senderId,
         workflow.isInternal,
       );
+    } else if (channel === 'TELEGRAM') {
+      // Mismo criterio que Messenger: el worker de Telegram ya resolvió el texto, así
+      // que lo único que hace falta aquí es identificar la conversación (bot + chat id).
+      const telegramData = metadata?.telegramData as
+        | { telegramConfigId?: string; chatId?: string }
+        | undefined;
+
+      if (!telegramData?.telegramConfigId || !telegramData?.chatId) {
+        this.logger.error(
+          `Telegram channel requires telegramData for conversation management. Workflow: ${workflowId}, Execution: ${execution.id}`,
+        );
+        throw new InvalidWorkflowConfigException(
+          'Telegram channel requires telegramData for conversation management',
+          { workflowId, executionId: execution.id },
+        );
+      }
+
+      conversation = await this.conversationsService.findOrCreateConversationFromTelegramMessage(
+        workflowId,
+        telegramData.telegramConfigId,
+        telegramData.chatId,
+        undefined,
+        workflow.isInternal,
+      );
     } else {
       conversation = await this.conversationsService.findOrCreateConversation(
         workflowId,

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { WorkflowsModule } from '@/automation/workflows/workflows.module';
 import { MessengerModule } from '@/messaging/channels/messenger/messenger.module';
+import { TelegramConfigModule } from '@/messaging/channels/telegram/telegram-config.module';
 import { WhatsappConfigModule } from '@/messaging/channels/whatsapp-config/whatsapp-config.module';
 import { ConversationsModule } from '@/messaging/conversations/conversations.module';
 import { ToolsModule } from '@/automation/tools/core/tools.module';
@@ -34,6 +35,7 @@ import { ScheduledEventsCoreModule } from './scheduled-events-core.module';
     ConversationsModule,
     WhatsappConfigModule,
     MessengerModule,
+    TelegramConfigModule,
     // Sondeo de credenciales y reintento de CFDI (acciones de plataforma).
     ToolsModule,
     InvoiceModule,

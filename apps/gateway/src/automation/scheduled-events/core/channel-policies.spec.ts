@@ -27,6 +27,12 @@ describe('resolveEventMode', () => {
     expect(mode.mode).toBe('unavailable');
   });
 
+  it('Telegram no tiene ventana: texto libre aunque el cliente no escriba en semanas', () => {
+    const mode = resolveEventMode(ConversationChannel.TELEGRAM, hoursAgo(24 * 20), NOW);
+    expect(mode.mode).toBe('free');
+    expect(mode.policy.delivery).toBe('telegram');
+  });
+
   it.each([ConversationChannel.DASHBOARD, ConversationChannel.WEB, ConversationChannel.API])(
     '%s no tiene ventana: siempre texto libre',
     (channel) => {

@@ -13,6 +13,8 @@ import { readExecutionResult } from '@/automation/executions/execution-result';
 import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { MessengerConfigService } from '@/messaging/channels/messenger/messenger-config.service';
 import { MessengerMessageQueueService } from '@/messaging/channels/messenger/messenger-message-queue.service';
+import { TelegramConfigService } from '@/messaging/channels/telegram/telegram-config.service';
+import { TelegramMessageQueueService } from '@/messaging/channels/telegram/telegram-message-queue.service';
 import { WhatsappConfigService } from '@/messaging/channels/whatsapp-config/whatsapp-config.service';
 import { WhatsappMessageQueueService } from '@/messaging/channels/whatsapp-config/whatsapp-message-queue.service';
 import { ConversationsService } from '@/messaging/conversations/conversations.service';
@@ -83,6 +85,8 @@ export class ScheduledEventAgentTurnService {
     private readonly whatsappQueue: WhatsappMessageQueueService,
     private readonly messengerConfigService: MessengerConfigService,
     private readonly messengerQueue: MessengerMessageQueueService,
+    private readonly telegramConfigService: TelegramConfigService,
+    private readonly telegramQueue: TelegramMessageQueueService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
   ) {}
 
@@ -306,6 +310,8 @@ export class ScheduledEventAgentTurnService {
     phoneNumberSender: string | null;
     messengerConfigId: string | null;
     messengerSenderId: string | null;
+    telegramConfigId: string | null;
+    telegramChatId: string | null;
     whatsappConfig: { phoneNumber: string | null } | null;
   }): Promise<TurnLock | undefined> {
     if (conversation.channel === 'WHATSAPP') {
@@ -345,6 +351,24 @@ export class ScheduledEventAgentTurnService {
       };
     }
 
+    if (conversation.channel === 'TELEGRAM') {
+      const configId = conversation.telegramConfigId;
+      const chatId = conversation.telegramChatId;
+      if (!configId || !chatId) return null;
+
+      // Mismo candado que el worker de Telegram: un evento no habla encima de un turno en curso.
+      const turn = await this.telegramQueue.acquireTurn(
+        conversation.organizationId,
+        configId,
+        chatId,
+      );
+      if (!turn.acquired) return undefined;
+      return {
+        release: () =>
+          this.telegramQueue.releaseTurn(conversation.organizationId, configId, chatId, turn.token),
+      };
+    }
+
     return null;
   }
 
@@ -360,6 +384,8 @@ export class ScheduledEventAgentTurnService {
       phoneNumberSender: string | null;
       messengerConfigId: string | null;
       messengerSenderId: string | null;
+      telegramConfigId: string | null;
+      telegramChatId: string | null;
       whatsappConfig: { phoneNumber: string | null } | null;
     },
     mode: 'free' | 'template',
@@ -429,6 +455,18 @@ export class ScheduledEventAgentTurnService {
           await this.messengerConfigService.sendTextMessage(
             account,
             conversation.messengerSenderId,
+            text,
+          );
+        } else if (conversation.channel === 'TELEGRAM') {
+          const config = conversation.telegramConfigId
+            ? await this.telegramConfigService.getTelegramConfigById(conversation.telegramConfigId)
+            : null;
+          if (!config || !conversation.telegramChatId) {
+            return { ok: false, error: 'La conversación no tiene bot o chat de Telegram' };
+          }
+          await this.telegramConfigService.sendTextMessage(
+            config,
+            conversation.telegramChatId,
             text,
           );
         }

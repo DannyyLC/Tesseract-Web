@@ -401,6 +401,7 @@
     "toolsWithoutAccess": "{count, plural, one {1 sin acceso} other {{count} sin acceso}}",
     "toolNoAccess": "Sin acceso — reconéctala",
     "linkMessenger": "Vincular a Messenger",
+    "linkTelegram": "Vincular a Telegram",
     "messengerPagesTitle": "Páginas de Messenger Asociadas",
     "noMessengerPages": "No hay páginas de Messenger asociadas a este workflow. Vincula una para empezar a recibir mensajes.",
     "messengerDeleteSuccess": "Página de Messenger eliminada correctamente",
@@ -409,6 +410,97 @@
     "messengerDisconnected": "Página de Messenger desconectada correctamente",
     "messengerConnectError": "Error al conectar la página de Messenger",
     "messengerDisconnectError": "Error al desconectar la página de Messenger"
+  },
+  "TelegramSetup": {
+    "title": "Canal de Telegram",
+    "description": "Conecta un bot de Telegram a este workflow para que atienda a tus clientes en Telegram.",
+    "webhookPendingWarning": "El bot se vinculó, pero no se pudo registrar su webhook. Regístralo desde el menú del bot."
+  },
+  "TelegramChannelEdit": {
+    "title": "Editar bot de Telegram",
+    "description": "Actualiza los datos de este bot conectado al workflow.",
+    "notFoundTitle": "No encontramos este bot",
+    "notFoundBody": "El bot de Telegram que intentas editar ya no existe o pertenece a otro workflow.",
+    "backToWorkflow": "Volver al workflow"
+  },
+  "TelegramBotForm": {
+    "stepsTitle": "Cómo obtener el token de tu bot",
+    "stepOpenBotFather": "Abre Telegram y escribe a <bot>@BotFather</bot>.",
+    "stepCreateBot": "Envía /newbot y sigue los pasos para ponerle nombre a tu bot.",
+    "stepCopyToken": "Copia el token que te da BotFather y pégalo abajo.",
+    "credentialsTitle": "Credenciales del bot",
+    "credentialsIntro": "El token guardado nunca se muestra. Deja el campo vacío para conservarlo, o pega uno nuevo para reemplazarlo. Cambiarlo por el de otro bot lo regresa a aprobación.",
+    "botTokenLabel": "Token del bot",
+    "unchangedSuffix": "(Déjalo vacío para conservarlo)",
+    "botTokenHint": "Trátalo como una contraseña: quien tenga este token puede controlar tu bot.",
+    "botTokenPlaceholder": "ej. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ",
+    "displayNameLabel": "Nombre visible",
+    "displayNamePlaceholder": "ej. Bot de soporte",
+    "descriptionLabel": "Descripción",
+    "optionalSuffix": "(Opcional)",
+    "descriptionPlaceholder": "Notas internas para esta configuración del canal",
+    "cancelButton": "Cancelar",
+    "createButton": "Vincular bot",
+    "saveButton": "Guardar cambios",
+    "savingButton": "Guardando...",
+    "tokenRequiredError": "El token del bot es obligatorio.",
+    "tokenFormatError": "Eso no parece un token de bot. Debe verse como 123456789:ABC…",
+    "createSuccess": "Bot enviado a aprobación. Nuestro equipo lo revisará pronto.",
+    "createError": "No se pudo vincular el bot de Telegram.",
+    "updateSuccess": "Bot de Telegram actualizado correctamente.",
+    "updateError": "No se pudo actualizar el bot de Telegram."
+  },
+  "TelegramBotsSection": {
+    "title": "Bots de Telegram Asociados",
+    "empty": "No hay bots de Telegram asociados a este workflow. Vincula uno para empezar a recibir mensajes.",
+    "deleteSuccess": "Bot de Telegram eliminado correctamente",
+    "deleteError": "Error al eliminar el bot de Telegram",
+    "pauseSuccess": "Bot de Telegram pausado",
+    "pauseError": "Error al pausar el bot de Telegram",
+    "resumeSuccess": "Bot de Telegram reanudado",
+    "resumeError": "Error al reanudar el bot de Telegram",
+    "registerWebhookSuccess": "Webhook registrado. El bot ya puede recibir mensajes.",
+    "registerWebhookError": "Error al registrar el webhook",
+    "unregisterWebhookSuccess": "Webhook eliminado. El bot ya no recibe mensajes.",
+    "unregisterWebhookError": "Error al eliminar el webhook"
+  },
+  "TelegramBotCard": {
+    "subtitle": "Bot de Telegram",
+    "unnamedBot": "Bot de Telegram",
+    "addedOn": "Agregado el {date}",
+    "pendingApproval": "Pendiente de aprobación",
+    "webhookRegistered": "Webhook registrado",
+    "webhookNotRegistered": "Webhook sin registrar",
+    "webhookError": "Error",
+    "active": "Activo",
+    "paused": "En pausa",
+    "hintPendingApproval": "Nuestro equipo está verificando que este bot es tuyo. Empieza a funcionar al aprobarse.",
+    "hintRegisterWebhook": "Registra el webhook desde el menú para que el bot pueda recibir mensajes.",
+    "menuAriaLabel": "Acciones del bot",
+    "edit": "Editar bot",
+    "registerWebhook": "Registrar webhook",
+    "unregisterWebhook": "Quitar webhook",
+    "pause": "Pausar bot",
+    "resume": "Reanudar bot",
+    "delete": "Eliminar",
+    "cancelButton": "Cancelar",
+    "confirm": {
+      "delete": {
+        "title": "Eliminar bot de Telegram",
+        "message": "El bot se desvinculará de este workflow y dejará de responder. No se puede deshacer.",
+        "confirm": "Sí, eliminar"
+      },
+      "unregisterWebhook": {
+        "title": "Quitar webhook",
+        "message": "Telegram dejará de enviar mensajes a este bot hasta que vuelvas a registrar el webhook.",
+        "confirm": "Sí, quitar"
+      },
+      "pause": {
+        "title": "Pausar bot de Telegram",
+        "message": "Mientras esté en pausa, los mensajes nuevos se ignoran y no se guardan en las conversaciones. Puedes reanudarlo cuando quieras.",
+        "confirm": "Sí, pausar"
+      }
+    }
   },
   "LegalLayout": {
     "backAriaLabel": "Ir a la página principal de Tesseract",
@@ -2514,6 +2606,63 @@
       "deletedSuccess": "Número eliminado",
       "deleteError": "No se pudo eliminar",
       "updateError": "No se pudo actualizar"
+    },
+    "TelegramChannels": {
+      "title": "Bots de Telegram",
+      "subtitle": "Bots que la organización vinculó a sus workflows. Un bot no recibe ni envía nada hasta que lo apruebes.",
+      "addBot": "Agregar bot",
+      "loading": "Cargando bots",
+      "empty": "Esta organización aún no tiene bots de Telegram.",
+      "deletedWorkflow": "Workflow eliminado",
+      "inactiveBadge": "desactivado",
+      "pendingBadge": "pendiente de aprobación",
+      "routesTo": "Rutea a {workflow}",
+      "noWorkflowAssigned": "Sin workflow asignado",
+      "webhook": {
+        "CONNECTED": "Webhook registrado",
+        "DISCONNECTED": "Webhook sin registrar",
+        "ERROR": "Error de webhook"
+      },
+      "approveTitle": "Aprobar",
+      "registerWebhookTitle": "Registrar webhook",
+      "editTitle": "Editar",
+      "deactivateTitle": "Desactivar",
+      "activateTitle": "Activar",
+      "deleteTitle": "Eliminar",
+      "createModalTitle": "Nuevo bot de Telegram",
+      "editModalTitle": "Editar bot",
+      "tokenLabel": "Token del bot",
+      "tokenKeepPlaceholder": "•••••••• (guardado — vacío para conservarlo)",
+      "tokenInvalid": "Eso no parece un token de bot. Debe verse como 123456789:ABC…",
+      "createTokenHint": "Lo emite @BotFather. Lo creas tú, así que nace aprobado y se le registra el webhook.",
+      "editTokenHint": "Nunca se muestra. Déjalo vacío para conservarlo. Cambiarlo por el de otro bot mueve el webhook al nuevo.",
+      "displayNameLabel": "Nombre visible",
+      "descriptionLabel": "Descripción",
+      "workflowLabel": "Workflow",
+      "selectWorkflow": "Selecciona un workflow",
+      "unassigned": "Sin asignar",
+      "cancel": "Cancelar",
+      "create": "Crear",
+      "save": "Guardar",
+      "createdSuccess": "Bot creado y conectado",
+      "savedSuccess": "Cambios guardados",
+      "saveError": "No se pudieron guardar los cambios",
+      "approvedSuccess": "Bot aprobado: ya recibe y envía mensajes",
+      "deletedSuccess": "Bot eliminado",
+      "webhookRegistered": "Webhook registrado",
+      "webhookError": "No se pudo registrar el webhook",
+      "confirm": {
+        "approve": {
+          "title": "Aprobar bot de Telegram",
+          "message": "¿Aprobar {bot}? Confirma que pertenece a esta organización: al aprobarse recibe mensajes de sus clientes y gasta sus créditos.",
+          "confirm": "Sí, aprobar"
+        },
+        "delete": {
+          "title": "Eliminar bot de Telegram",
+          "message": "¿Eliminar {bot}? Se quita su webhook en Telegram y deja de responder. No se puede deshacer.",
+          "confirm": "Sí, eliminar"
+        }
+      }
     },
     "CreditsTab": {
       "loading": "Cargando créditos",

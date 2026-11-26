@@ -16,6 +16,7 @@ import TenantToolsApi from './automation/tools/tenant-tools-api';
 import ToolsOauthApi from './automation/tools/tools-oauth-api';
 import WhatsappConfigApi from './messaging/whatsapp-config/whatsapp-config';
 import MessengerConfigApi from './messaging/messenger-config/messenger-config';
+import TelegramConfigApi from './messaging/telegram-config/telegram-config';
 import LlmModelsApi from './automation/llm-models/llm-models-api';
 import WorkflowsAdminApi from './automation/workflows/workflows-admin-api';
 import OrganizationsAdminApi from './identity/organizations/organizations-admin-api';
@@ -26,6 +27,7 @@ import ScheduledEventsAdminApi from './automation/scheduled-events/scheduled-eve
 import CreditsAdminApi from './billing/credits-admin-api';
 import SubscriptionAdminApi from './billing/subscription-admin-api';
 import ConversationsAdminApi from './messaging/conversations/conversations-admin-api';
+import TelegramConfigAdminApi from './messaging/telegram-config/telegram-config-admin-api';
 import WhatsappConfigAdminApi from './messaging/whatsapp-config/whatsapp-config-admin-api';
 import TenantToolsAdminApi from './automation/tools/tenant-tools-admin-api';
 import AnalyticsAdminApi from './billing/analytics-admin-api';
@@ -57,6 +59,7 @@ class RootApi {
   private toolsOauthApi: ToolsOauthApi;
   private whatsappConfigApi: WhatsappConfigApi;
   private messengerConfigApi: MessengerConfigApi;
+  private telegramConfigApi: TelegramConfigApi;
   private llmModelsApi: LlmModelsApi;
   private workflowsAdminApi: WorkflowsAdminApi;
   private organizationsAdminApi: OrganizationsAdminApi;
@@ -68,6 +71,7 @@ class RootApi {
   private subscriptionAdminApi: SubscriptionAdminApi;
   private conversationsAdminApi: ConversationsAdminApi;
   private whatsappConfigAdminApi: WhatsappConfigAdminApi;
+  private telegramConfigAdminApi: TelegramConfigAdminApi;
   private tenantToolsAdminApi: TenantToolsAdminApi;
   private analyticsAdminApi: AnalyticsAdminApi;
   private datasetsAdminApi: DatasetsAdminApi;
@@ -97,6 +101,7 @@ class RootApi {
     this.toolsOauthApi = new ToolsOauthApi();
     this.whatsappConfigApi = new WhatsappConfigApi();
     this.messengerConfigApi = new MessengerConfigApi();
+    this.telegramConfigApi = new TelegramConfigApi();
     this.llmModelsApi = new LlmModelsApi();
     this.workflowsAdminApi = new WorkflowsAdminApi();
     this.organizationsAdminApi = new OrganizationsAdminApi();
@@ -108,6 +113,7 @@ class RootApi {
     this.subscriptionAdminApi = new SubscriptionAdminApi();
     this.conversationsAdminApi = new ConversationsAdminApi();
     this.whatsappConfigAdminApi = new WhatsappConfigAdminApi();
+    this.telegramConfigAdminApi = new TelegramConfigAdminApi();
     this.tenantToolsAdminApi = new TenantToolsAdminApi();
     this.analyticsAdminApi = new AnalyticsAdminApi();
     this.datasetsAdminApi = new DatasetsAdminApi();
@@ -198,6 +204,10 @@ class RootApi {
     return this.messengerConfigApi;
   }
 
+  public getTelegramConfigApi(): TelegramConfigApi {
+    return this.telegramConfigApi;
+  }
+
   public getWorkflowsAdminApi(): WorkflowsAdminApi {
     return this.workflowsAdminApi;
   }
@@ -236,6 +246,10 @@ class RootApi {
 
   public getConversationsAdminApi(): ConversationsAdminApi {
     return this.conversationsAdminApi;
+  }
+
+  public getTelegramConfigAdminApi(): TelegramConfigAdminApi {
+    return this.telegramConfigAdminApi;
   }
 
   public getWhatsappConfigAdminApi(): WhatsappConfigAdminApi {

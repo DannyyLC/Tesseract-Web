@@ -35,6 +35,8 @@ function makeConversation(overrides: Record<string, unknown> = {}) {
     phoneNumberSender: '5215511111111',
     messengerConfigId: null,
     messengerSenderId: null,
+    telegramConfigId: null,
+    telegramChatId: null,
     endUser: { blockedAt: null },
     workflow: {
       id: 'wf-1',
@@ -74,6 +76,8 @@ describe('ScheduledEventAgentTurnService', () => {
   let whatsappQueue: { acquireTurn: jest.Mock; releaseTurn: jest.Mock };
   let messenger: { getMessengerConfigById: jest.Mock; sendTextMessage: jest.Mock };
   let messengerQueue: { acquireTurn: jest.Mock; releaseTurn: jest.Mock };
+  let telegram: { getTelegramConfigById: jest.Mock; sendTextMessage: jest.Mock };
+  let telegramQueue: { acquireTurn: jest.Mock; releaseTurn: jest.Mock };
   let service: ScheduledEventAgentTurnService;
   let storedResult: any;
 
@@ -120,6 +124,14 @@ describe('ScheduledEventAgentTurnService', () => {
     };
     messenger = { getMessengerConfigById: jest.fn(), sendTextMessage: jest.fn() };
     messengerQueue = { acquireTurn: jest.fn(), releaseTurn: jest.fn() };
+    telegram = {
+      getTelegramConfigById: jest.fn().mockResolvedValue({ id: 'tg-1', botToken: 'kms:cifrado' }),
+      sendTextMessage: jest.fn(),
+    };
+    telegramQueue = {
+      acquireTurn: jest.fn().mockResolvedValue({ acquired: true, token: 'tg-t' }),
+      releaseTurn: jest.fn(),
+    };
     service = new ScheduledEventAgentTurnService(
       prisma,
       workflows as any,
@@ -128,6 +140,8 @@ describe('ScheduledEventAgentTurnService', () => {
       whatsappQueue as any,
       messenger as any,
       messengerQueue as any,
+      telegram as any,
+      telegramQueue as any,
       { error: jest.fn(), info: jest.fn(), warn: jest.fn() } as any,
     );
   });
@@ -200,6 +214,34 @@ describe('ScheduledEventAgentTurnService', () => {
       '5215511111111',
       't',
     );
+  });
+
+  it('Telegram: sin ventana ni plantilla, manda texto libre por el bot con su candado', async () => {
+    prisma.conversation.findFirst.mockResolvedValue(
+      makeConversation({
+        channel: 'TELEGRAM',
+        whatsappConfigId: null,
+        whatsappConfig: null,
+        phoneNumberSender: null,
+        telegramConfigId: 'tg-1',
+        telegramChatId: '987654',
+        // Hace una semana: en WhatsApp ya solo cabría plantilla; en Telegram no hay ventana.
+        lastInboundAt: new Date(Date.now() - 7 * 24 * HOUR),
+      }),
+    );
+    respondWith({ send: true, text: '¿Seguimos con su cotización?' });
+
+    const outcome = await service.run(makeEvent() as any);
+
+    expect(outcome).toMatchObject({ kind: 'done', result: { sent: true } });
+    expect(telegramQueue.acquireTurn).toHaveBeenCalledWith('org-1', 'tg-1', '987654');
+    expect(telegram.sendTextMessage).toHaveBeenCalledWith(
+      { id: 'tg-1', botToken: 'kms:cifrado' },
+      '987654',
+      '¿Seguimos con su cotización?',
+    );
+    expect(whatsapp.sendTemplateMessage).not.toHaveBeenCalled();
+    expect(telegramQueue.releaseTurn).toHaveBeenCalledWith('org-1', 'tg-1', '987654', 'tg-t');
   });
 
   it('ventana cerrada: manda la plantilla con los campos en orden y guarda el texto llenado', async () => {

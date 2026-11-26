@@ -56,6 +56,7 @@ const config: Config = {
           black: 'var(--brand-black)',
           google: 'var(--brand-google)',
           whatsapp: 'var(--brand-whatsapp)',
+          telegram: 'var(--brand-telegram)',
         },
         avatar: {
           blue: 'var(--avatar-blue)',

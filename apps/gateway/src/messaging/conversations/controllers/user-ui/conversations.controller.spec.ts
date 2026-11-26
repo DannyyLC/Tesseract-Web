@@ -149,12 +149,12 @@ describe('ConversationsController', () => {
     });
 
     it('descarta los canales desconocidos en vez de pasárselos a Prisma', async () => {
-      expect(await callWithChannels('WHATSAPP,TELEGRAM')).toEqual(['WHATSAPP']);
+      expect(await callWithChannels('WHATSAPP,DISCORD')).toEqual(['WHATSAPP']);
     });
 
     it('sin ningún canal válido no filtra, en vez de devolver una lista vacía', async () => {
       // `channel: { in: [] }` no devolvería nada: un filtro basura vaciaría la pantalla.
-      expect(await callWithChannels('TELEGRAM,SIGNAL')).toBeUndefined();
+      expect(await callWithChannels('DISCORD,SIGNAL')).toBeUndefined();
       expect(await callWithChannels('')).toBeUndefined();
     });
   });

@@ -12,6 +12,8 @@ import { ConversationChannel } from '@tesseract/database';
  *    fuera de ella solo plantillas aprobadas.
  *  - Messenger: ventana estándar de 24 h; fuera de ella solo mensajes de utilidad con plantilla
  *    aprobada (pedidos, cuenta, recordatorios), sin marketing.
+ *  - Telegram: sin ventana ni plantillas. Un bot puede escribir en cualquier momento a un chat que
+ *    ya le habló; si el usuario lo bloqueó, la Bot API rechaza el envío y el evento queda FAILED.
  */
 export type OutsideWindowRule =
   /** Solo la plantilla de eventos del workflow para ese canal. */
@@ -26,6 +28,8 @@ export type EventDelivery =
   | 'whatsapp'
   /** Se manda por la Send API de Messenger. */
   | 'messenger'
+  /** Se manda por la Bot API de Telegram. */
+  | 'telegram'
   /** Solo se guarda en la conversación; el usuario lo ve al abrirla (sin push por ahora). */
   | 'store'
   /** El canal no admite mensajes iniciados por la plataforma. */
@@ -52,6 +56,11 @@ export const CHANNEL_POLICIES: Record<ConversationChannel, ChannelPolicy> = {
     freeformWindowHours: 24,
     outsideWindow: 'utility_template',
     templateKey: 'messenger',
+  },
+  [ConversationChannel.TELEGRAM]: {
+    delivery: 'telegram',
+    freeformWindowHours: null,
+    outsideWindow: 'none',
   },
   [ConversationChannel.DASHBOARD]: {
     delivery: 'store',
