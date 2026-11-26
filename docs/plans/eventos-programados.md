@@ -15,7 +15,11 @@ Este documento es la fuente de verdad del trabajo. Si se retoma en otra sesión,
 - [x] Decisiones cerradas el 2026-11-25 (ver **Decisiones**).
 - [x] Cola `tesseract-events` y job `tesseract-events-dispatcher` creados en la consola; el job
       está **pausado** hasta el deploy del endpoint.
-- [ ] Fase 1 en adelante: código sin empezar.
+- [x] Código de las fases 1, 2 y 3 implementado el 2026-11-25 (sin commitear).
+- [x] 2026-11-26: se eliminaron **todos** los crons dentro del proceso (`platform/scheduling`, la
+      purga de la bitácora y los `cron-triggers` con `SchedulerRegistry`) y la dependencia
+      `@nestjs/schedule`. Sin interruptor: desde el deploy todo corre por eventos.
+- [ ] Deploy: migración, variables, secreto, reanudar el job (ver **Para salir a producción**).
 
 ## Por qué
 
@@ -26,7 +30,7 @@ Este documento es la fuente de verdad del trabajo. Si se retoma en otra sesión,
 2. **Hoy las tareas programadas no son confiables.** Todas viven dentro del proceso del gateway
    (`@nestjs/schedule`) y Cloud Run escala a cero: si no hay instancia encendida a la hora del
    cron, no corre.
-   - `platform/scheduling/cron-jobs.service.ts`: limpieza de verificaciones (cada hora), cierre
+   - `platform/scheduling/cron-jobs.service.ts` (ya eliminado): limpieza de verificaciones (cada hora), cierre
      de conversaciones, refresh tokens, claims de webhooks y notificaciones (00:00), sondeo de
      credenciales de tools (03:00) y reintento de CFDI (04:00).
    - `platform/audit/audit.service.ts`: purga de la bitácora (03:30).
@@ -114,6 +118,7 @@ Tabla `scheduled_events` (nombres tentativos):
 | `DONE` | Se ejecutó | Si es recurrente, se crea o reprograma la siguiente ocurrencia |
 | `EXPIRED` | Llegó tarde o la conversación estaba cerrada o en HITL | Nunca se vuelve a ejecutar |
 | `FAILED` | Error al ejecutar | Queda `lastError` para revisión |
+| `PAUSED` | Evento de plataforma pausado desde el panel | El despachador lo salta; al reanudar sigue desde su siguiente ocurrencia |
 
 - **Eliminar es borrar la fila.** No hace falta un estado "cancelado": si la tarea ya estaba en
   Cloud Tasks, el ejecutor no encuentra el evento y termina sin hacer nada.
@@ -433,43 +438,56 @@ importado.
 ## Fases
 
 ### Fase 1 — Mecanismo + eventos internos de plataforma
-- [ ] Tabla, enums, índices y migración (con `--create-only` y revisión del SQL).
-- [ ] `CloudTasksService`: `scheduleTime` y cola configurable.
-- [ ] Despachador (expiración, reclamo por lotes, encolado, huérfanos) y ejecutor.
-- [ ] Migrar los `@Cron` de `cron-jobs.service.ts` y la purga de `audit.service.ts` a
-      `PLATFORM_INTERNAL`.
-- [ ] Retención: evento interno que purga `DONE`/`EXPIRED`/`FAILED` de más de 90 días.
-- [ ] Pruebas: dos despachadores a la vez, edición con evento en cola, reintento en `RUNNING`,
-      evento creado dentro de la ventana.
+- [x] Tabla, enums, índices y migración `20261125120000_scheduled_events` (validada en local).
+- [x] `CloudTasksService`: `scheduleTime` y cola configurable.
+- [x] Despachador (expiración, reclamo por lotes, encolado, huérfanos) y ejecutor.
+- [x] El código de cada acción de plataforma vive en
+      `automation/scheduled-events/actions/platform-maintenance.actions.ts`, sin cron; lo ejecutan
+      los eventos `PLATFORM_INTERNAL`. La purga de la bitácora, igual.
+- [x] Panel de super admin "Eventos de plataforma" (`/admin/eventos`): los eventos de plataforma
+      con su acción fija; se edita el horario (cron y zona), se pausan y se reanudan (estado
+      `PAUSED`, el despachador los salta). El cierre obligatorio por organización se muestra pero no
+      se pausa. Una acción nueva necesita código: se agrega a `actions/` y a
+      `PLATFORM_INTERNAL_EVENTS`, y el despachador la da de alta.
+- [x] Retención: evento interno que purga `DONE`/`EXPIRED`/`FAILED` de más de 90 días.
+- [x] Pruebas unitarias (servicio, ejecutor, turno de agente, reglas por canal, fechas) y
+      verificación del SQL del despachador contra Postgres local.
 - [x] Crear la cola y el job (pausado) en la consola.
 - [ ] Agregar las variables de entorno a `gateway.env.yaml`, desplegar, **reanudar** el job y
       forzar ejecución.
 
 ### Fase 2 — Cierre obligatorio de conversaciones
-- [ ] Topes de plataforma para el cierre por inactividad (1 h a 30 días, 7 días por defecto);
+- [x] Topes de plataforma para el cierre por inactividad (1 h a 30 días, 7 días por defecto);
       `inactivityHours = null` deja de significar "nunca".
-- [ ] Un `PLATFORM_ENFORCED` por organización que reemplaza el cron de medianoche.
-- [ ] Bloqueo de cierre con eventos pendientes (panel y cierre automático).
+- [x] Un `PLATFORM_ENFORCED` por organización que reemplaza el cron de medianoche.
+- [x] Bloqueo de cierre con eventos pendientes (panel y cierre automático). Bloquear un contacto
+      sí elimina los eventos de sus conversaciones.
 
 ### Fase 3 — Eventos de conversación
-- [ ] CRUD con controladores, límites y bitácora.
-- [ ] Tool especial `scheduled_events` (asignación por agente, token de conversación, plantilla
+- [x] CRUD con controladores, límites y bitácora.
+- [x] Tool especial `scheduled_events` (asignación por agente, token de conversación, plantilla
       por canal en su `config`) y `responder_evento` solo en turnos de evento.
-- [ ] Bloque de eventos pendientes en el contexto de agentes con la tool.
-- [ ] `channel-policies.ts` con las reglas por canal.
-- [ ] `Conversation.lastInboundAt` (con migración que lo llene a partir de los mensajes) y
+- [x] Bloque de eventos pendientes en el contexto de agentes con la tool (grafos `pipeline`).
+- [x] `channel-policies.ts` con las reglas por canal.
+- [x] `Conversation.lastInboundAt` (con migración que lo llene a partir de los mensajes) y
       `WhatsAppTemplate.body`.
-- [ ] Validación de la plantilla contra el número del workflow.
-- [ ] `AGENT_TURN`: candado de turno, entrada marcada como evento, modo normal o modo plantilla,
+- [x] Validación de la plantilla contra el número del workflow.
+- [x] `AGENT_TURN`: candado de turno, entrada marcada como evento, modo normal o modo plantilla,
       turno sin respuesta = no enviar.
 - [ ] **Messenger (no olvidar):** solicitar el permiso `page_utility_messaging`, plantilla de
       utilidad por canal y quitar el relleno en inglés del worker.
-- [ ] UI.
+- [x] UI de la organización: botón "Eventos" en la conversación (ver, programar, editar,
+      eliminar) y aviso al intentar cerrar con eventos.
+- [x] UI de super admin: pestaña "Eventos" del editor de workflow (alta de la tool, a qué agentes
+      está asignada, plantilla de WhatsApp, eventos del workflow y "Correr despachador") y campo
+      "Texto de la plantilla" en las plantillas de WhatsApp de la organización.
 - [ ] RGM: instrucciones de seguimiento en su prompt (ver abajo).
 
 ### Fase 4 — Eventos de workflow y organización
 - [ ] Recurrencia, UI y límites.
-- [ ] Decidir si `automation/cron-triggers` se migra aquí.
+- [x] `automation/cron-triggers` migrado: cada trigger activo es un evento recurrente de nivel
+      `WORKFLOW` (`RUN_CRON_TRIGGER`, `systemKey` `cron-trigger:<id>`); el despachador repara los que
+      falten. Misma API.
 
 ## RGM (primer cliente)
 
@@ -503,6 +521,24 @@ hacia la cita. A quien dijo que no, no calificó o ya solicitó la cita no se le
 **Costo:** Meta clasifica un seguimiento de ventas como plantilla de **marketing** (incluso los
 recordatorios de retargeting) y cobra cada plantilla entregada. Un lead que nunca contesta cuesta
 4 plantillas. RGM debe saberlo y aprobar el texto de su plantilla con Meta.
+
+## Para salir a producción
+
+1. Aplicar la migración `20261125120000_scheduled_events` a mano (ver CLAUDE.md) y registrarla en
+   `_prisma_migrations`.
+2. Crear el secreto `EVENTS_TOKEN_SECRET` en Secret Manager y agregarlo a `--set-secrets` del
+   gateway. Sin él la tool de eventos no se ofrece (no falla nada).
+3. Variables del gateway, solo si se quieren valores distintos a los de por defecto: `GCP_EVENTS_QUEUE`, `EVENTS_DISPATCH_WINDOW_MINUTES`,
+   `EVENTS_TOLERANCE_MIN_MINUTES`/`MAX`/`DEFAULT`, `EVENTS_MIN_SEPARATION_MINUTES`,
+   `EVENTS_MAX_NOTE_LENGTH`, `EVENTS_RETENTION_DAYS`, `CONVERSATION_INACTIVITY_MIN_HOURS`/`MAX`/
+   `DEFAULT`. Los valores por defecto están en `scheduled-events.settings.ts`.
+4. Desplegar gateway y servicio de agentes, **reanudar** el job y "Forzar ejecución".
+5. Por workflow que use eventos, en la pestaña "Eventos" del editor de workflow: dar de alta la
+   tool, agregar su id al `tools` del agente, ajustar su prompt y, si usa WhatsApp, elegir la
+   plantilla (antes hay que capturar su texto en las plantillas de la organización).
+
+**Desde el deploy, las limpiezas, el CFDI, la purga de la bitácora, el cierre de conversaciones y
+los cron triggers dependen del job de Cloud Scheduler.** Si está pausado, no corre nada de eso.
 
 ## Decisiones
 
