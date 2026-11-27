@@ -170,6 +170,8 @@
   --brand-whatsapp: #67c15e;
   --brand-messenger: #0084ff;
   --brand-telegram: #26a5e4;
+  /* Brillo del botón principal de la landing */
+  --brand-glow: color-mix(in srgb, var(--brand-white) 80%, transparent);
 
   /* Avatares determinísticos */
   --avatar-blue: #3b82f6;
@@ -252,6 +254,8 @@
   --auth-branding-text-desc: rgba(255, 255, 255, 0.8);
   --auth-branding-float-border: rgba(255, 255, 255, 0.25);
   --auth-branding-float-border-faint: rgba(255, 255, 255, 0.15);
+  --auth-branding-grid-line: rgba(255, 255, 255, 0.02);
+  --auth-branding-glow: rgba(255, 255, 255, 0.05);
 
   /* Auth: fondo del panel de formulario — blanco en claro, negro puro en oscuro */
   --auth-form-bg: var(--background);
@@ -444,74 +448,4 @@
     --tw-prose-th-borders: #4b5563;
     --tw-prose-td-borders: #374151;
   }
-}
-
-/* === Mapeo @theme (forward-compat Tailwind v4; inerte en v3 con config JS) = */
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-surface: var(--surface);
-  --color-surface-primary: var(--surface-primary);
-  --color-surface-secondary: var(--surface-secondary);
-  --color-surface-elevated: var(--surface-elevated);
-  --color-surface-panel: var(--surface-panel);
-  --color-surface-popover: var(--surface-popover);
-  --color-surface-muted: var(--surface-muted);
-  --color-surface-chat: var(--surface-chat);
-  --color-surface-message: var(--surface-message);
-  --color-dashboard-background: var(--dashboard-background);
-  --color-text-primary: var(--text-primary);
-  --color-text-secondary: var(--text-secondary);
-  --color-text-tertiary: var(--text-tertiary);
-  --color-text-inverse: var(--text-inverse);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-active: var(--accent-active);
-  --color-border: var(--border);
-  --color-border-hover: var(--border-hover);
-  --color-border-focus: var(--border-focus);
-  --color-input-bg: var(--input-bg);
-  --color-input-bg-hover: var(--input-bg-hover);
-  --color-input-border: var(--input-border);
-  --color-input-border-focus: var(--input-border-focus);
-  --color-input-placeholder: var(--input-placeholder);
-  --color-success: var(--success);
-  --color-error: var(--error);
-  --color-warning: var(--warning);
-  --color-info: var(--info);
-  --color-overlay: var(--overlay);
-  --color-shadow-sm: var(--shadow-sm);
-  --color-shadow-md: var(--shadow-md);
-  --color-shadow-lg: var(--shadow-lg);
-  --color-gradient-start: var(--gradient-start);
-  --color-gradient-mid: var(--gradient-mid);
-  --color-gradient-end: var(--gradient-end);
-  --color-chart-active: var(--chart-active);
-  --color-chart-success: var(--chart-success);
-  --color-chart-danger: var(--chart-danger);
-  --color-chart-warning: var(--chart-warning);
-  --color-chart-execution: var(--chart-execution);
-  --color-chart-axis: var(--chart-axis);
-  --color-badge-success-bg: var(--badge-success-bg);
-  --color-badge-success-text: var(--badge-success-text);
-  --color-badge-danger-bg: var(--badge-danger-bg);
-  --color-badge-danger-text: var(--badge-danger-text);
-  --color-badge-warning-bg: var(--badge-warning-bg);
-  --color-badge-warning-text: var(--badge-warning-text);
-  --color-brand-white: var(--brand-white);
-  --color-brand-black: var(--brand-black);
-  --color-brand-google: var(--brand-google);
-  --color-brand-whatsapp: var(--brand-whatsapp);
-  --color-brand-messenger: var(--brand-messenger);
-  --color-brand-telegram: var(--brand-telegram);
-  --color-avatar-blue: var(--avatar-blue);
-  --color-avatar-success: var(--avatar-success);
-  --color-avatar-purple: var(--avatar-purple);
-  --color-avatar-warning: var(--avatar-warning);
-  --color-avatar-danger: var(--avatar-danger);
-  --color-avatar-cyan: var(--avatar-cyan);
-  --color-avatar-indigo: var(--avatar-indigo);
-  --color-avatar-pink: var(--avatar-pink);
-  --font-sans: var(--font-inter);
-  --font-mono: var(--font-geist-mono);
 }

@@ -378,7 +378,7 @@ export default function WorkflowDetailPage() {
                   <ExpandingActionButton
                     href={`/workflows/${workflow.id}/messenger`}
                     label={t('linkMessenger')}
-                    icon={<FaFacebookMessenger className="h-4 w-4 text-[#0084FF]" />}
+                    icon={<FaFacebookMessenger className="h-4 w-4 text-brand-messenger" />}
                   />
 
                   <ExpandingActionButton

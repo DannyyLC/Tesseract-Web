@@ -19,7 +19,7 @@ export function SectionTitle({
       {href && (
         <Link
           href={href}
-          className="flex items-center gap-1 text-sm text-black/50 transition-colors hover:text-text-primary"
+          className="flex items-center gap-1 text-sm text-text-secondary transition-colors hover:text-text-primary"
         >
           {linkLabel}
           <ArrowUpRight size={14} />

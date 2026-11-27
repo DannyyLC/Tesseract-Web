@@ -86,8 +86,8 @@ export default function BillingHero({
   return (
     <div className="relative overflow-hidden rounded-3xl bg-accent p-8 text-text-inverse shadow-2xl transition-all">
       {/* Background decoration */}
-      <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-white/5 blur-3xl" />
-      <div className="absolute -bottom-20 -left-20 h-64 w-64 rounded-full bg-white/5 blur-3xl" />
+      <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-brand-white/5 blur-3xl" />
+      <div className="absolute -bottom-20 -left-20 h-64 w-64 rounded-full bg-brand-white/5 blur-3xl" />
 
       <div className="relative z-10 flex flex-col justify-between gap-10 lg:flex-row lg:items-end">
         {/* Left Side: Credits */}
@@ -128,7 +128,7 @@ export default function BillingHero({
         <div className="flex flex-col gap-6 lg:items-end lg:text-right">
           {/* Plan Badge */}
           <div className="flex items-center gap-3 lg:flex-row-reverse">
-            <div className="rounded-xl bg-white/10 p-2.5 backdrop-blur-md">
+            <div className="rounded-xl bg-brand-white/10 p-2.5 backdrop-blur-md">
               <CreditCard size={24} className="opacity-80" />
             </div>
             <div>

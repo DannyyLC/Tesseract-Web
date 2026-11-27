@@ -94,7 +94,7 @@ export function NodesTab({ config, onChange, nodeCatalog, tenantTools }: Props) 
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={tt('searchPlaceholder')}
-            className="w-full rounded-full border-none bg-[var(--surface-tint)] py-1.5 pl-8 pr-3 text-xs text-text-primary transition-all placeholder:text-input-placeholder hover:bg-[var(--surface-tint-md)] focus:outline-none focus:ring-2 focus:ring-[var(--border-subtle)]"
+            className="w-full rounded-full border-none bg-[var(--surface-tint)] py-1.5 pl-8 pr-3 text-xs text-text-primary transition-all placeholder:text-input-placeholder hover:bg-[var(--surface-tint-md)] outline-none focus:ring-2 focus:ring-[var(--border-subtle)]"
           />
         </div>
 

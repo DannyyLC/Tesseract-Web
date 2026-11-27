@@ -113,7 +113,7 @@ export default function ContactsPage() {
             placeholder={t('searchPlaceholder')}
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            className="focus:ring-border-focus/10 w-full rounded-full border-none bg-surface-secondary py-2 pl-10 pr-4 text-sm text-text-primary transition-all placeholder:text-input-placeholder focus:outline-none focus:ring-2"
+            className="w-full rounded-full bg-surface-secondary py-2 pl-10 pr-4 text-sm text-text-primary outline-none transition-colors duration-200 placeholder:text-text-tertiary hover:bg-surface-elevated focus:bg-surface-elevated"
           />
         </div>
 

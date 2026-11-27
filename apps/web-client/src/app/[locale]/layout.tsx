@@ -45,10 +45,14 @@ export const metadata: Metadata = {
   },
 };
 
+// <meta name="theme-color"> no resuelve var(--token): necesita el valor literal (= --brand-black).
+// eslint-disable-next-line no-restricted-syntax
+const THEME_COLOR = '#000000';
+
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#000000' },
-    { media: '(prefers-color-scheme: dark)', color: '#000000' },
+    { media: '(prefers-color-scheme: light)', color: THEME_COLOR },
+    { media: '(prefers-color-scheme: dark)', color: THEME_COLOR },
   ],
 };
 

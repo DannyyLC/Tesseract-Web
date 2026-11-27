@@ -27,7 +27,7 @@ export const btnDangerGhost =
 
 /** Confirmación destructiva dentro de un modal. */
 export const btnDanger =
-  'inline-flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50';
+  'inline-flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-brand-white transition-opacity hover:opacity-90 disabled:opacity-50';
 
 /** Botón de solo icono (editar, borrar, más opciones). */
 export const iconBtn =
@@ -69,7 +69,7 @@ export const emptyClass =
 /* ─── Búsqueda y filtros ────────────────────────────────────────────────────── */
 
 export const searchClass =
-  'w-full rounded-full border-none bg-[var(--surface-tint)] py-2 pl-10 pr-4 text-sm text-text-primary transition-all placeholder:text-input-placeholder hover:bg-[var(--surface-tint-md)] focus:outline-none focus:ring-2 focus:ring-[var(--border-subtle)]';
+  'w-full rounded-full border-none bg-[var(--surface-tint)] py-2 pl-10 pr-4 text-sm text-text-primary transition-all placeholder:text-input-placeholder hover:bg-[var(--surface-tint-md)] outline-none focus:ring-2 focus:ring-[var(--border-subtle)]';
 export const searchIconClass =
   'pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-tertiary';
 

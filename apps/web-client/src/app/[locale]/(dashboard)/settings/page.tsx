@@ -142,7 +142,7 @@ export default function SettingsPage() {
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="focus:ring-border-focus/10 h-10 w-full rounded-xl border-none bg-surface-secondary px-4 py-2 text-sm text-text-primary transition-all placeholder:text-input-placeholder focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className="focus:ring-border-focus/10 h-10 w-full rounded-xl border-none bg-surface-secondary px-4 py-2 text-sm text-text-primary transition-all placeholder:text-input-placeholder outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
                 placeholder={t('orgNamePlaceholder')}
               />
             </div>
@@ -155,7 +155,7 @@ export default function SettingsPage() {
                 id="orgTimezone"
                 value={timezone}
                 onChange={(e) => setTimezone(e.target.value)}
-                className="focus:ring-border-focus/10 h-10 w-full rounded-xl border-none bg-surface-secondary px-4 py-2 text-sm text-text-primary transition-all placeholder:text-input-placeholder focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className="focus:ring-border-focus/10 h-10 w-full rounded-xl border-none bg-surface-secondary px-4 py-2 text-sm text-text-primary transition-all placeholder:text-input-placeholder outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {/* Si la organización tiene guardada una zona fuera del selector
                     (se puede fijar por API), se añade para no perderla al guardar. */}
@@ -280,7 +280,7 @@ export default function SettingsPage() {
                 type="text"
                 value={deleteConfirmation}
                 onChange={(e) => setDeleteConfirmation(e.target.value)}
-                className="focus:ring-border-focus/10 h-10 w-full rounded-xl border-none bg-surface-secondary px-4 py-2 text-sm text-text-primary transition-all placeholder:text-input-placeholder focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className="focus:ring-border-focus/10 h-10 w-full rounded-xl border-none bg-surface-secondary px-4 py-2 text-sm text-text-primary transition-all placeholder:text-input-placeholder outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
                 placeholder={`${orgData.name}`}
               />
             </div>
@@ -299,7 +299,7 @@ export default function SettingsPage() {
                 type="checkbox"
                 checked={isAgreed}
                 onChange={(e) => setIsAgreed(e.target.checked)}
-                className="mt-1 h-4 w-4 rounded border-gray-300 text-danger-600 focus:ring-danger-500"
+                className="mt-1 h-4 w-4 rounded border-input-border text-danger-600 focus:ring-danger-500"
               />
               <span className="text-foreground/80 text-sm">{t('agreeCheckboxLabel')}</span>
             </label>

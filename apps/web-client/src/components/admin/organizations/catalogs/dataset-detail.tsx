@@ -389,7 +389,7 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
             <button
               onClick={handleDelete}
               disabled={!canDelete || deleteDataset.isPending}
-              className="flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-brand-white transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {deleteDataset.isPending && <Loader2 size={16} className="animate-spin" />}
               {deleteDataset.isPending ? t('deletingDataset') : t('delete')}
@@ -417,7 +417,7 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
             <button
               onClick={handleClear}
               disabled={!canClear || clearRecords.isPending}
-              className="flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-brand-white transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {clearRecords.isPending && <Loader2 size={16} className="animate-spin" />}
               {clearRecords.isPending ? t('clearingData') : t('clearData')}

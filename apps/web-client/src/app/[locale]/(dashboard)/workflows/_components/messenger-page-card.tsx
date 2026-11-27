@@ -80,8 +80,8 @@ export function MessengerPageCard({
       transition={{ delay: index * 0.06 }}
       className="group relative flex h-full w-full items-start gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-hover"
     >
-      <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl border border-border text-[#0084FF]">
-        <FaFacebookMessenger className="h-6 w-6 text-[#0084FF]" />
+      <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl border border-border text-brand-messenger">
+        <FaFacebookMessenger className="h-6 w-6 text-brand-messenger" />
       </div>
 
       <div className="min-w-0 flex-1">
