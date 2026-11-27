@@ -153,7 +153,7 @@ export default function DatasetsPage() {
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder={t('namePlaceholder')}
-              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:border-accent"
+              className="w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors"
             />
           </div>
 
@@ -166,7 +166,7 @@ export default function DatasetsPage() {
               onChange={(event) => setDescription(event.target.value)}
               rows={2}
               placeholder={t('descriptionPlaceholder')}
-              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:border-accent"
+              className="w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors"
             />
             {/* La descripción entra en la descripción de la tool: es lo que le dice al modelo
                 cuándo consultar este catálogo. */}

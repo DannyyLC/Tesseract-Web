@@ -182,7 +182,7 @@ export default function CreditTopUpCard({ perCredit, min, max, step }: CreditTop
               value={customValue}
               onChange={(e) => handleCustomChange(e.target.value)}
               placeholder={t('customAmountPlaceholder')}
-              className="w-40 rounded-xl border border-input-border bg-input-bg px-3 py-2 text-sm text-text-primary outline-none focus:border-input-border-focus"
+              className="w-40 rounded-xl border border-input-border bg-input-bg focus:bg-input-bg-hover px-3 py-2 text-sm text-text-primary outline-none transition-colors"
             />
           </div>
 

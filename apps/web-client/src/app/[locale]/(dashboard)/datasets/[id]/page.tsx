@@ -374,7 +374,7 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
               value={clearConfirmName}
               onChange={(event) => setClearConfirmName(event.target.value)}
               autoComplete="off"
-              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:border-accent"
+              className="w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors"
             />
           </div>
 

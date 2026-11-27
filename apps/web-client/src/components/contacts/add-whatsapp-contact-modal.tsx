@@ -100,7 +100,7 @@ export function AddWhatsappContactModal({ isOpen, onClose }: AddWhatsappContactM
             }}
             maxLength={200}
             placeholder={t('addWhatsappNamePlaceholder')}
-            className="focus:ring-border-focus/10 w-full rounded-xl border-none bg-surface-secondary px-4 py-2.5 text-sm text-text-primary transition-all placeholder:text-input-placeholder outline-none focus:ring-2"
+            className=" w-full rounded-xl border-none bg-surface-secondary focus:bg-surface-elevated px-4 py-2.5 text-sm text-text-primary transition-colors placeholder:text-input-placeholder outline-none"
           />
         </div>
 
@@ -123,7 +123,7 @@ export function AddWhatsappContactModal({ isOpen, onClose }: AddWhatsappContactM
               if (event.key === 'Enter') handleSubmit();
             }}
             placeholder={t('addWhatsappPhonePlaceholder')}
-            className="focus:ring-border-focus/10 w-full rounded-xl border-none bg-surface-secondary px-4 py-2.5 text-sm text-text-primary transition-all placeholder:text-input-placeholder outline-none focus:ring-2"
+            className=" w-full rounded-xl border-none bg-surface-secondary focus:bg-surface-elevated px-4 py-2.5 text-sm text-text-primary transition-colors placeholder:text-input-placeholder outline-none"
           />
           {error ? (
             <p className="mt-1 text-xs font-medium text-danger">{error}</p>

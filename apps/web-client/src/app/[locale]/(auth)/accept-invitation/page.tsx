@@ -104,7 +104,7 @@ function AcceptInvitationForm() {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder={t('fullNamePlaceholder')}
-            className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+            className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 text-text-primary outline-none transition-colors"
             required
           />
         </div>
@@ -119,7 +119,7 @@ function AcceptInvitationForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={t('passwordPlaceholder')}
-              className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 pr-12 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+              className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 pr-12 text-text-primary outline-none transition-colors"
               required
             />
             <button
@@ -142,7 +142,7 @@ function AcceptInvitationForm() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder={t('passwordPlaceholder')}
-              className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 pr-12 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+              className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 pr-12 text-text-primary outline-none transition-colors"
               required
             />
             <button

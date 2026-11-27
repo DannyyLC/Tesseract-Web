@@ -68,7 +68,7 @@ export function PromptEditor({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         spellCheck={false}
-        className={`w-full resize-none rounded-xl border border-border bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-text-primary outline-none focus:border-accent ${
+        className={`w-full resize-none rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 font-mono text-xs leading-relaxed text-text-primary outline-none transition-colors ${
           expanded ? 'flex-1' : ''
         }`}
       />

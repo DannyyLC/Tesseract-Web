@@ -7,11 +7,11 @@
  * buscadores/filtros en píldora.
  */
 export const inputClass =
-  'w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none transition-colors focus:border-accent';
+  'w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors';
 
 /** Disparador de `InfiniteSelect` dentro de un formulario: se ve igual que `inputClass`. */
 export const selectTriggerClass =
-  'flex w-full items-center justify-between rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none transition-colors focus:border-accent';
+  'flex w-full items-center justify-between rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors';
 
 export const labelClass = 'mb-1 block text-xs font-medium text-text-secondary';
 
@@ -38,7 +38,7 @@ export const iconBtnDanger =
 
 /** Para prompts y JSON: monoespaciada y con tabulación corta, que el texto ya es denso. */
 export const monoClass =
-  'w-full rounded-xl border border-border bg-surface px-3 py-2 font-mono text-xs leading-relaxed text-text-primary outline-none transition-colors focus:border-accent';
+  'w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 font-mono text-xs leading-relaxed text-text-primary outline-none transition-colors';
 
 /* ─── Encabezado de página ──────────────────────────────────────────────────── */
 

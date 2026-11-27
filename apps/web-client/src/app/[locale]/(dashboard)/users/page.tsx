@@ -851,7 +851,7 @@ export default function UsersPage() {
                   value={confirmTransferName}
                   onChange={(e) => setConfirmTransferName(e.target.value)}
                   placeholder={t('transferConfirmPlaceholder')}
-                  className="focus:ring-border-focus/5 w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm text-text-primary outline-none focus:border-border-hover focus:ring-4"
+                  className=" w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-4 py-3 text-sm text-text-primary outline-none transition-colors"
                 />
               </div>
 

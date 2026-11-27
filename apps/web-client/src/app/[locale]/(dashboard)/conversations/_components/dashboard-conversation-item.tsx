@@ -164,7 +164,7 @@ export default function DashboardConversationItem({
                           onBlur={handleRename}
                           autoFocus
                           onClick={(e) => e.stopPropagation()}
-                          className="-mx-2 w-[calc(100%+1rem)] rounded-lg border border-border-hover bg-surface-secondary px-2 py-1 text-base font-semibold text-text-primary shadow-[inset_0_1px_3px_var(--shadow-sm)] outline-none focus:border-border-focus focus:ring-0"
+                          className="-mx-2 w-[calc(100%+1rem)] rounded-lg border border-border-hover bg-surface-secondary focus:bg-surface-elevated px-2 py-1 text-base font-semibold text-text-primary shadow-[inset_0_1px_3px_var(--shadow-sm)] outline-none transition-colors"
                         />
                       </div>
                     ) : (

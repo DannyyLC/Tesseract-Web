@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
  * token del sistema que se adapta al tema, en vez de un azul fijo.
  */
 export const CHANNEL_INPUT_CLASSES =
-  'w-full rounded-xl border border-transparent bg-[var(--surface-tint)] px-3 py-2 text-text-primary outline-none transition-all focus:border-border-focus focus:bg-surface';
+  'w-full rounded-xl border border-transparent bg-[var(--surface-tint)] focus:bg-[var(--surface-tint-md)] px-3 py-2 text-text-primary outline-none transition-colors';
 
 interface ChannelPageHeaderProps {
   backHref: string;

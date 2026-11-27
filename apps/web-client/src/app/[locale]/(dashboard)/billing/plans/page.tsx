@@ -506,7 +506,7 @@ export default function PlansPage() {
                 id="billingCountry"
                 value={chosenCountry}
                 onChange={(e) => setChosenCountry(e.target.value)}
-                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-text-primary outline-none transition-all focus:border-accent"
+                className="w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-text-primary outline-none transition-colors"
               >
                 {COUNTRY_GROUPS.map((group) => (
                   <optgroup key={group.region} label={t(`countryRegion.${group.region}`)}>

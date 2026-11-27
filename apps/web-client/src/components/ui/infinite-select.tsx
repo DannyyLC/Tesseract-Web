@@ -38,7 +38,7 @@ const MIN_PANEL_HEIGHT = 120;
 const GAP = 4;
 
 const DEFAULT_TRIGGER_CLASS =
-  'flex w-full items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:border-border-focus';
+  'flex w-full items-center justify-between rounded-lg border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors';
 
 export function InfiniteSelect({
   value,
@@ -217,7 +217,7 @@ export function InfiniteSelect({
                       onChange={(e) => onSearchChange(e.target.value)}
                       onClick={(e) => e.stopPropagation()}
                       placeholder={searchPlaceholder}
-                      className="w-full rounded-lg border border-border bg-surface py-1.5 pl-8 pr-2 text-sm text-text-primary outline-none focus:border-border-focus"
+                      className="w-full rounded-lg border border-border bg-surface focus:bg-surface-secondary py-1.5 pl-8 pr-2 text-sm text-text-primary outline-none transition-colors"
                     />
                   </div>
                 )}

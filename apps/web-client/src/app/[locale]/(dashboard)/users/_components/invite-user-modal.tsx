@@ -76,7 +76,7 @@ export function InviteUserModal({ isOpen, onClose }: InviteUserModalProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder={t('emailPlaceholder')}
-              className="focus:ring-border-focus/5 w-full rounded-xl border border-border bg-surface py-3 pl-11 pr-4 text-sm text-text-primary outline-none focus:border-border-hover focus:ring-4"
+              className=" w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary py-3 pl-11 pr-4 text-sm text-text-primary outline-none transition-colors"
               autoFocus
               required
             />

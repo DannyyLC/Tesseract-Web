@@ -142,7 +142,7 @@ export default function SettingsPage() {
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="focus:ring-border-focus/10 h-10 w-full rounded-xl border-none bg-surface-secondary px-4 py-2 text-sm text-text-primary transition-all placeholder:text-input-placeholder outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className=" h-10 w-full rounded-xl border-none bg-surface-secondary focus:bg-surface-elevated px-4 py-2 text-sm text-text-primary transition-colors placeholder:text-input-placeholder outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 placeholder={t('orgNamePlaceholder')}
               />
             </div>
@@ -155,7 +155,7 @@ export default function SettingsPage() {
                 id="orgTimezone"
                 value={timezone}
                 onChange={(e) => setTimezone(e.target.value)}
-                className="focus:ring-border-focus/10 h-10 w-full rounded-xl border-none bg-surface-secondary px-4 py-2 text-sm text-text-primary transition-all placeholder:text-input-placeholder outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className=" h-10 w-full rounded-xl border-none bg-surface-secondary focus:bg-surface-elevated px-4 py-2 text-sm text-text-primary transition-colors placeholder:text-input-placeholder outline-none disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {/* Si la organización tiene guardada una zona fuera del selector
                     (se puede fijar por API), se añade para no perderla al guardar. */}
@@ -280,7 +280,7 @@ export default function SettingsPage() {
                 type="text"
                 value={deleteConfirmation}
                 onChange={(e) => setDeleteConfirmation(e.target.value)}
-                className="focus:ring-border-focus/10 h-10 w-full rounded-xl border-none bg-surface-secondary px-4 py-2 text-sm text-text-primary transition-all placeholder:text-input-placeholder outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className=" h-10 w-full rounded-xl border-none bg-surface-secondary focus:bg-surface-elevated px-4 py-2 text-sm text-text-primary transition-colors placeholder:text-input-placeholder outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 placeholder={`${orgData.name}`}
               />
             </div>

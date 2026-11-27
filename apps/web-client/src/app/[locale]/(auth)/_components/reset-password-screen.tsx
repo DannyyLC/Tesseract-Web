@@ -162,7 +162,7 @@ export default function ResetPasswordScreen() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={t('emailPlaceholder')}
-                    className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                    className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 text-text-primary outline-none transition-colors"
                     required
                   />
                 </div>
@@ -179,7 +179,7 @@ export default function ResetPasswordScreen() {
                       setVerificationCode(value);
                     }}
                     placeholder={t('codePlaceholder')}
-                    className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 text-center font-mono text-2xl tracking-widest text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                    className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 text-center font-mono text-2xl tracking-widest text-text-primary outline-none transition-colors"
                     required
                     maxLength={6}
                   />
@@ -195,7 +195,7 @@ export default function ResetPasswordScreen() {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder={t('passwordPlaceholder')}
-                      className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 pr-12 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                      className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 pr-12 text-text-primary outline-none transition-colors"
                       required
                     />
                     <button
@@ -218,7 +218,7 @@ export default function ResetPasswordScreen() {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder={t('passwordPlaceholder')}
-                      className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 pr-12 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                      className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 pr-12 text-text-primary outline-none transition-colors"
                       required
                     />
                     <button

@@ -102,7 +102,7 @@ function OptionsEditor({
       onBlur={() => setDraft(parseOptions(draft).join('\n'))}
       rows={3}
       placeholder={placeholder}
-      className="w-full rounded-xl border border-border bg-surface px-3 py-2 font-mono text-xs text-text-primary outline-none focus:border-accent"
+      className="w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 font-mono text-xs text-text-primary outline-none transition-colors"
     />
   );
 }
@@ -233,7 +233,7 @@ export function SchemaBuilder({ fields, onChange, savedFields = [] }: SchemaBuil
                   value={field.label}
                   onChange={(event) => update(index, { label: event.target.value })}
                   placeholder={t('columnNamePlaceholder')}
-                  className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:border-accent"
+                  className="min-w-0 flex-1 rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors"
                 />
 
                 <select
@@ -247,7 +247,7 @@ export function SchemaBuilder({ fields, onChange, savedFields = [] }: SchemaBuil
                       formula: event.target.value === 'number' ? field.formula : undefined,
                     })
                   }
-                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:border-accent disabled:opacity-60 sm:w-44 sm:shrink-0"
+                  className="w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors disabled:opacity-60 sm:w-44 sm:shrink-0"
                   title={locked ? t('typeLockedHint') : undefined}
                 >
                   {DATASET_FIELD_TYPES.map((type) => (
@@ -305,7 +305,7 @@ export function SchemaBuilder({ fields, onChange, savedFields = [] }: SchemaBuil
                         value={field.formula}
                         onChange={(event) => update(index, { formula: event.target.value })}
                         placeholder={t('formulaPlaceholder')}
-                        className="w-full rounded-lg border border-border bg-surface-elevated px-3 py-2 font-mono text-xs text-text-primary outline-none focus:border-accent"
+                        className="w-full rounded-lg border border-border bg-surface-elevated focus:bg-surface-secondary px-3 py-2 font-mono text-xs text-text-primary outline-none transition-colors"
                       />
 
                       {/* El chip enseña el nombre visible e inserta la key: así el cliente nunca

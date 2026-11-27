@@ -182,7 +182,7 @@ export function RecordsGrid({
     const value = draft[field.key] ?? '';
     const onChange = (next: string) => setDraft((current) => ({ ...current, [field.key]: next }));
     const className =
-      'w-full rounded-lg border border-border bg-surface px-2 py-1 text-sm text-text-primary outline-none focus:border-accent';
+      'w-full rounded-lg border border-border bg-surface focus:bg-surface-secondary px-2 py-1 text-sm text-text-primary outline-none transition-colors';
 
     // Una columna calculada no se edita: se muestra lo que hay y el valor nuevo aparece al guardar.
     if (field.formula) {

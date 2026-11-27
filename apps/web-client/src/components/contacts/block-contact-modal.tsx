@@ -77,7 +77,7 @@ export function BlockContactModal({
             maxLength={MAX_REASON_LENGTH}
             rows={3}
             placeholder={t('blockModalReasonPlaceholder')}
-            className="focus:ring-border-focus/10 w-full resize-none rounded-xl border-none bg-surface-secondary px-4 py-2.5 text-sm text-text-primary transition-all placeholder:text-input-placeholder outline-none focus:ring-2"
+            className=" w-full resize-none rounded-xl border-none bg-surface-secondary focus:bg-surface-elevated px-4 py-2.5 text-sm text-text-primary transition-colors placeholder:text-input-placeholder outline-none"
           />
           <p className="mt-1 text-xs text-text-tertiary">{t('blockModalReasonHint')}</p>
         </div>

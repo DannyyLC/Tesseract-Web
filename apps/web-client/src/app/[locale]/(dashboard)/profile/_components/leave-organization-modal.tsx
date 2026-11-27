@@ -82,7 +82,7 @@ export default function LeaveOrganizationModal({
             value={confirmationText}
             onChange={(e) => setConfirmationText(e.target.value)}
             placeholder={organizationName}
-            className="focus:ring-border-focus/5 w-full rounded-xl border border-input-border bg-input-bg px-4 py-3 text-sm text-text-primary outline-none focus:border-input-border-focus focus:ring-4"
+            className=" w-full rounded-xl border border-input-border bg-input-bg focus:bg-input-bg-hover px-4 py-3 text-sm text-text-primary outline-none transition-colors"
           />
         </div>
 
