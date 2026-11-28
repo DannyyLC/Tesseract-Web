@@ -5,25 +5,34 @@ import { useTransition } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRouter, usePathname } from '@/i18n/routing';
 import { useParams } from 'next/navigation';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+
+type Locale = 'es' | 'en';
 
 export function LocaleSwitcher() {
-  const locale = useLocale();
+  const locale = useLocale() as Locale;
   const router = useRouter();
   const pathname = usePathname();
   const params = useParams();
   const t = useTranslations('LocaleSwitcher');
   const [mounted, setMounted] = React.useState(false);
-  const [, startTransition] = useTransition();
+  const [isPending, startTransition] = useTransition();
+  // Cambiar de idioma navega: la píldora se mueve al instante en vez de esperar la nueva ruta.
+  const [requested, setRequested] = React.useState<Locale | null>(null);
 
   React.useEffect(() => {
     setMounted(true);
   }, []);
 
   if (!mounted) {
-    return <div className="h-8 w-[4.5rem] animate-pulse rounded-lg bg-surface-secondary" />;
+    return (
+      <div className="h-[2.125rem] w-[9.5rem] animate-pulse rounded-full border border-border" />
+    );
   }
 
-  function switchLocale(next: 'es' | 'en') {
+  function switchLocale(next: Locale) {
+    if (next === locale) return;
+    setRequested(next);
     localStorage.setItem('NEXT_LOCALE', next);
     startTransition(() => {
       router.replace(
@@ -35,21 +44,13 @@ export function LocaleSwitcher() {
   }
 
   return (
-    <div className="flex items-center gap-0.5 rounded-lg border border-border bg-surface-secondary p-0.5">
-      {(['es', 'en'] as const).map((loc) => (
-        <button
-          key={loc}
-          onClick={() => switchLocale(loc)}
-          className={[
-            'min-w-[2rem] rounded-md px-2.5 py-1.5 text-xs font-semibold tracking-wide transition-all duration-150',
-            locale === loc
-              ? 'bg-surface-elevated text-text-primary shadow-sm'
-              : 'text-text-tertiary hover:text-text-secondary',
-          ].join(' ')}
-        >
-          {t(loc)}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      options={[
+        { value: 'es', label: t('es') },
+        { value: 'en', label: t('en') },
+      ]}
+      value={isPending && requested ? requested : locale}
+      onChange={switchLocale}
+    />
   );
 }

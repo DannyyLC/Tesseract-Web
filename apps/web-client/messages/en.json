@@ -3,6 +3,11 @@
     "es": "Spanish",
     "en": "English"
   },
+  "ThemeSwitcher": {
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
   "Home": {
     "enterButton": "Sign In",
     "description": "A platform to automate workflows with AI agents, connected to your messaging channels and the tools you already use.",
@@ -1582,6 +1587,8 @@
     "preferencesDesc": "Customize your experience on the platform",
     "languageLabel": "Language",
     "languageHelper": "Select your preferred language for the interface",
+    "themeLabel": "Theme",
+    "themeHelper": "Light, dark or the same as your system",
     "securityTitle": "Security",
     "securityDesc": "Manage your password and two-factor authentication",
     "twoFALabel": "Two-Factor Authentication",

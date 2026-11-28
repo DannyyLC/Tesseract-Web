@@ -11,7 +11,8 @@ const v = (token: string) =>
   `color-mix(in srgb, var(--${token}) calc(<alpha-value> * 100%), transparent)`;
 
 const config: Config = {
-  darkMode: 'media',
+  // Mismo interruptor que tokens.css: el tema lo decide data-theme en <html> (src/lib/theme.ts).
+  darkMode: ['selector', '[data-theme="dark"]'],
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',

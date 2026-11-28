@@ -1,7 +1,12 @@
 {
   "LocaleSwitcher": {
     "es": "Español",
-    "en": "Ingles"
+    "en": "Inglés"
+  },
+  "ThemeSwitcher": {
+    "light": "Claro",
+    "dark": "Oscuro",
+    "system": "Sistema"
   },
   "Home": {
     "enterButton": "Ingresar",
@@ -1582,6 +1587,8 @@
     "preferencesDesc": "Personaliza tu experiencia en la plataforma",
     "languageLabel": "Idioma",
     "languageHelper": "Selecciona tu idioma preferido para la interfaz",
+    "themeLabel": "Tema",
+    "themeHelper": "Claro, oscuro o el mismo que tu sistema",
     "securityTitle": "Seguridad",
     "securityDesc": "Gestiona tu contraseña y autenticación de dos factores",
     "twoFALabel": "Autenticación de Dos Factores",

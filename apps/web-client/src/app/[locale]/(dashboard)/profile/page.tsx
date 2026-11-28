@@ -13,10 +13,12 @@ import {
   ShieldCheck,
   MonitorX,
   Globe,
+  SunMoon,
   KeyRound,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { LocaleSwitcher } from '@/components/locale';
+import { ThemeSwitcher } from '@/components/theme';
 import { useAuth } from '@/hooks/identity/use-auth';
 import { useUser } from '@/hooks/identity/use-users';
 import { LogoLoader } from '@/components/ui/logo-loader';
@@ -182,6 +184,20 @@ export default function ProfilePage() {
               </div>
             </div>
             <LocaleSwitcher />
+          </div>
+
+          {/* Theme */}
+          <div className="flex items-center justify-between rounded-xl border border-transparent p-4 transition-all duration-200 hover:border-border hover:shadow-sm">
+            <div className="flex items-center gap-3">
+              <div className="rounded-lg bg-surface-secondary p-2.5">
+                <SunMoon size={20} className="text-text-secondary" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-text-primary">{t('themeLabel')}</p>
+                <p className="text-xs text-text-secondary">{t('themeHelper')}</p>
+              </div>
+            </div>
+            <ThemeSwitcher />
           </div>
         </div>
       </motion.div>

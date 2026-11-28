@@ -100,9 +100,8 @@ label {
   }
 }
 
-/* Fix para el scroll en iOS y adaptar UI nativa al tema */
+/* Fix para el scroll en iOS (el color-scheme de la UI nativa lo fija tokens.css según el tema) */
 html {
-  color-scheme: light dark;
   -webkit-overflow-scrolling: touch;
 }
 
