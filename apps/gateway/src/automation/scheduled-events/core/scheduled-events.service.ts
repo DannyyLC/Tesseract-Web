@@ -19,6 +19,7 @@ import { getPlanLimits } from '@tesseract/types';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { CloudTasksService } from '@/platform/tasks/cloud-tasks.service';
 import { resolveTimezone } from '@/platform/common/utils/resolve-timezone';
+import { describeError } from '@/platform/common/utils/error-message';
 import { parseLocalDateTime } from './event-time';
 import {
   EVENTS_EXECUTE_PATH,
@@ -492,10 +493,12 @@ export class ScheduledEventsService {
       });
       return true;
     } catch (error) {
+      // `describeError` y no solo `.message`: los errores de red de Node pueden venir sin
+      // mensaje y el motivo real (cola, credenciales, conexión) queda en su causa.
       this.logger.error(
-        `No se pudo encolar el evento ${eventId} v${version}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `No se pudo encolar el evento ${eventId} v${version} en la cola ${
+          this.settings.queue
+        }: ${describeError(error)}`,
       );
       await this.prisma.scheduledEvent.updateMany({
         where: { id: eventId, version, status: ScheduledEventStatus.QUEUED },
