@@ -55,6 +55,10 @@ export default function DashboardConversationItem({
 
   // Texto con color e ícono, sin píldora de fondo: en el listado las píldoras competían con
   // el título y se leían como botones.
+  //
+  // El estado (Activo/Cerrado) se muestra siempre; "Intervenido" va aparte, como
+  // "Seguimiento", en vez de reemplazarlo. Lo único que cambia con la intervención es el
+  // tooltip de Activo: con alguien del equipo al mando, la IA no está atendiendo.
   const getStatusConfig = (
     status: string,
     isHITL: boolean,
@@ -66,14 +70,6 @@ export default function DashboardConversationItem({
     /** Rellena el ícono con el color del texto (Activo: círculo verde lleno). */
     filled?: boolean;
   } => {
-    if (isHITL)
-      return {
-        label: t('statusIntervened'),
-        tooltip: t('statusIntervenedTitle'),
-        textColor: 'text-warning-500',
-        icon: Hand,
-      };
-
     switch (status.toUpperCase()) {
       case 'CLOSED':
         return {
@@ -86,7 +82,7 @@ export default function DashboardConversationItem({
       case 'OPEN':
         return {
           label: t('statusActiveLabel'),
-          tooltip: t('statusActiveTitle'),
+          tooltip: isHITL ? t('statusActiveIntervenedTitle') : t('statusActiveTitle'),
           textColor: 'text-success-500',
           icon: Circle,
           filled: true,
@@ -106,6 +102,17 @@ export default function DashboardConversationItem({
 
   const { updateConversation, deleteConversation } = useConversationMutations();
   const statusConfig = getStatusConfig(conversation.status, conversation.isHumanInTheLoop);
+  // Con dos o más indicadores además del estado (intervenido, seguimiento, bloqueado) el
+  // renglón se satura: el estado queda solo como ícono y su nombre pasa al tooltip.
+  const extraIndicators = [
+    conversation.isHumanInTheLoop,
+    conversation.needsFollowUp,
+    Boolean(conversation.endUserBlockedAt),
+  ].filter(Boolean).length;
+  const compactStatus = extraIndicators >= 2;
+  const statusTooltip = compactStatus
+    ? [statusConfig.label, statusConfig.tooltip].filter(Boolean).join(' — ')
+    : statusConfig.tooltip;
 
   const [isEditing, setIsEditing] = useState(false);
   const [renameValue, setRenameValue] = useState(conversation.title || '');
@@ -209,16 +216,31 @@ export default function DashboardConversationItem({
 
                   <div
                     className={`flex shrink-0 items-center gap-1 ${statusConfig.textColor}`}
-                    data-tooltip={statusConfig.tooltip}
+                    data-tooltip={statusTooltip}
+                    aria-label={compactStatus ? statusConfig.label : undefined}
                   >
                     <statusConfig.icon
                       size={12}
                       fill={statusConfig.filled ? 'currentColor' : 'none'}
                     />
-                    <span className="text-[10px] font-medium uppercase tracking-wide">
-                      {statusConfig.label}
-                    </span>
+                    {!compactStatus && (
+                      <span className="text-[10px] font-medium uppercase tracking-wide">
+                        {statusConfig.label}
+                      </span>
+                    )}
                   </div>
+
+                  {conversation.isHumanInTheLoop && (
+                    <div
+                      className="flex shrink-0 items-center gap-1 text-warning-500"
+                      data-tooltip={t('statusIntervenedTitle')}
+                    >
+                      <Hand size={12} />
+                      <span className="text-[10px] font-medium uppercase tracking-wide">
+                        {t('statusIntervened')}
+                      </span>
+                    </div>
+                  )}
 
                   {conversation.needsFollowUp && (
                     <div

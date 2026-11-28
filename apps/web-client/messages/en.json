@@ -1319,6 +1319,7 @@
     "followUpBadgeTitle": "Needs follow-up from the team",
     "statusIntervenedTitle": "A team member took control: the AI is not replying",
     "statusActiveTitle": "The AI is handling this conversation",
+    "statusActiveIntervenedTitle": "A team member is handling it: the AI is not replying",
     "statusClosedTitle": "Archived conversation: you can reopen it at any time",
     "blockedStatusTitle": "Blocked contact: their messages no longer arrive",
     "markFollowUp": "Mark for follow-up",

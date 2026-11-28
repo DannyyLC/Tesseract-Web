@@ -1319,6 +1319,7 @@
     "followUpBadgeTitle": "Requiere seguimiento del equipo",
     "statusIntervenedTitle": "Alguien del equipo tomó el control: la IA no responde",
     "statusActiveTitle": "La IA está atendiendo esta conversación",
+    "statusActiveIntervenedTitle": "Alguien del equipo la está atendiendo: la IA no responde",
     "statusClosedTitle": "Conversación archivada: puedes reabrirla cuando quieras",
     "blockedStatusTitle": "Contacto bloqueado: sus mensajes ya no llegan",
     "markFollowUp": "Marcar para seguimiento",
