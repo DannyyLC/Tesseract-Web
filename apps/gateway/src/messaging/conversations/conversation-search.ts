@@ -37,6 +37,8 @@ const icontains = (value: string) => ({ contains: value, mode: 'insensitive' as 
  *
  * - WhatsApp: el teléfono del cliente (`phoneNumberSender`, y `endUser.phoneNumber`).
  * - Messenger: el PSID (`messengerSenderId`); el nombre del remitente vive en `endUser.name`.
+ * - Telegram: el nombre en `endUser.name` y el chat id dentro de `endUser.externalId`
+ *   (`telegram:<bot>:<chatId>`, ver `telegramExternalId`); el `contains` lo encuentra.
  * - Panel: el usuario interno que la abrió (`user.name`, `user.email`).
  * - Web / API: `endUser.email` y `endUser.externalId` (el id del sistema del cliente).
  *
@@ -44,7 +46,8 @@ const icontains = (value: string) => ({ contains: value, mode: 'insensitive' as 
  * llena en los canales que la usan, así que no hace falta acotarlos por `channel`. Lo único que
  * depende de la forma del término son los campos numéricos.
  *
- * Al agregar un canal (Telegram), su identificador va en `numericFields` o en `textFields`.
+ * Al agregar un canal, su identificador va en los campos de texto o en los numéricos, y el
+ * placeholder del buscador en el front (`SEARCH_PLACEHOLDER_KEYS`) dice qué se puede buscar.
  */
 export function buildConversationSearchWhere(term: string): Prisma.ConversationWhereInput {
   const textFields: Prisma.ConversationWhereInput[] = [

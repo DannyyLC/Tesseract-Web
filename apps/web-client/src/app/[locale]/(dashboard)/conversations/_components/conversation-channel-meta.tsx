@@ -16,6 +16,8 @@ import {
 import { useTranslations } from 'next-intl';
 import type { LastMessageAuthor } from '@tesseract/types';
 import { MessengerIcon, WhatsappIcon } from '@/components/icons';
+// El mismo ícono de Telegram que usa la página del workflow (canales conectados).
+import { FaTelegram } from 'react-icons/fa6';
 
 /**
  * El chip del canal y, cuando el canal permite saberlo, quién está del otro lado.
@@ -84,6 +86,11 @@ const CHANNEL_STYLES: Record<
     labelKey: 'channelMessenger',
     chip: 'bg-[var(--brand-messenger)]/10 text-[var(--brand-messenger)]',
     icon: (size) => <MessengerIcon width={size} height={size} />,
+  },
+  TELEGRAM: {
+    labelKey: 'channelTelegram',
+    chip: 'bg-brand-telegram/10 text-brand-telegram',
+    icon: (size) => <FaTelegram size={size} />,
   },
   DASHBOARD: {
     labelKey: 'channelDashboard',

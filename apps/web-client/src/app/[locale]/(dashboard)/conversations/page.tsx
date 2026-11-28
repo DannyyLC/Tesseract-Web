@@ -26,6 +26,25 @@ import {
   type ChannelFilterGroup,
 } from '@tesseract/types';
 
+// El filtro de canal sale de CHANNEL_FILTER_GROUPS, no de una lista a mano: un grupo nuevo
+// aparece solo en el desplegable, y estos mapas lo obligan a traer etiqueta y placeholder
+// (si falta uno, no compila). Telegram se quedó fuera de la lista anterior por eso.
+const CHANNEL_GROUPS = Object.keys(CHANNEL_FILTER_GROUPS) as ChannelFilterGroup[];
+
+const CHANNEL_LABEL_KEYS = {
+  whatsapp: 'channelWhatsapp',
+  messenger: 'channelMessenger',
+  telegram: 'channelTelegram',
+  appApi: 'channelAppApi',
+} as const satisfies Record<ChannelFilterGroup, string>;
+
+const SEARCH_PLACEHOLDER_KEYS = {
+  whatsapp: 'searchPlaceholderWhatsapp',
+  messenger: 'searchPlaceholderMessenger',
+  telegram: 'searchPlaceholderTelegram',
+  appApi: 'searchPlaceholderAppApi',
+} as const satisfies Record<ChannelFilterGroup, string>;
+
 const formatNumber = (num: number): string => {
   if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
   if (num >= 1000) return `${(num / 1000).toFixed(1)}K`;
@@ -142,14 +161,11 @@ export default function ConversationsPage() {
 
   // Lo que se puede buscar depende del canal: el placeholder lo dice en vez de prometer
   // campos que ese canal no tiene.
-  const searchPlaceholder =
-    selectedChannelGroup === 'whatsapp'
-      ? t('searchPlaceholderWhatsapp')
-      : selectedChannelGroup === 'messenger'
-        ? t('searchPlaceholderMessenger')
-        : selectedChannelGroup === 'appApi'
-          ? t('searchPlaceholderAppApi')
-          : t('searchPlaceholder');
+  const searchPlaceholder = t(
+    selectedChannelGroup && isChannelFilterGroup(selectedChannelGroup)
+      ? SEARCH_PLACEHOLDER_KEYS[selectedChannelGroup]
+      : 'searchPlaceholder',
+  );
 
   // Cargar datos del Dashboard (Conversaciones)
   const {
@@ -181,11 +197,10 @@ export default function ConversationsPage() {
     { label: t('statusClosed'), value: 'CLOSED' },
   ];
 
-  const channelOptions = [
-    { label: t('channelWhatsapp'), value: 'whatsapp' satisfies ChannelFilterGroup },
-    { label: t('channelMessenger'), value: 'messenger' satisfies ChannelFilterGroup },
-    { label: t('channelAppApi'), value: 'appApi' satisfies ChannelFilterGroup },
-  ];
+  const channelOptions = CHANNEL_GROUPS.map((group) => ({
+    label: t(CHANNEL_LABEL_KEYS[group]),
+    value: group,
+  }));
 
   const interventionOptions = [
     { label: t('interventionYes'), value: 'true' },
