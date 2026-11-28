@@ -41,7 +41,7 @@ export function ResponseTimeCard() {
     });
 
   return (
-    <div className="flex flex-col rounded-2xl border border-border bg-surface">
+    <div className="flex flex-col rounded-2xl border border-border">
       <SectionTitle>{t('title')}</SectionTitle>
       <div className="space-y-4 p-5">
         {isLoading || !data ? (

@@ -301,7 +301,7 @@ export default function DashboardPage() {
       {/* ── Charts Row ─────────────────────────────────────────────────────── */}
       <div className="grid gap-6 lg:grid-cols-1">
         {/* Area chart — executions 7 days */}
-        <div className="rounded-2xl border border-border bg-surface">
+        <div className="rounded-2xl border border-border">
           <SectionTitle>{t('executions7Days')}</SectionTitle>
           <div className="p-5">
             {loading7d ? (
@@ -368,7 +368,7 @@ export default function DashboardPage() {
       {/* ── Bar Chart + Activity Feed ───────────────────────────────────────── */}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Horizontal bar — workflows breakdown */}
-        <div className="rounded-2xl border border-border bg-surface">
+        <div className="rounded-2xl border border-border">
           <SectionTitle href="/workflows" linkLabel={t('viewWorkflows')}>
             {t('workflowStatus')}
           </SectionTitle>
@@ -430,7 +430,7 @@ export default function DashboardPage() {
         {/* Top Workflows (executions:read) — ocupa la fila completa: es una lista, no una
             gráfica, y a media columna el nombre del workflow se trunca casi siempre. */}
         <PermissionGuard permissions="executions:read">
-          <div className="rounded-2xl border border-border bg-surface lg:col-span-2">
+          <div className="rounded-2xl border border-border lg:col-span-2">
             <SectionTitle>{t('topWorkflows7Days')}</SectionTitle>
             <div className="divide-y divide-border">
               {loading7d ? (
@@ -505,7 +505,7 @@ export default function DashboardPage() {
       </div>
 
       {/* ── Recent Executions Table ─────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-border bg-surface">
+      <div className="rounded-2xl border border-border">
         <SectionTitle>{t('recentExecutions')}</SectionTitle>
         {loadingExecs ? (
           <div className="p-5">
