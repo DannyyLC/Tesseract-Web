@@ -11,7 +11,6 @@ import {
   Pencil,
   Hand,
   CircleCheck,
-  CircleDot,
   Circle,
   type LucideIcon,
 } from 'lucide-react';
@@ -59,7 +58,14 @@ export default function DashboardConversationItem({
   const getStatusConfig = (
     status: string,
     isHITL: boolean,
-  ): { label: string; tooltip?: string; textColor: string; icon: LucideIcon } => {
+  ): {
+    label: string;
+    tooltip?: string;
+    textColor: string;
+    icon: LucideIcon;
+    /** Rellena el ícono con el color del texto (Activo: círculo verde lleno). */
+    filled?: boolean;
+  } => {
     if (isHITL)
       return {
         label: t('statusIntervened'),
@@ -82,7 +88,8 @@ export default function DashboardConversationItem({
           label: t('statusActiveLabel'),
           tooltip: t('statusActiveTitle'),
           textColor: 'text-success-500',
-          icon: CircleDot,
+          icon: Circle,
+          filled: true,
         };
       default:
         return {
@@ -204,7 +211,10 @@ export default function DashboardConversationItem({
                     className={`flex shrink-0 items-center gap-1 ${statusConfig.textColor}`}
                     data-tooltip={statusConfig.tooltip}
                   >
-                    <statusConfig.icon size={12} />
+                    <statusConfig.icon
+                      size={12}
+                      fill={statusConfig.filled ? 'currentColor' : 'none'}
+                    />
                     <span className="text-[10px] font-medium uppercase tracking-wide">
                       {statusConfig.label}
                     </span>
