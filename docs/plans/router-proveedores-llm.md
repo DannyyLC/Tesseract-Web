@@ -1,297 +1,333 @@
 ---
-title: 'Plan — Router propio de proveedores LLM (salir de LiteLLM)'
-description: 'Migración del motor de agentes de LiteLLM a clientes nativos por proveedor (OpenAI vía Responses API, Anthropic, Gemini) detrás de un router propio, sin romper los workflows en producción.'
+title: 'Plan — Conectores propios por proveedor LLM (eliminar LiteLLM)'
+description: 'Eliminar LiteLLM al 100% y reemplazarlo por un conector propio por proveedor (OpenAI, Anthropic, Google) sobre su SDK oficial, detrás de un router, con contrato de parámetros tipado, caché y costo exacto, sin romper los workflows en producción.'
 ---
 
-Rama: `feat/router-proveedores-llm` (sale de `develop`). Abierto el 2026-10-26.
+Rama: `feat/router-proveedores-llm` (sale de `develop`, local). Abierto el 2026-10-26; reescrito el
+2026-11-27 con la visión definitiva.
 
 Este documento es la fuente de verdad del trabajo. Si se retoma en otra sesión, empezar por
 **Estado** y **Decisiones abiertas**.
 
+## Objetivo
+
+No depender de un tercero para hablar con los proveedores. Cada proveedor trabaja distinto, así que
+cada uno tiene **su propio conector**, escrito por nosotros sobre el SDK oficial, para sacarle el
+máximo provecho: caché, `phase`, razonamiento, y lo que traigan los modelos nuevos. Cuando un modelo
+agregue una capacidad, se amplía el contrato de su proveedor con un campo opcional; nada de lo
+anterior se rompe y no hay que esperar a que una librería lo implemente.
+
+- **LiteLLM sale al 100%**: dependencia, código y comentarios. Sin camino de respaldo ni switches.
+- **Router**: resuelve modelo → proveedor → conector.
+- **Conector por proveedor**: arma la petición, maneja la caché, devuelve mensajes en el formato
+  interno del motor y el desglose exacto de tokens.
+- **Contrato tipado por proveedor**: qué parámetros acepta cada proveedor, validados al guardar el
+  workflow y consultables desde el panel.
+- **Costo exacto por ejecución**, incluyendo caché.
+- **Catálogo abierto**: cualquier modelo nuevo (ej. Gemini 4, Claude 5/5.5, GPT-6) se da de alta con
+  sus precios y capacidades, sin tocar código. Solo una capacidad nueva requiere código, y únicamente
+  en el conector de su proveedor. Dar de alta modelos concretos queda fuera de este trabajo.
+
 ## Estado
 
 - [x] Diagnóstico del duplicado en WhatsApp (ver **Antecedentes**).
-- [x] Investigación de clientes (LiteLLM vs LangChain vs SDK propio). Decisión: router propio +
-      paquetes oficiales de LangChain por proveedor.
-- [x] Rama creada.
+- [x] Rama creada y al día con `develop` (rebase del 2026-11-27).
+- [x] Visión definida: conectores propios sobre SDK oficiales, sin LiteLLM ni switches.
 - [ ] Fase 0 en adelante: nada implementado todavía.
 
-Mitigación vigente en producción: el workflow de **Autos** (agente `general`) se pasó a
-`claude-haiku-5-5` el 2026-10-26 desde el panel de super admin (sin `temperature` y sin
-`model_params`). `handoff_summarizer` sigue en `gpt-6-luna`.
+Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
+`claude-haiku-5-5` desde el 2026-10-26.
 
 ## Antecedentes
 
-### El síntoma
+Clientes de WhatsApp recibían la misma respuesta dos veces en un solo mensaje. `gpt-6-luna` escribe
+un preámbulo (`phase: "commentary"`) antes de la respuesta (`phase: "final_answer"`). Por **Chat
+Completions**, que es el camino de LiteLLM, a veces llegan pegados en un solo `content`: 11/20 con el
+prompt real de Autos y el loop de tools. Por la **Responses API** llegan separados (0/30).
+`claude-haiku-5-5` con el mismo prompt: 0/40.
 
-Clientes de WhatsApp recibían la misma respuesta dos veces en un solo mensaje, separadas por
-`\n`. A veces era una copia exacta y otras variaba en unas palabras ("le ayudo" / "te ayudo").
-
-### La causa (verificada con llamadas reales, prompt de Autos)
-
-- `gpt-6-luna` escribe un **preámbulo** (`phase: "commentary"`) antes de actuar y luego la
-  respuesta (`phase: "final_answer"`).
-- Por **Chat Completions**, que es lo que usamos vía LiteLLM, a veces llegan **pegados en un
-  solo `content`**: una sola choice y `finish_reason=stop`, sin tools. No hay campo que los separe.
-  OpenAI directo, sin pasar por Tesseract: 3/12. Con el loop de tools del motor: 11/20 en el
-  saludo y 9/20 en "¿Sigue disponible el Versa 2024?".
-- Por **Responses API** el preámbulo llega como item aparte con `phase: "commentary"`: 0/30 pegados.
-- `claude-haiku-5-5` con el mismo prompt y el mismo loop: 0/40 duplicados.
-- No es razonamiento: el agente corría con `reasoning_effort: "none"`.
-- No es nuestro motor: `Execute` solo devuelve el último mensaje y los workers de
-  WhatsApp/Messenger solo envían ese.
-
-### Por qué no basta con "cambiar el endpoint" en LiteLLM (1.105.1)
-
-- El bridge Chat→Responses de LiteLLM **pierde `phase`** en ambas direcciones
-  ([#46483](https://github.com/BerriAI/litellm/issues/46483), abierto). El fix
-  ([PR #46895](https://github.com/BerriAI/litellm/pull/46895)) sigue abierto y sin revisión.
-- **Sin streaming**, el bridge devuelve una choice por cada mensaje y deja las tool calls en la
-  última. `ChatLiteLLM.invoke` toma `choices[0]`, así que si hay preámbulo **se pierde la tool
-  call** (`completion_extras/litellm_responses_transformation/transformation.py`,
-  `_convert_response_output_to_choices`).
-- **Con streaming**, junta los deltas de texto de todos los items en un solo `content`, sin
-  distinguir `phase` (se reproduce el duplicado). El fix
-  ([PR #41196](https://github.com/BerriAI/litellm/pull/41196)) también sigue abierto.
-- De fondo: LiteLLM normaliza todo al formato de Chat Completions, así que cualquier capacidad
-  de un proveedor que no quepa ahí (`phase`, bloques de razonamiento, caché de Anthropic,
-  thought signatures de Gemini) se pierde o llega tarde. Además decide en silencio el endpoint
-  según el nombre del modelo y los parámetros (`main.py`, `chat_rejects_function_tools`).
-  Y en octubre se publicó una versión con malware (1.107.0).
-
-### Por qué LangChain por proveedor
-
-- `langchain-openai` 1.7.2 (14-oct-2026) ya maneja `phase`. A la salida, cada bloque de texto
-  trae su `phase`. Al reenviar el historial, la vuelve a poner en el item de input
-  (`chat_models/base.py`, `_construct_lc_result_from_responses_api` y
-  `_construct_responses_api_input`). Es lo que pide la
-  [guía de OpenAI](https://developers.openai.com/api/docs/guides/reasoning): si se pierde
-  `phase`, el modelo puede tomar el preámbulo como respuesta final.
-- Es compatible con lo que ya tenemos fijado: pide `langchain-core>=1.6.10` (tenemos 1.6.12) y
-  `openai>=2.45` (tenemos 2.54). `tiktoken` ya está instalado.
-- El motor ya depende de LangChain (`AIMessage`, `ToolMessage`, `bind_tools`, `with_fallbacks`,
-  `astream_events`), así que hacerlo "a pie" obligaría a reescribir eso. Si un paquete se queda
-  atrás, se reemplaza **solo ese adaptador** por el SDK oficial.
+LiteLLM normaliza todo al formato de Chat Completions. Su bridge hacia Responses pierde `phase`
+([#46483](https://github.com/BerriAI/litellm/issues/46483); fixes
+[PR #46895](https://github.com/BerriAI/litellm/pull/46895) y
+[PR #41196](https://github.com/BerriAI/litellm/pull/41196) abiertos sin revisión), sin streaming puede
+perder la tool call, y lo que no cabe en Chat Completions (caché de Anthropic, bloques de
+razonamiento, thought signatures de Gemini) se pierde o llega tarde. En octubre además se publicó una
+versión con malware (1.107.0). Es la razón de fondo para tener conectores propios.
 
 ## Principios (qué no se puede romper)
 
-1. **Los workflows en producción no cambian.** La superficie de config sigue igual: `model`,
-   `temperature`, `max_tokens`, `fallbacks`, `max_retries`, `timeout`, `api_base` y
-   `model_params`. El catálogo `llm_models` (`supportsTemperature`, `allowedParams`) y el
-   validador del gateway siguen siendo la única barrera de parámetros.
-2. **El gateway y el motor se despliegan por separado.** Todo cambio de contrato (proto) debe ser
-   retrocompatible en ambos sentidos: motor nuevo con gateway viejo y viceversa.
-3. **Rollback sin rebuild.** Un switch por proveedor (variable de entorno del servicio de agentes,
-   p. ej. `LLM_CLIENT_OPENAI=native|litellm`) para volver a LiteLLM con solo una revisión nueva
-   de Cloud Run. LiteLLM se queda como respaldo hasta la fase final.
-4. **El costo no cambia de forma silenciosa.** Las llaves de `usage_by_model` deben seguir
-   coincidiendo con `llm_models.modelName`, que es como el gateway busca precios (lote en
-   `workflows.service.ts`, `usage_by_model`).
-5. **Las fallas siguen igual.** Una falla del modelo (con reintentos y fallbacks agotados) sigue
-   saliendo como `LLMCallError` → `LLM_CALL_FAILED` → ejecución FAILED.
-6. **El motor nunca lee el formato de un proveedor directamente.** Todo pasa por la capa nueva
-   (`content` como lista de bloques, `usage`, nombres de modelo).
-7. **Seguridad igual o mejor:** las llaves solo desde Secret Manager; nada del contenido del
-   cliente en logs a nivel INFO (se conserva el patrón de `redaction.py`), y las versiones se
-   fijan con el periodo de espera habitual.
+1. **Los workflows en producción siguen funcionando** con su config actual. Lo nuevo entra como
+   campos opcionales; lo que hoy no se manda sigue sin mandarse.
+2. **Gateway y motor se despliegan por separado.** Todo cambio al proto es retrocompatible en ambos
+   sentidos. Orden de despliegue: base → gateway → motor.
+3. **Sin switches.** Lo nuevo reemplaza a LiteLLM de verdad. El rollback es la revisión anterior de
+   Cloud Run del servicio de agentes.
+4. **El costo nunca sale en 0 en silencio.** Las llaves de `usage_by_model` son el nombre del modelo
+   **configurado** que respondió (también si respondió un fallback), nunca el snapshot fechado que
+   devuelva el proveedor.
+5. **Las fallas siguen igual**: reintentos y fallbacks agotados → `LLMCallError` → `LLM_CALL_FAILED`
+   → ejecución FAILED. Cada conector traduce sus propias excepciones a `LLMCallError`.
+6. **El motor nunca lee el formato de un proveedor.** Todo pasa por el router y el formato interno.
+7. **Seguridad igual o mejor**: llaves solo desde Secret Manager; nada del contenido del cliente en
+   logs a nivel INFO (patrón de `redaction.py`); versiones fijadas con el periodo de espera habitual.
 
-## Fase 0 — Preparación
+## Arquitectura
 
-- [ ] Elegir versiones de `langchain-anthropic` y `langchain-google-genai` que sean compatibles
-      con `langchain-core` 1.6.12 (fijado `<1.6.13` en `pyproject.toml`) y tengan al menos
-      3 días publicadas. Revisar el `requires_dist` en PyPI antes de agregarlas, como se hizo
-      con `langchain-openai`.
-- [ ] Agregar `langchain-openai==1.7.2` (o la que corresponda en ese momento) y las dos
-      anteriores con tope en `pyproject.toml`; `poetry lock`; reconstruir la imagen.
-- [ ] Gemini: crear el secreto (`GOOGLE_API_KEY` o `GEMINI_API_KEY`, según lo que lea el
-      paquete) en Secret Manager y agregarlo a `--set-secrets` del servicio de agentes en
-      `infrastructure/gcp/cloudbuild.yaml` (hoy solo pasa `ANTHROPIC_API_KEY` y `OPENAI_API_KEY`).
-      Agregarlo también a `core/env_validation.py` y a `.env` local.
-- [ ] Gemini no existe en el catálogo `llm_models`: hoy solo hay `gpt-6-luna`, `gpt-6.1-sol`,
-      `gpt-5.4-mini`, `gpt-5.6-luna`, `claude-haiku-5-5`, `claude-sonnet-5-5` y
-      `claude-opus-5-5` (los `provider: 'google'` del seed son **tools**). Definir modelos,
-      precios, `contextWindow`, `supportsTemperature` y `allowedParams`, en el seed y en la
-      base de producción (migración o alta por panel).
+```
+gateway ──AgentConfig(provider, model, params tipados)──▶ motor
+                                                          │
+                                                   core/llm/router.py
+                                          ┌───────────────┼───────────────┐
+                                   openai/connector  anthropic/connector  google/connector
+                                   (SDK openai,      (SDK anthropic)      (SDK google-genai)
+                                    Responses API)
+```
 
-## Fase 1 — Pruebas de contrato (antes de tocar el motor)
+- **Formato interno**: el motor sigue usando los mensajes de `langchain-core` (`AIMessage`,
+  `ToolMessage`, `content` como lista de bloques). LangChain queda solo como formato y como base de
+  LangGraph; **no** se usan `langchain-openai`, `langchain-anthropic` ni `langchain-google-genai`.
+  Cada conector implementa `BaseChatModel` (`_agenerate`, `_astream`, `bind_tools`) sobre el SDK
+  oficial, para que los grafos, `with_fallbacks` y `astream_events` no cambien.
+- **Router** (`core/llm/router.py`): recibe el `provider` del catálogo y devuelve el conector. Error
+  explícito si el proveedor no existe; nunca adivina por el nombre del modelo salvo en la
+  compatibilidad con un gateway viejo (ver Fase 1).
+- **Conector**: tres responsabilidades y ninguna más:
+  1. Traducir `AgentConfig` + parámetros tipados a la petición nativa.
+  2. Traducir la respuesta nativa al formato interno, conservando lo que el round-trip necesita
+     (`phase`, bloques de razonamiento, thought signatures) dentro del loop.
+  3. Normalizar el uso a un desglose común (abajo).
+- **`visible_text(msg)`**: el único lugar que decide qué texto ve el cliente. Concatena solo bloques
+  de texto final y excluye `commentary`, razonamiento y bloques que no sean texto.
 
-Lo primero es una línea base medida con LiteLLM, para compararla contra lo nuevo.
+### Desglose de uso y costo
 
-- [ ] `apps/agents/scripts/contract_models.py`: reemplaza/extiende `scripts/smoke_models.py`.
-      Llama a los proveedores reales por el **mismo camino que el motor** (`registry`) y cuesta
-      centavos, así que no corre en CI. Por cada combinación de modelo y parámetros mide:
-  - **Duplicado** en el texto visible: dos líneas con similitud mayor a 0.8 (`difflib`), o la
-    primera mitad repetida en la segunda. Así se midió el 11/20 de arriba.
-  - **Tool calling** en el loop completo: pide la tool, recibe el resultado y responde texto.
-  - **Respuesta vacía**: la tool call no puede perderse ni el texto quedar en blanco.
-  - **Uso de tokens** presente y **`model_name` que coincida con el catálogo**.
-  - **Round-trip**: un segundo turno con historial que incluya preámbulos y tool calls.
-- [ ] Casos mínimos, que son las configuraciones vivas hoy (de `smoke_models.py`): RGM
-      especialistas (`gpt-5.6-luna`, `reasoning_effort: none`, temp 1), RGM router
-      (`gpt-5.4-mini`, temp 0), plantillas (`gpt-6-luna`, temp 1, **sin** `reasoning_effort`),
-      Autos (`claude-haiku-5-5` sin temp), y los mismos con tools.
-- [ ] Prompts reales: usar los system prompts de los workflows en producción (como `autos.json`)
-      con tools simuladas, no prompts de juguete. El duplicado solo apareció con el prompt real.
-- [ ] Correr la línea base con LiteLLM y guardar los números en este documento.
+Cada proveedor cuenta distinto, y ese conocimiento vive en el conector:
 
-## Fase 2 — Capa de proveedores (`apps/agents/src/core/llm/`)
+| | Entrada | Caché leída | Caché escrita | Salida |
+|---|---|---|---|---|
+| OpenAI | `input_tokens` **incluye** `cached_tokens` | `cached_tokens` | no se cobra | `output_tokens` (incluye razonamiento) |
+| Anthropic | `input_tokens` **excluye** la caché | `cache_read_input_tokens` | `cache_creation_input_tokens` | `output_tokens` (incluye thinking) |
+| Gemini | `prompt_token_count` **incluye** `cached_content_token_count` | `cached_content_token_count` | (caché explícita; fuera de alcance) | `candidates_token_count` + `thoughts_token_count` |
 
-- [ ] **Resolución de proveedor.** Recomendado: que el gateway mande el `provider` del catálogo
-      (ver **Decisiones abiertas**). Mientras tanto, o si el campo viene vacío, inferirlo por el
-      prefijo del nombre (`gpt-`/`o` → openai, `claude-` → anthropic, `gemini-` → google), con
-      error explícito si no se reconoce, nunca un default silencioso.
-- [ ] **Constructor por proveedor**, detrás del switch `LLM_CLIENT_<PROVEEDOR>`:
-  - openai → `ChatOpenAI(use_responses_api=True, ...)`.
-  - anthropic → `ChatAnthropic(...)`.
-  - google → `ChatGoogleGenerativeAI(...)`.
-  - `litellm` → el `_build_chat_model` actual, sin cambios, como respaldo.
-- [ ] **Mapeo de parámetros** por proveedor, con pruebas unitarias para cada uno:
-  - `temperature`: solo si viene; el validador ya bloquea los modelos que no la aceptan.
-  - `max_tokens`: Responses usa `max_output_tokens` (ChatOpenAI lo traduce; verificarlo).
-    Anthropic **exige** `max_tokens`: definir el default (¿`recommendedMaxTokens` del catálogo?).
-  - `timeout` / `request_timeout`, `max_retries`, `api_base` → `base_url`.
-  - `model_params` (hoy `reasoning_effort`): ChatOpenAI lo convierte a
-    `reasoning: {effort}` para Responses (`base.py`, payload `reasoning_effort` → `reasoning`).
-    Ya no hace falta `allowed_openai_params`, que era específico de LiteLLM.
-  - Hoy cualquier llave de `model_params` pasa tal cual (`model_kwargs`). Decidir si cada
-    adaptador la sigue pasando así o solo las que conoce; el validador ya filtra por
-    `allowedParams`.
-- [ ] **`visible_text(msg) -> str`**: el único lugar que decide qué texto ve el cliente.
-      Acepta `content` como `str` o como lista de bloques; concatena solo los bloques `text` y
-      excluye `phase == "commentary"`, `thinking`/`reasoning` y cualquier bloque que no sea texto.
-- [ ] **Normalización de uso**: `UsageAccumulator` (`core/usage.py`) toma el modelo de
-      `response_metadata["model_name"]`. OpenAI puede devolver un snapshot fechado
-      (p. ej. `gpt-6-luna-2026-…`), que no existe en el catálogo y el costo saldría en 0.
-      La llave debe ser **el nombre configurado del modelo que respondió**, también cuando
-      respondió un fallback.
-- [ ] Anotar en `usage` los tokens cacheados (`input_token_details.cache_read`). El límite
-      conocido de `usage.py` (el caching no está modelado) se puede atender después, pero los
-      adaptadores ya deben conservar el dato.
+El conector devuelve siempre cuatro números disjuntos: `input_tokens` (sin caché),
+`cache_read_tokens`, `cache_write_tokens` y `output_tokens`. Los verificamos contra la
+documentación vigente de cada proveedor al implementar cada conector.
 
-## Fase 3 — Adaptar el motor a `content` como lista de bloques
+**Dónde se calcula el costo:** el gateway multiplica, como hoy (`LlmModelsService.calculateCost`),
+porque ahí viven los precios versionados (`effectiveFrom`/`effectiveTo`). La parte específica del
+proveedor (qué es cada token) ya quedó resuelta en el conector, así que la fórmula del gateway es la
+misma para todos:
 
-Con clientes nativos, `AIMessage.content` deja de ser siempre `str`. Puntos que hoy asumen
-string:
+```
+input × inputPrice + cacheRead × cacheReadPrice + cacheWrite × cacheWritePrice + output × outputPrice
+```
 
-- [ ] `graphs/pipeline/nodes/agent.py`: líneas ~215, ~289, ~308 y ~384 (`content =
-      response.content`, `content == final_response.content`). El texto visible, el
-      `classification_pattern` y el `output_variable` deben salir de `visible_text()`.
-      El `AIMessage` original, con sus bloques y su `phase`, se conserva **dentro del loop**
-      para que el round-trip de `phase` funcione. Hacia el historial y la salida solo va el texto.
-- [ ] `core/message_utils.py`, `convert_langchain_messages_to_dict`: hoy hace `content.strip()`.
-      Usar `visible_text()`. Un `AIMessage` con tool calls y solo preámbulo **no** debe salir como
-      mensaje del asistente.
-- [ ] `graphs/sequential_agent.py:151,158`, `graphs/router_agent.py:130`,
-      `graphs/supervisor_agent.py:230`, `graphs/pipeline/nodes/synthesizer.py` (revisar) y los
-      `specialist_outputs` de las ramas paralelas.
-- [ ] **Historial entre turnos.** De la base vuelve texto plano (`convert_message_history_to_langchain`).
-      Para OpenAI, marcar esas respuestas pasadas como `final_answer` al armar el input. Para eso
-      hay que construir el `AIMessage` con un bloque de texto que lleve `phase`; verificar cómo
-      lo serializa `_construct_responses_api_input` cuando el mensaje no trae `id`.
-- [ ] **Fallbacks entre proveedores** (`registry.chain_fallbacks` → `with_fallbacks`): si el
-      principal es OpenAI y el fallback es Claude, el fallback recibe bloques con formato de
-      OpenAI (los `function_call` del loop y `phase`). Normalizar el historial al formato estándar
-      de `langchain-core` (`content_blocks`) o a texto + tool calls antes de cruzar de proveedor.
-      Probar con un fallback forzado (el principal con una llave inválida).
+## Fase 0 — Catálogo de modelos (base de datos)
 
-## Fase 4 — OpenAI por Responses API
+Hoy `llm_models` tiene `inputPricePer1m`, `outputPricePer1m`, `contextWindow`,
+`recommendedMaxTokens`, `supportsTemperature` y `allowedParams`. Faltan:
 
-- [ ] `store`: decidir si se manda `store=False`. Política de datos: con `store=False` no se
-      puede usar `previous_response_id` y, si `reasoning_effort` no es `none`, hay que pedir
-      `include=["reasoning.encrypted_content"]` y reenviar esos items.
-- [ ] Verificar en vivo, con el prompt de Autos y `gpt-6-luna`, que el texto visible no duplique
-      y que la tool call no se pierda. El script de prueba ya estaba escrito, pero el sistema
-      de permisos lo bloqueó por correr un paquete descargado sin instalar; correrlo una vez
-      instalado en la rama.
-- [ ] Probar `gpt-5.4-mini` (RGM router, temp 0, sin tools), `gpt-5.6-luna` y `gpt-6.1-sol`.
-- [ ] Revisar que `classification_pattern` (router del RGM) siga extrayendo los intents. Debe
-      correr sobre el texto visible, no sobre el preámbulo.
+- [ ] `supportsPromptCache Boolean @default(false)`: el modelo tiene precio de caché.
+- [ ] `cacheReadPricePer1m Decimal? @db.Decimal(19, 6)`.
+- [ ] `cacheWritePricePer1m Decimal? @db.Decimal(19, 6)`: TTL de 5 minutos en Anthropic. En OpenAI
+      queda en NULL (no se cobra). Si algún día se usa el TTL de 1 hora, se agrega su precio aparte.
+- [ ] `maxOutputTokens Int` (obligatorio): tope de salida del modelo (ver **Tokens**). Todos los
+      modelos lo tienen; si en algún caso no se conoce, se usa `contextWindow`. Siempre está en el
+      catálogo y el conector decide si lo usa. La migración rellena los modelos existentes con su
+      valor real (o `contextWindow` como último recurso) antes de volver la columna `NOT NULL`.
+- [ ] Validación del DTO de alta y de `supersede-pricing`: si `supportsPromptCache` es true, exigir
+      `cacheReadPricePer1m` (y `cacheWritePricePer1m` cuando el proveedor cobra la escritura); si es
+      false, rechazar esos precios.
+- [ ] `provider` validado contra los proveedores con conector (`openai`, `anthropic`, `google`).
+- [ ] Panel de super admin: los campos nuevos en el alta y la edición de modelos.
+- [ ] Migración (`--create-only`, revisar SQL) y registrarla para producción según CLAUDE.md.
 
-## Fase 5 — Anthropic nativo
+## Fase 1 — Contrato (proto)
 
-- [ ] `ChatAnthropic`: `content` en bloques (`text`, `tool_use` y, si se activa,
-      `thinking`). El texto antes de un `tool_use` es equivalente a un preámbulo: no debe llegar
-      al cliente si la iteración terminó en tool call. Ya pasa hoy, porque solo se envía el último
-      mensaje, pero hay que cubrirlo con una prueba.
-- [ ] Respetar `supportsTemperature: false` de Haiku/Sonnet/Opus 5.5 (lo valida el gateway; el
-      adaptador no debe inyectar un default).
-- [ ] Oportunidad: prompt caching (`cache_control`) para system prompts largos, como los 40 mil
-      caracteres de Autos. Es aparte de esta migración; anotarlo, no mezclarlo.
-- [ ] Repetir la prueba de Autos con Haiku por el adaptador nativo y comparar contra el 0/40 de
-      LiteLLM.
+- [ ] `AgentConfig.provider` (`string provider = 11;`), poblado por el gateway desde el catálogo.
+      Motor nuevo con gateway viejo: si viene vacío, inferir por prefijo con error explícito si no
+      se reconoce. Esa inferencia se borra en la Fase 11, cuando ambos estén desplegados.
+- [ ] Proveedor de cada fallback: hoy `fallbacks` es `repeated string`. Agregar
+      `repeated FallbackModel fallback_models` (`model`, `provider`) y dejar `fallbacks` para el
+      motor viejo durante la transición.
+- [ ] Parámetros tipados por proveedor:
+      `oneof provider_params { OpenAIParams openai = 12; AnthropicParams anthropic = 13; GoogleParams google = 14; }`.
+      Cada mensaje lleva solo campos `optional`; una capacidad nueva es un campo nuevo.
+      Primer contenido:
+  - `OpenAIParams`: `reasoning_effort`, `verbosity`, `prompt_cache_key`.
+  - `AnthropicParams`: `prompt_cache` (encender/apagar), `thinking` (si se expone).
+  - `GoogleParams`: `thinking_level` o `thinking_budget`, según lo que exponga Gemini 4.
+- [ ] `model_params_json` se mantiene mientras haya motor o gateway viejo; el gateway lo deja de
+      escribir y se retira en la Fase 11.
+- [ ] `ModelUsage`: agregar `cache_read_tokens = 4` y `cache_write_tokens = 5`. Un gateway viejo los
+      ignora; un motor viejo no los manda y el gateway los toma como 0.
 
-## Fase 6 — Gemini
+## Fase 2 — Validación y descubrimiento en el gateway
 
-- [ ] Alta en el catálogo (Fase 0) y `ChatGoogleGenerativeAI`.
-- [ ] Verificar el round-trip de las **thought signatures** en function calling multi-turno
-      (Gemini las exige en el historial). Comprobar que el paquete las conserva dentro del loop.
-- [ ] Bloqueos por safety settings → respuesta vacía. Definir si eso es `LLMCallError` o un
-      mensaje vacío, porque hoy un turno vacío no manda nada al cliente.
-- [ ] Mapeo de `max_tokens` → `max_output_tokens` y de `reasoning_effort` → thinking budget o
-      level, si se expone en `allowedParams`.
+- [ ] Un esquema de parámetros por proveedor en el gateway (fuente única), espejo de los mensajes
+      del proto. `workflow-config.validator.ts` valida al guardar cada agente contra:
+      el esquema de su proveedor, `allowedParams` y `supportsTemperature` del modelo, y
+      `supportsPromptCache` para el interruptor de caché.
+- [ ] Un parámetro que el proveedor no conoce se rechaza al guardar. Si aun así llega al motor
+      (config vieja), el conector lo ignora y deja un WARNING con el nombre del parámetro, nunca su
+      valor.
+- [ ] Endpoint de super admin que devuelve, por modelo, los parámetros que acepta (tipo, valores
+      permitidos, default), para que el panel arme el formulario del agente.
+- [ ] `agents.service.ts`: mapear la config del agente a `provider` + `provider_params`.
+- [ ] Migración de datos: los `model_params` actuales de los workflows en producción se traducen al
+      parámetro tipado equivalente. Listar antes cuáles existen (consulta en Cloud SQL Studio).
 
-## Fase 7 — Streaming (prioridad baja, solo el panel interno)
+## Fase 3 — Pruebas de contrato y línea base
 
-Ningún cliente usa streaming; solo el panel de super admin (`testExecuteStream`). Lo mínimo es
-que **no se rompa**:
+- [ ] `apps/agents/scripts/contract_models.py` (reemplaza `scripts/smoke_models.py`): llama a los
+      proveedores reales por el mismo camino que el motor; cuesta centavos y no corre en CI. Por cada
+      configuración mide: duplicado en el texto visible, tool calling en el loop completo, respuesta
+      vacía, desglose de uso presente y llave de modelo igual al catálogo, y round-trip de un segundo
+      turno con historial que incluya preámbulos y tool calls.
+- [ ] Configuraciones: las vivas en producción (modelo + parámetros de cada agente activo, sacadas de
+      la base al momento de esta fase), con prompts reales (como `autos.json`) y tools simuladas.
+- [ ] Línea base con LiteLLM antes de quitarlo; guardar los números aquí.
 
-- [ ] `grpc_servicer.py` `ExecuteStream`: `chunk.content` puede llegar como lista de bloques.
-      Hay que extraer el texto y saltar los bloques `commentary`, o el proto revienta al mandar
-      una lista en `content`.
-- [ ] Bug conocido, independiente del proveedor: se transmiten los tokens de **todas** las
-      llamadas al LLM, incluido el texto de una iteración que terminó en tool call, y el gateway
-      los concatena (`assistantMessageBuilder` en `workflows.service.ts`). Por eso el panel
-      muestra duplicados que WhatsApp no. Arreglo propuesto: retener los tokens por `run_id` y
-      emitirlos en `on_chat_model_end` solo si no hubo tool calls. Opcional.
+## Fase 4 — Núcleo del motor (`apps/agents/src/core/llm/`)
 
-## Fase 8 — Rollout
+- [ ] Interfaz común del conector y `router.py`; `tools/registry.py` (`get_llm`,
+      `_build_chat_model`, `get_fallback_llms`, `chain_fallbacks`) pasa a usar el router.
+- [ ] `visible_text()` y adaptar los puntos que hoy asumen `content: str`:
+      `graphs/pipeline/nodes/agent.py` (texto visible, `classification_pattern`, `output_variable`),
+      `core/message_utils.py` (`convert_langchain_messages_to_dict`: un `AIMessage` con tool calls y
+      solo preámbulo no sale como mensaje), `graphs/sequential_agent.py`, `graphs/router_agent.py`,
+      `graphs/supervisor_agent.py`, `graphs/pipeline/nodes/synthesizer.py` y los
+      `specialist_outputs` de las ramas paralelas. El `AIMessage` original se conserva dentro del
+      loop; al historial y a la salida solo va el texto visible.
+- [ ] Historial entre turnos: de la base vuelve texto plano; cada conector lo marca como respuesta
+      final según su proveedor (en OpenAI, `phase: "final_answer"`).
+- [ ] Fallbacks entre proveedores: antes de cruzar de proveedor, el historial del loop se normaliza
+      a texto + tool calls en formato interno, sin bloques propios del proveedor anterior. Probar con
+      el principal forzado a fallar (llave inválida).
+- [ ] `UsageAccumulator` (`core/usage.py`): acumula los cuatro números por modelo configurado y
+      actualiza su docstring (el límite de la caché deja de existir).
+- [ ] Mapeo de comunes por conector, con pruebas unitarias: `temperature` (solo si viene),
+      `max_tokens`, `timeout`, `max_retries` (reintentos propios, no los del SDK duplicados),
+      `api_base`.
 
-- [ ] Suite del motor con pytest desde `apps/agents` (`.venv/bin/python -m pytest`; hoy 385 tests). Ajustar `tests/test_registry.py` y
-      `tests/test_llm_failures.py`, que parchean `ChatLiteLLM`.
-- [ ] Pruebas de contrato (Fase 1) en verde para todas las configuraciones vivas, comparadas
-      contra la línea base.
-- [ ] Escenarios en el panel con cada workflow de cliente (Autos, RGM y plantillas): asesor,
-      cliente fuera de Aguascalientes, citas y que no diga "tienda" (ver las reglas de RGM).
-- [ ] Desplegar primero con todos los switches en `litellm` (sin cambio de comportamiento),
-      luego `LLM_CLIENT_OPENAI=native`. Vigilar: ejecuciones FAILED/`LLM_CALL_FAILED`, costo por
-      ejecución (que no salga en 0), duplicados y respuestas vacías. Después Anthropic y luego
-      Gemini.
+## Fase 5 — Conector OpenAI (Responses API)
+
+- [ ] SDK `openai` (ya instalado, 2.54), `client.responses.create`.
+- [ ] `store=False`: OpenAI no guarda las conversaciones; mandamos el historial completo en cada
+      llamada. Si `reasoning_effort` no es `none`, pedir `include=["reasoning.encrypted_content"]` y
+      reenviar esos items dentro del loop.
+- [ ] `phase` en la salida y de vuelta en el input.
+- [ ] Caché automática: no se apaga. `prompt_cache_key` opcional para mejorar el acierto.
+- [ ] Verificar con el prompt de Autos y `gpt-6-luna`: sin duplicados y sin tool calls perdidas.
+
+## Fase 6 — Conector Anthropic
+
+- [ ] SDK `anthropic`, Messages API.
+- [ ] Caché: **apagada por defecto**; si el agente no manda `prompt_cache`, no se marca nada.
+      Encendida: `cache_control` en system prompt y tools (y, a evaluar, en el último turno del
+      historial).
+- [ ] `max_tokens` obligatorio (ver **Tokens**). Sin `temperature` en los modelos que no la aceptan.
+- [ ] El texto antes de un `tool_use` es un preámbulo: prueba de que no llega al cliente.
+- [ ] Repetir la prueba de Autos con Haiku y comparar contra el 0/40 de LiteLLM; medir el ahorro de
+      caché con su prompt de ~40 mil caracteres.
+
+## Fase 7 — Conector Gemini
+
+- [ ] SDK `google-genai`. Secreto (`GEMINI_API_KEY` o el que lea el SDK) en Secret Manager,
+      `--set-secrets` en `infrastructure/gcp/cloudbuild.yaml`, `core/env_validation.py` y `.env`.
+- [ ] Thought signatures: conservarlas dentro del loop de function calling.
+- [ ] Bloqueo por safety → resultado `blocked` (Fase 9), no error.
+- [ ] Caché implícita (automática); la explícita (`cachedContents`, cobra almacenamiento) queda fuera.
+
+## Fase 8 — Costo en el gateway
+
+- [ ] `calculateCost` / `calculateCostBatch` con la fórmula de cuatro términos.
+- [ ] Guardar el desglose (caché leída y escrita) donde hoy se guardan los tokens de la ejecución,
+      para auditar y recalcular.
+- [ ] Analíticas: el costo cambia de techo a valor exacto; revisar que nada asuma la fórmula vieja.
+
+## Fase 9 — Bloqueos de contenido
+
+Un bloqueo de seguridad del proveedor (alguien pregunta por temas que cruzan un guardrail) **no es
+un error**: no sale como `LLMCallError` ni deja la ejecución en FAILED. Tampoco es exclusivo de
+Gemini: Anthropic tiene `stop_reason: "refusal"` y OpenAI bloques `refusal`.
+
+- [ ] Cada conector detecta el bloqueo de su proveedor y lo devuelve como resultado normalizado
+      (`blocked`, con la categoría si el proveedor la da), sin texto visible.
+- [ ] El motor lo reporta al gateway en `ExecutionMetadata` (campo nuevo, opcional).
+- [ ] El gateway responde al cliente con un mensaje configurable por workflow, con un default, igual
+      que los mensajes de formato no soportado (`media-policy.ts`, `resolveMediaPolicy`).
+- [ ] La ejecución queda marcada como bloqueada para poder verla en el panel y en analíticas.
+- [ ] **Se cobra**: descuenta créditos como cualquier ejecución y su costo se registra, porque el
+      proveedor nos cobra igual y así no hay incentivo para provocar bloqueos en serie.
+- [ ] **Se guarda**: el turno queda en el historial de la conversación (el mensaje del cliente y la
+      respuesta configurada), como cualquier ejecución.
+
+## Fase 10 — Streaming (solo el panel interno, prioridad baja)
+
+- [ ] `grpc_servicer.py` `ExecuteStream`: emitir solo texto visible; nunca una lista en `content`.
+- [ ] Opcional: retener los tokens por `run_id` y emitirlos en `on_chat_model_end` solo si no hubo
+      tool calls (el panel muestra duplicados que WhatsApp no).
+
+## Fase 11 — Rollout y eliminación de LiteLLM
+
+- [ ] Suite del motor (`.venv/bin/python -m pytest` desde `apps/agents`); reescribir
+      `tests/test_registry.py` y `tests/test_llm_failures.py`, que parchean `ChatLiteLLM`.
+- [ ] Pruebas de contrato en verde contra la línea base.
+- [ ] Escenarios en el panel con cada workflow de cliente (Autos, RGM, plantillas).
+- [ ] Quitar `litellm` de `pyproject.toml`; quitar `langchain-community` si nada más lo usa;
+      `poetry lock` y reconstruir la imagen.
+- [ ] Desplegar: migración → gateway → motor. Vigilar FAILED/`LLM_CALL_FAILED`, costo por ejecución
+      (que no salga en 0), duplicados y respuestas vacías.
+- [ ] Ya con ambos desplegados: borrar la inferencia por prefijo, `fallbacks` y
+      `model_params_json` (proto y código).
+- [ ] Actualizar `docs/architecture/agents-design.md` y CLAUDE.md si cambia el flujo para agregar
+      modelos. Archivar este plan.
 - [ ] Decidir si Autos vuelve a `gpt-6-luna` o se queda en Haiku.
 
-## Fase 9 — Limpieza
+## Tokens
 
-- [ ] Quitar LiteLLM de `pyproject.toml`, el camino `litellm` del router y los switches.
-- [ ] Actualizar `scripts/smoke_models.py` (o retirarlo a favor de `contract_models.py`), los
-      comentarios de `registry.py` que mencionan LiteLLM, `docs/architecture/agents-design.md`
-      y el CLAUDE.md si cambia el flujo para agregar modelos.
-- [ ] Mover a `docs/todo.md` lo que quede pendiente y archivar este plan.
+- **Límite de negocio** (`Workflow.maxHistoryTokens`): cuánto de la conversación se puede mandar al
+  llamar al modelo. Lo fija la categoría (`LIGHT` 50k / `STANDARD` 200k / `ADVANCED` 350k) como
+  techo; cada workflow puede tener un valor menor (`category-token-ceiling.ts`). Al pasar del 80%
+  se compacta (`compactionThresholdRatio`) y la ejecución sigue. También manda la ventana del modelo
+  si es menor (`context-window-budget.ts`). Ya existe y vive en el gateway; esta migración no lo
+  cambia, solo debe seguir funcionando igual.
+- **Salida por llamada** (`AgentConfig.max_tokens`): ya existe en el agente. Anthropic lo exige en
+  cada llamada; si el agente no lo define, se usa `llm_models.maxOutputTokens` del modelo, que
+  siempre existe.
+
+## Decisiones tomadas
+
+- Conectores propios sobre los SDK oficiales; ni LiteLLM ni los paquetes de LangChain por proveedor.
+- Sin switches ni respaldo; rollback por revisión de Cloud Run.
+- El proveedor sale del catálogo y viaja en el proto.
+- Parámetros desconocidos: se rechazan al guardar y se ignoran en runtime con WARNING.
+- El costo lo multiplica el gateway; el conector entrega el desglose exacto.
+- OpenAI con `store=False`.
+- Caché: precios en el modelo (`supportsPromptCache` + precios); el interruptor va en cada agente
+  del workflow, en el contrato de los proveedores que permiten encenderla o apagarla (hoy Anthropic).
+  En Anthropic, apagada si no se indica.
+- El límite de tokens es el de la categoría del workflow (`maxHistoryTokens` + compactación al 80%);
+  no se agrega otro presupuesto.
+- Un bloqueo de seguridad no es un error: el cliente recibe un mensaje configurable, la ejecución
+  se cobra y se guarda en el historial (Fase 9).
+- `maxOutputTokens` obligatorio en el catálogo; el conector decide si lo usa.
 
 ## Decisiones abiertas
 
-1. **¿De dónde sale el proveedor?** Recomendado: agregar `string provider = 11;` a
-   `AgentConfig` en `packages/contracts/proto/agents/v1/agents.proto`, más un mapa
-   modelo → proveedor para los `fallbacks` (que hoy son `repeated string`), poblado por el
-   gateway desde `llm_models.provider`. Alternativa: inferirlo en el motor por prefijo, como
-   LiteLLM. Con el campo explícito, el catálogo es la única fuente de verdad; la inferencia
-   queda solo como compatibilidad mientras el gateway viejo convive con el motor nuevo.
-2. **`store=False` en OpenAI** (política de retención de datos de clientes).
-3. **Modelos de Gemini** que entran al catálogo, con sus precios.
-4. **Default de `max_tokens`** para Anthropic cuando el agente no lo define.
-5. **Qué pasa con `model_params` desconocidos** en cada adaptador: pasarlos tal cual o rechazarlos.
+Ninguna por ahora.
 
-## Pendientes relacionados (fuera del alcance, no olvidar)
+## Pendientes relacionados (fuera del alcance)
 
-- **Otros clientes en `gpt-6-luna` probablemente reciben duplicados hoy.** Con el prompt de Autos
-  pasó en ~50% de los turnos. Mitigación inmediata, cliente por cliente: pasarlo a Haiku después
-  de probar sus escenarios. El arreglo de fondo es esta migración.
-- **Posible pérdida de tool calls (sin verificar en vivo; por decisión, no se toca por ahora).**
-  Un agente en `gpt-5.4+` con tools y **sin** `reasoning_effort: "none"` cae en el bridge de
-  LiteLLM. Sin streaming, `ChatLiteLLM` tomaría el preámbulo como respuesta final y no ejecutaría
-  la tool (ver **Antecedentes**). El caso "plantillas" (`gpt-6-luna` sin `reasoning_effort`) es
-  candidato. La migración lo elimina; antes de eso conviene revisar qué workflows tienen esa
-  combinación.
-- `handoff_summarizer` de Autos sigue en `gpt-6-luna`: su texto va al aviso al equipo, no al
-  cliente, pero también puede salir duplicado.
+- Otros clientes en `gpt-6-luna` probablemente reciben duplicados hoy; mitigación cliente por
+  cliente pasándolos a Haiku tras probar sus escenarios.
+- Agentes en `gpt-5.4+` con tools y sin `reasoning_effort: "none"` pueden perder la tool call por el
+  bridge de LiteLLM. Lo elimina esta migración.
+- `handoff_summarizer` de Autos sigue en `gpt-6-luna`: su texto va al aviso al equipo y también puede
+  salir duplicado.
+- Tramos de precio por longitud de contexto (algunos modelos encarecen prompts largos): modelarlos
+  cuando un modelo del catálogo los tenga.
 
 ## Referencias
 
@@ -299,9 +335,7 @@ que **no se rompa**:
 - LiteLLM: [#46483](https://github.com/BerriAI/litellm/issues/46483),
   [PR #46895](https://github.com/BerriAI/litellm/pull/46895),
   [PR #41196](https://github.com/BerriAI/litellm/pull/41196),
-  [#41109](https://github.com/BerriAI/litellm/issues/41109),
-  [PR #45660](https://github.com/BerriAI/litellm/pull/45660) (cerrado sin merge)
+  [#41109](https://github.com/BerriAI/litellm/issues/41109)
 - El mismo problema en otros clientes: [agno #10612](https://github.com/agno-agi/agno/issues/10612),
   [symfony/ai #1979](https://github.com/symfony/ai/issues/1979),
   [camunda #9346](https://github.com/camunda/connectors/issues/9346)
-- [`langchain-openai` `use_responses_api`](https://reference.langchain.com/python/langchain-openai/chat_models/base/BaseChatOpenAI/use_responses_api)
