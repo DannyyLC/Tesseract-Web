@@ -273,6 +273,7 @@ describe('ConversationsService', () => {
         messengerPageName: null,
         // Sin workflow cargado no hay zona propia ni de organización: cae al valor por defecto.
         timezone: 'UTC',
+        scheduledEventsEnabled: false,
       });
     });
 
@@ -280,16 +281,39 @@ describe('ConversationsService', () => {
       mockPrismaService.conversation.findFirst.mockResolvedValue({
         id: 'c-1',
         messages: [],
-        workflow: { timezone: null, organization: { timezone: 'America/Mexico_City' } },
+        workflow: {
+          timezone: null,
+          organization: { timezone: 'America/Mexico_City' },
+          tenantTools: [],
+        },
       });
       expect((await service.findOne('org-1', 'c-1')).timezone).toBe('America/Mexico_City');
 
       mockPrismaService.conversation.findFirst.mockResolvedValue({
         id: 'c-1',
         messages: [],
-        workflow: { timezone: 'America/Bogota', organization: { timezone: 'America/Mexico_City' } },
+        workflow: {
+          timezone: 'America/Bogota',
+          organization: { timezone: 'America/Mexico_City' },
+          tenantTools: [],
+        },
       });
       expect((await service.findOne('org-1', 'c-1')).timezone).toBe('America/Bogota');
+    });
+
+    it('indica si el workflow tiene la tool de eventos programados', async () => {
+      const withTools = (tenantTools: { id: string }[]) =>
+        mockPrismaService.conversation.findFirst.mockResolvedValue({
+          id: 'c-1',
+          messages: [],
+          workflow: { timezone: null, organization: { timezone: 'UTC' }, tenantTools },
+        });
+
+      withTools([{ id: 'tool-1' }]);
+      expect((await service.findOne('org-1', 'c-1')).scheduledEventsEnabled).toBe(true);
+
+      withTools([]);
+      expect((await service.findOne('org-1', 'c-1')).scheduledEventsEnabled).toBe(false);
     });
 
     it('should expose the end user phone number when present', async () => {

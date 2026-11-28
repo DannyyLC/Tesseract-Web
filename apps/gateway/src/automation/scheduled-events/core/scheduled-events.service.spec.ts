@@ -52,6 +52,8 @@ describe('ScheduledEventsService', () => {
       conversation: {
         findFirst: jest.fn().mockResolvedValue({ id: CONV, workflowId: 'wf-1', status: 'ACTIVE' }),
       },
+      // Por defecto el workflow tiene la tool de eventos.
+      tenantTool: { count: jest.fn().mockResolvedValue(1) },
       scheduledEvent: {
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn(),
@@ -160,6 +162,20 @@ describe('ScheduledEventsService', () => {
         status: 'CLOSED',
       });
       await expect(create(3 * 60 * MINUTE)).rejects.toThrow(ConflictException);
+    });
+
+    it('no programa si el workflow no tiene la tool de eventos (409, no FAILED al ejecutar)', async () => {
+      tx.tenantTool.count.mockResolvedValue(0);
+      await expect(create(3 * 60 * MINUTE)).rejects.toThrow(ConflictException);
+      expect(tx.tenantTool.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          organizationId: ORG,
+          deletedAt: null,
+          toolCatalog: { toolName: 'scheduled_events' },
+          workflows: { some: { id: 'wf-1' } },
+        }),
+      });
+      expect(tx.scheduledEvent.create).not.toHaveBeenCalled();
     });
 
     it('rechaza notas demasiado largas y tolerancias fuera de rango', async () => {

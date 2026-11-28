@@ -256,6 +256,7 @@ export class ConversationsController {
       endUserBlockedAt: conversation.endUserBlockedAt ?? null,
       endUserBlockedReason: conversation.endUserBlockedReason ?? null,
       timezone: conversation.timezone,
+      scheduledEventsEnabled: conversation.scheduledEventsEnabled,
       messages: conversation.messages.map((msg) => ({
         id: msg.id,
         role: msg.role,

@@ -668,22 +668,27 @@ export default function WorkflowChatPage() {
                         )}
 
                         {/* Eventos programados: seguimientos y recordatorios del agente o del
-                            equipo. VIEWER los ve; OWNER y ADMIN los gestionan. */}
-                        <PermissionGuard permissions="scheduled_events:read">
-                          <button
-                            onClick={() => setIsEventsOpen(true)}
-                            className={`flex items-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-medium transition-colors lg:px-3 ${
-                              liveEventsCount > 0
-                                ? 'border border-accent text-accent hover:bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]'
-                                : 'bg-surface-secondary text-text-tertiary hover:bg-surface-elevated'
-                            }`}
-                            data-tooltip={tEvents('headerButtonTitle')}
-                          >
-                            <CalendarClock size={13} className="shrink-0" />
-                            <span className="hidden lg:inline">{tEvents('headerButton')}</span>
-                            {liveEventsCount > 0 && <span>{liveEventsCount}</span>}
-                          </button>
-                        </PermissionGuard>
+                            equipo. VIEWER los ve; OWNER y ADMIN los gestionan. Sin la
+                            herramienta en el workflow no se ofrece, salvo que ya haya eventos
+                            que ver (de antes de quitarla). */}
+                        {(conversationData.scheduledEventsEnabled ||
+                          conversationEvents.length > 0) && (
+                          <PermissionGuard permissions="scheduled_events:read">
+                            <button
+                              onClick={() => setIsEventsOpen(true)}
+                              className={`flex items-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-medium transition-colors lg:px-3 ${
+                                liveEventsCount > 0
+                                  ? 'border border-accent text-accent hover:bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]'
+                                  : 'bg-surface-secondary text-text-tertiary hover:bg-surface-elevated'
+                              }`}
+                              data-tooltip={tEvents('headerButtonTitle')}
+                            >
+                              <CalendarClock size={13} className="shrink-0" />
+                              <span className="hidden lg:inline">{tEvents('headerButton')}</span>
+                              {liveEventsCount > 0 && <span>{liveEventsCount}</span>}
+                            </button>
+                          </PermissionGuard>
+                        )}
 
                         {/* Seguimiento: se levanta solo desde el workflow, pero el
                             boton va siempre visible para poder apagarlo cuando ya se
@@ -1270,6 +1275,7 @@ export default function WorkflowChatPage() {
             onClose={() => setIsEventsOpen(false)}
             canManage={canManageEvents}
             isClosed={conversationData?.status === 'CLOSED'}
+            toolEnabled={conversationData?.scheduledEventsEnabled ?? false}
             timezone={conversationData?.timezone ?? DEFAULT_TIMEZONE}
           />
 

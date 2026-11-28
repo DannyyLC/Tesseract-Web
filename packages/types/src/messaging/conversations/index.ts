@@ -132,6 +132,11 @@ export interface ConversationDetailDto {
    * eventos programados se eligen y se muestran en esta zona, no en la del navegador.
    */
   timezone: string;
+  /**
+   * El workflow tiene la herramienta de eventos programados. Sin ella no se pueden programar
+   * (el gateway responde 409) y el panel esconde la opción.
+   */
+  scheduledEventsEnabled: boolean;
   messages: Message[];
 }
 

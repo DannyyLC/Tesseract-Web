@@ -22,5 +22,6 @@ export class ConversationDetailDto implements IConversationDetailDto {
   endUserBlockedAt: Date | null;
   endUserBlockedReason: string | null;
   timezone: string;
+  scheduledEventsEnabled: boolean;
   messages: ConversationMessageDto[];
 }

@@ -40,6 +40,11 @@ interface ConversationEventsModalProps {
   /** En una conversación cerrada no se programan eventos. */
   isClosed: boolean;
   /**
+   * El workflow tiene la herramienta de eventos programados. Sin ella el gateway rechaza el
+   * alta (409); se siguen viendo los eventos que ya existan, pero no se crean nuevos.
+   */
+  toolEnabled: boolean;
+  /**
    * Zona IANA del workflow. Las fechas se eligen y se muestran en ella, no en la del navegador:
    * "14:00" son las 14:00 del workflow, esté donde esté quien agenda.
    */
@@ -201,6 +206,7 @@ export default function ConversationEventsModal({
   onClose,
   canManage,
   isClosed,
+  toolEnabled,
   timezone,
 }: ConversationEventsModalProps) {
   const t = useTranslations('ScheduledEvents');
@@ -243,7 +249,7 @@ export default function ConversationEventsModal({
   const maxNoteLength = limits?.maxNoteLength ?? 1000;
   const featureOff = !!limits && limits.maxPendingPerConversation <= 0;
   const atLimit = !!limits && live.length >= limits.maxPendingPerConversation;
-  const canCreate = canManage && !featureOff && !isClosed && !atLimit;
+  const canCreate = canManage && !featureOff && toolEnabled && !isClosed && !atLimit;
   /** Sin eventos pendientes el formulario de crear es lo único que hay: se muestra directo. */
   const showCreateInline = canCreate && live.length === 0;
   const showCreateForm = canCreate && (showCreateInline || mode.kind === 'create');
@@ -436,10 +442,13 @@ export default function ConversationEventsModal({
           </>
         )}
 
-        {canManage && !featureOff && isClosed && (
+        {canManage && !featureOff && !toolEnabled && (
+          <p className="text-sm text-text-tertiary">{t('toolMissing')}</p>
+        )}
+        {canManage && !featureOff && toolEnabled && isClosed && (
           <p className="text-sm text-text-tertiary">{t('closedConversation')}</p>
         )}
-        {canManage && !featureOff && !isClosed && atLimit && (
+        {canManage && !featureOff && toolEnabled && !isClosed && atLimit && (
           <p className="text-sm text-text-tertiary">{t('limitReached')}</p>
         )}
         {featureOff && <p className="text-sm text-text-tertiary">{t('notInPlan')}</p>}

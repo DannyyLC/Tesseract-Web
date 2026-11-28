@@ -1374,6 +1374,7 @@
     "deleteError": "The event could not be deleted.",
     "limitReached": "This conversation already has the maximum pending events. Edit or delete one to schedule another.",
     "closedConversation": "The conversation is closed: events can't be scheduled on it.",
+    "toolMissing": "This conversation’s workflow doesn’t have the scheduled events tool. Enable it on the workflow to schedule events.",
     "notInPlan": "Your plan doesn't include scheduled events.",
     "createdByAgent": "Scheduled by the agent",
     "createdByUser": "Scheduled by a person",

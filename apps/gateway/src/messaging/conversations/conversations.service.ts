@@ -38,6 +38,7 @@ import { messengerExternalId } from '@/platform/common/utils/messenger-external-
 import { telegramExternalId } from '@/platform/common/utils/telegram-external-id';
 import { normalizePhone } from '@/platform/common/utils/normalize-phone';
 import { resolveTimezone } from '@/platform/common/utils/resolve-timezone';
+import { SCHEDULED_EVENTS_TOOL_NAME } from '@/automation/scheduled-events/core/scheduled-events.constants';
 import { KmsService } from '@/automation/tools/core/kms.service';
 import { firstValueFrom } from 'rxjs';
 
@@ -752,7 +753,19 @@ export class ConversationsService {
           select: { phoneNumber: true, name: true, blockedAt: true, blockedReason: true },
         },
         messengerConfig: { select: { pageName: true } },
-        workflow: { select: { timezone: true, organization: { select: { timezone: true } } } },
+        workflow: {
+          select: {
+            timezone: true,
+            organization: { select: { timezone: true } },
+            // Solo para saber si el workflow puede programar eventos: el panel esconde
+            // "Programar evento" si no tiene la herramienta (el gateway lo rechaza con 409).
+            tenantTools: {
+              where: { deletedAt: null, toolCatalog: { toolName: SCHEDULED_EVENTS_TOOL_NAME } },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        },
       },
     });
 
@@ -766,6 +779,7 @@ export class ConversationsService {
         conversation.workflow?.organization?.timezone,
         conversation.workflow?.timezone,
       ),
+      scheduledEventsEnabled: (conversation.workflow?.tenantTools.length ?? 0) > 0,
       endUserPhoneNumber: conversation.endUser?.phoneNumber ?? null,
       endUserName: conversation.endUser?.name ?? null,
       endUserBlockedAt: conversation.endUser?.blockedAt ?? null,

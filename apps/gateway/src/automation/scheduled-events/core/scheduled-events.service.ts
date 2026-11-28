@@ -20,7 +20,11 @@ import { PrismaService } from '@/platform/database/prisma.service';
 import { CloudTasksService } from '@/platform/tasks/cloud-tasks.service';
 import { resolveTimezone } from '@/platform/common/utils/resolve-timezone';
 import { parseLocalDateTime } from './event-time';
-import { EVENTS_EXECUTE_PATH, ScheduledEventAction } from './scheduled-events.constants';
+import {
+  EVENTS_EXECUTE_PATH,
+  SCHEDULED_EVENTS_TOOL_NAME,
+  ScheduledEventAction,
+} from './scheduled-events.constants';
 import { readScheduledEventsSettings, ScheduledEventsSettings } from './scheduled-events.settings';
 
 /** Estados de un evento que todavía puede ejecutarse. */
@@ -294,6 +298,22 @@ export class ScheduledEventsService {
       if (conversation.status === ConversationStatus.CLOSED) {
         throw new ConflictException(
           'La conversación está cerrada: no se le pueden programar eventos',
+        );
+      }
+
+      // Sin la herramienta en el workflow el evento se creaba y fallaba al ejecutarse
+      // (FAILED en el executor). Se rechaza aquí, donde quien lo programa puede corregirlo.
+      const hasTool = await tx.tenantTool.count({
+        where: {
+          organizationId: input.organizationId,
+          deletedAt: null,
+          toolCatalog: { toolName: SCHEDULED_EVENTS_TOOL_NAME },
+          workflows: { some: { id: conversation.workflowId } },
+        },
+      });
+      if (!hasTool) {
+        throw new ConflictException(
+          'El workflow de esta conversación no tiene la herramienta de eventos programados',
         );
       }
 

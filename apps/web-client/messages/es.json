@@ -1374,6 +1374,7 @@
     "deleteError": "No se pudo eliminar el evento.",
     "limitReached": "La conversación ya tiene el máximo de eventos pendientes. Edita o elimina uno para programar otro.",
     "closedConversation": "La conversación está cerrada: no se le pueden programar eventos.",
+    "toolMissing": "El workflow de esta conversación no tiene la herramienta de eventos programados. Actívala en el workflow para poder programarlos.",
     "notInPlan": "Tu plan no incluye eventos programados.",
     "createdByAgent": "Lo programó el agente",
     "createdByUser": "Lo programó una persona",
