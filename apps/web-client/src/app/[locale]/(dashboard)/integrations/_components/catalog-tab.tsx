@@ -87,10 +87,8 @@ export function CatalogTab({ onConnect }: CatalogTabProps) {
   );
 
   const handleConnectClick = (tool: GetToolsDto) => {
-    // WhatsApp Outbound is fully driven by the org's WhatsApp channel setup + the link
-    // dialog below — it never needs the generic OAuth modal. Routing it there would hit
-    // the modal's `provider !== 'none'` branch (provider is 'platform', not 'none') and
-    // send the user through a Google OAuth redirect that doesn't apply to this tool.
+    // WhatsApp Outbound se configura con el canal de WhatsApp de la organización: su
+    // diálogo vincula el número, cosa que el modal genérico no hace.
     if (tool.toolName === WHATSAPP_OUTBOUND_TOOL_NAME) {
       setWhatsappLinkModalOpen(true);
       onConnect?.(tool);

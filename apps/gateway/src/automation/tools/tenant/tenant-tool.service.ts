@@ -12,6 +12,7 @@ import {
   DashboardTenantToolDto,
   PaginatedResponse,
   WhatsappOutboundStatusDto,
+  toolRequiresCredentials,
 } from '@tesseract/types';
 import { CursorPaginatedResponseUtils } from '../../../platform/common/responses/cursor-paginated-response';
 import { PrismaService } from '../../../platform/database/prisma.service';
@@ -295,12 +296,9 @@ export class TenantToolService {
         await this.assertWorkflowsBelongToOrg([data.workflowId], organizationId);
       }
 
-      // Determine if it should be connected immediately
-      // If provider is 'none', 'custom' or empty, it doesn't need OAuth
-      const noAuthRequired =
-        !catalog.provider ||
-        catalog.provider.toLowerCase() === 'none' ||
-        catalog.provider.toLowerCase() === 'custom';
+      // Sin credenciales del cliente (none, custom, platform) nace conectada; las demás esperan
+      // al OAuth. Misma regla que el panel: `toolRequiresCredentials` (packages/types).
+      const noAuthRequired = !toolRequiresCredentials(catalog.provider);
 
       const tenantTool = await this.prismaService.tenantTool.create({
         data: {

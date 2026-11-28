@@ -240,6 +240,33 @@ describe('TenantToolService', () => {
       expect(res).toEqual(created);
     });
 
+    it.each([
+      ['platform', true],
+      ['google', false],
+    ])('provider %s nace con isConnected=%s', async (provider, connected) => {
+      mockPrismaService.toolCatalog.findUnique.mockResolvedValue({
+        provider,
+        toolName: 'scheduled_events',
+      });
+      mockPrismaService.tenantTool.findFirst.mockResolvedValue(null);
+      mockPrismaService.tenantTool.create.mockResolvedValue({ id: 'new' });
+
+      await service.createTenantTool(
+        { displayName: 'Tool', toolCatalogId: 'c1', allowedFunctions: [], workflowId: null },
+        'org-1',
+        'user-1',
+      );
+
+      expect(mockPrismaService.tenantTool.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            isConnected: connected,
+            status: connected ? 'CONNECTED' : 'DISCONNECTED',
+          }),
+        }),
+      );
+    });
+
     it('re-throws ConflictException for P2002', async () => {
       mockPrismaService.toolCatalog.findUnique.mockResolvedValue({ provider: 'none' });
       mockPrismaService.tenantTool.findFirst.mockResolvedValue(null);

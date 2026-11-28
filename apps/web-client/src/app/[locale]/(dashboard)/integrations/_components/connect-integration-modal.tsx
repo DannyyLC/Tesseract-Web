@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Loader2, KeyRound, CheckCircle2, Check } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import { useTenantToolMutations } from '@/hooks/automation/use-tenant-tools';
-import { GetToolsDto } from '@tesseract/types';
+import { GetToolsDto, toolRequiresCredentials } from '@tesseract/types';
 import { toast } from 'sonner';
 import RootApi from '@/lib/api/endpoints/root-api';
 import { DynamicIcon } from '@/components/ui/dynamic-icon';
@@ -38,6 +38,10 @@ export function ConnectIntegrationModal({
 
   const provider = catalogTool?.provider || existingToolProvider || 'none';
   const isGoogle = provider.toLowerCase() === 'google';
+  // Sin credenciales (none, custom, platform) se termina aquí mismo; solo las que piden
+  // cuenta del cliente pasan por OAuth. `platform` (eventos programados, datasets) iba a
+  // Google con un scope vacío y Google lo rechazaba.
+  const needsCredentials = toolRequiresCredentials(provider);
   const functions = catalogTool?.functions || [];
 
   useEffect(() => {
@@ -95,7 +99,7 @@ export function ConnectIntegrationModal({
       if (!tenantToolId) throw new Error('No tenant tool ID found');
 
       // Step 2: Handle Provider Auth logic
-      if (provider === 'none') {
+      if (!needsCredentials) {
         setIsSuccess(true);
         setTimeout(onClose, 2500);
       } else {
@@ -242,13 +246,13 @@ export function ConnectIntegrationModal({
                   </h4>
                   <p className="text-xs text-text-tertiary">
                     {t('providerLabel', {
-                      provider: provider === 'none' ? t('noCredentials') : provider,
+                      provider: needsCredentials ? provider : t('noCredentials'),
                     })}
                   </p>
                 </div>
               </div>
 
-              {provider !== 'none' ? (
+              {needsCredentials ? (
                 <button
                   onClick={handleConnect}
                   disabled={createTenantTool.isPending}
@@ -282,7 +286,7 @@ export function ConnectIntegrationModal({
             </div>
 
             <p className="text-center text-[11px] leading-relaxed text-text-tertiary">
-              {provider !== 'none' ? t('connectDisclaimer') : t('localIntegrationNote')}
+              {needsCredentials ? t('connectDisclaimer') : t('localIntegrationNote')}
             </p>
           </>
         )}

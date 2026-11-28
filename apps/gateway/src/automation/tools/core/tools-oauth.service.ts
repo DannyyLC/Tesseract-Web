@@ -48,6 +48,13 @@ export class ToolsOauthService {
       throw new BadRequestException('Tenant tool not found');
     }
 
+    // Solo las herramientas de Google se conectan aquí. Una de plataforma (eventos
+    // programados, datasets) no tiene scopes: la URL salía con `scope=` vacío y Google
+    // respondía "Missing required parameter: scope" frente al cliente.
+    if (tool.toolCatalog.provider?.toLowerCase() !== 'google') {
+      throw new BadRequestException('Esta integración no se conecta con una cuenta de Google');
+    }
+
     // Extraer las funciones permitidas para esta instancia específica de la herramienta
     // O si no hay filtro explícito, tomar todas las funciones del catálogo para esta tool
     const allowedFunctionNames =

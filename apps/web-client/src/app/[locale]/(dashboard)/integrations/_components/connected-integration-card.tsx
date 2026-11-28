@@ -13,7 +13,7 @@ import {
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toolCategoryLabel } from '@/lib/tool-category';
-import { DashboardTenantToolDto } from '@tesseract/types';
+import { DashboardTenantToolDto, toolRequiresCredentials } from '@tesseract/types';
 import { DynamicIcon } from '@/components/ui/dynamic-icon';
 import PermissionGuard from '@/components/auth/permission-guard';
 import { useAuth } from '@/hooks/identity/use-auth';
@@ -71,8 +71,9 @@ export function ConnectedIntegrationCard({
     year: 'numeric',
   });
 
-  const provider = tool.toolCatalog.provider || 'none';
-  const hasCredentials = provider !== 'none';
+  // Reconectar y las acciones de credenciales solo aplican a herramientas con cuenta del
+  // cliente; una de plataforma no tiene nada que reconectar.
+  const hasCredentials = toolRequiresCredentials(tool.toolCatalog.provider);
 
   // Una credencial rota es el estado más urgente del sistema: el agente ya está
   // fallando frente a un cliente. Por eso se anuncia en la card y la reconexión
