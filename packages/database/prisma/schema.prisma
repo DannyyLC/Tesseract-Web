@@ -1065,6 +1065,11 @@ model ToolFunction {
   // OAuth Scopes que esta función específica requiere
   oauthScopes String[] @default([])
 
+  // Obligatoria: la tool no funciona sin ella (eventos: `responder_evento`, la única salida del
+  // agente cuando vence un evento). El panel no la muestra para elegir y el gateway la agrega
+  // siempre a las funciones habilitadas, al crear la tool y al ejecutar cada agente.
+  isRequired Boolean @default(false)
+
   // Control de disponibilidad
   isActive Boolean @default(false) // Si está lista para uso
   isInBeta Boolean @default(false) // Si está en testing

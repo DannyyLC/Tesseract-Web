@@ -640,7 +640,10 @@ describe('WorkflowsService', () => {
           id: 'tt-ev-1',
           toolCatalog: {
             toolName: 'scheduled_events',
-            functions: [{ functionName: 'crear_evento' }, { functionName: 'responder_evento' }],
+            functions: [
+              { functionName: 'crear_evento', isRequired: false },
+              { functionName: 'responder_evento', isRequired: true },
+            ],
           },
           config: { templates: {} },
         };
@@ -700,6 +703,37 @@ describe('WorkflowsService', () => {
           const tool = payload.agent_tool_instances.agent1['tt-ev-1'];
           expect(tool.credentials.access_token).toBe('events-token');
           expect(tool.config.context_block).toBe('EVENTOS PROGRAMADOS ...');
+        });
+
+        it('responder_evento va siempre, aunque la tool o el agente la hayan quitado', async () => {
+          arrange({ id: 'conv1', isHumanInTheLoop: false });
+          prisma.workflow.findFirst = jest.fn().mockResolvedValue({
+            ...wfMock,
+            timeout: 120,
+            tenantTools: [{ ...eventsTool, allowedFunctions: ['crear_evento'] }],
+            config: {
+              ...wfMock.config,
+              agents: {
+                agent1: { model: 'gpt-4o', tools: ['tt-ev-1'] },
+                agent2: {
+                  model: 'gpt-4o',
+                  tools: [{ id: 'tt-ev-1', functions: ['crear_evento'] }],
+                },
+              },
+            },
+          });
+
+          await service.execute(orgId, wfId, { message: 'Hola' });
+
+          const payload = (mockAgentsService as any).execute.mock.calls[0][0];
+          expect(payload.agent_tool_instances.agent1['tt-ev-1'].enabled_functions).toEqual([
+            'crear_evento',
+            'responder_evento',
+          ]);
+          expect(payload.agent_tool_instances.agent2['tt-ev-1'].enabled_functions).toEqual([
+            'crear_evento',
+            'responder_evento',
+          ]);
         });
 
         it('un turno de evento no guarda mensaje del cliente ni la respuesta del agente', async () => {

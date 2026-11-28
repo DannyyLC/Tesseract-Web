@@ -149,8 +149,8 @@ DELETE FROM "tool_functions"
 WHERE "toolCatalogId" = (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'calculator')
   AND "functionName" NOT IN ('calculator', 'percentage', 'currency_convert');
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'calculator'), 'calculator', 'Calcular expresion', 'Evalua expresiones matematicas de forma segura. Soporta +, -, *, /, parentesis, decimales, modulo y potencias.', 'Calculate expression', 'Safely evaluates math expressions. Supports +, -, *, /, parentheses, decimals, modulo and powers.', 'mdi:calculator-variant-outline', 'calculation', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'calculator'), 'calculator', 'Calcular expresion', 'Evalua expresiones matematicas de forma segura. Soporta +, -, *, /, parentesis, decimales, modulo y potencias.', 'Calculate expression', 'Safely evaluates math expressions. Supports +, -, *, /, parentheses, decimals, modulo and powers.', 'mdi:calculator-variant-outline', 'calculation', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -160,12 +160,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'calculator'), 'percentage', 'Calcular porcentaje', 'Calcula el porcentaje de un valor.', 'Calculate percentage', 'Calculates the percentage of a value.', 'mdi:percent-outline', 'calculation', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'calculator'), 'percentage', 'Calcular porcentaje', 'Calcula el porcentaje de un valor.', 'Calculate percentage', 'Calculates the percentage of a value.', 'mdi:percent-outline', 'calculation', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -175,12 +176,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'calculator'), 'currency_convert', 'Convertir moneda', 'Convierte entre monedas (version mock para testing).', 'Convert currency', 'Converts between currencies (mock version for testing).', 'mdi:cash-multiple', 'conversion', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'calculator'), 'currency_convert', 'Convertir moneda', 'Convierte entre monedas (version mock para testing).', 'Convert currency', 'Converts between currencies (mock version for testing).', 'mdi:cash-multiple', 'conversion', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -190,6 +192,7 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
@@ -212,8 +215,8 @@ DELETE FROM "tool_functions"
 WHERE "toolCatalogId" = (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'human_handoff')
   AND "functionName" NOT IN ('request_human_handoff', 'activate_human_intervention');
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'human_handoff'), 'request_human_handoff', 'Solicitar intervencion humana', 'Marca la conversacion para Human in the Loop y notifica a miembros de la organizacion.', 'Request human intervention', 'Flags the conversation for Human in the Loop and notifies the organization members.', 'mdi:account-arrow-up-outline', 'escalation', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'human_handoff'), 'request_human_handoff', 'Solicitar intervencion humana', 'Marca la conversacion para Human in the Loop y notifica a miembros de la organizacion.', 'Request human intervention', 'Flags the conversation for Human in the Loop and notifies the organization members.', 'mdi:account-arrow-up-outline', 'escalation', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -223,12 +226,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'human_handoff'), 'activate_human_intervention', 'Activar intervencion humana (determinista)', 'Igual que "Solicitar intervencion humana", pero invocada desde un nodo del workflow en vez de por decision del LLM: pausa la IA de inmediato y notifica al equipo.', 'Activate human intervention (deterministic)', 'Same as "Request human intervention", but triggered from a workflow node instead of by the LLM: pauses the AI immediately and notifies the team.', 'mdi:account-arrow-up-outline', 'escalation', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'human_handoff'), 'activate_human_intervention', 'Activar intervencion humana (determinista)', 'Igual que "Solicitar intervencion humana", pero invocada desde un nodo del workflow en vez de por decision del LLM: pausa la IA de inmediato y notifica al equipo.', 'Activate human intervention (deterministic)', 'Same as "Request human intervention", but triggered from a workflow node instead of by the LLM: pauses the AI immediately and notifies the team.', 'mdi:account-arrow-up-outline', 'escalation', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -238,6 +242,7 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
@@ -260,8 +265,8 @@ DELETE FROM "tool_functions"
 WHERE "toolCatalogId" = (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'send_bulk_whatsapp')
   AND "functionName" NOT IN ('send_bulk_whatsapp');
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'send_bulk_whatsapp'), 'send_bulk_whatsapp', 'Enviar mensajes masivos', 'Envia mensajes de plantilla de WhatsApp a una lista de destinatarios. El numero remitente siempre es determinado por el sistema.', 'Send bulk messages', 'Sends WhatsApp template messages to a list of recipients. The sender number is always set by the system.', 'mdi:whatsapp', 'write', 'WARNING', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'send_bulk_whatsapp'), 'send_bulk_whatsapp', 'Enviar mensajes masivos', 'Envia mensajes de plantilla de WhatsApp a una lista de destinatarios. El numero remitente siempre es determinado por el sistema.', 'Send bulk messages', 'Sends WhatsApp template messages to a list of recipients. The sender number is always set by the system.', 'mdi:whatsapp', 'write', 'WARNING', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -271,6 +276,7 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
@@ -293,8 +299,8 @@ DELETE FROM "tool_functions"
 WHERE "toolCatalogId" = (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'http_request')
   AND "functionName" NOT IN ('http_request');
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'http_request'), 'http_request', 'Petición HTTP', 'Ejecuta una petición HTTP (GET, POST, PUT, PATCH o DELETE) contra la API configurada y devuelve la respuesta.', 'HTTP request', 'Executes an HTTP request (GET, POST, PUT, PATCH or DELETE) against the configured API and returns the response.', 'mdi:api', 'read', 'WARNING', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'http_request'), 'http_request', 'Petición HTTP', 'Ejecuta una petición HTTP (GET, POST, PUT, PATCH o DELETE) contra la API configurada y devuelve la respuesta.', 'HTTP request', 'Executes an HTTP request (GET, POST, PUT, PATCH or DELETE) against the configured API and returns the response.', 'mdi:api', 'read', 'WARNING', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -304,6 +310,7 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
@@ -326,8 +333,8 @@ DELETE FROM "tool_functions"
 WHERE "toolCatalogId" = (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'dataset')
   AND "functionName" NOT IN ('search_dataset', 'get_dataset_item', 'list_dataset_values');
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'dataset'), 'search_dataset', 'Buscar en el catalogo', 'Busca filas del catalogo combinando filtros por columna y texto libre. Devuelve el total de coincidencias y las primeras filas.', 'Search the catalog', 'Searches catalog rows combining column filters and free text. Returns the total matches and the first rows.', 'mdi:table-search', 'read', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'dataset'), 'search_dataset', 'Buscar en el catalogo', 'Busca filas del catalogo combinando filtros por columna y texto libre. Devuelve el total de coincidencias y las primeras filas.', 'Search the catalog', 'Searches catalog rows combining column filters and free text. Returns the total matches and the first rows.', 'mdi:table-search', 'read', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -337,12 +344,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'dataset'), 'get_dataset_item', 'Ver una ficha completa', 'Devuelve todos los datos de una fila del catalogo a partir de su id.', 'View a full record', 'Returns all the data of a catalog row given its id.', 'mdi:card-account-details-outline', 'read', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'dataset'), 'get_dataset_item', 'Ver una ficha completa', 'Devuelve todos los datos de una fila del catalogo a partir de su id.', 'View a full record', 'Returns all the data of a catalog row given its id.', 'mdi:card-account-details-outline', 'read', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -352,12 +360,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'dataset'), 'list_dataset_values', 'Listar valores de una columna', 'Devuelve los valores distintos de una columna con su conteo. Sirve para responder que opciones existen cuando son demasiadas para caber en la firma de la busqueda.', 'List a column''s values', 'Returns the distinct values of a column with their count. Useful to answer which options exist when there are too many to fit in the search signature.', 'mdi:format-list-bulleted', 'read', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'dataset'), 'list_dataset_values', 'Listar valores de una columna', 'Devuelve los valores distintos de una columna con su conteo. Sirve para responder que opciones existen cuando son demasiadas para caber en la firma de la busqueda.', 'List a column''s values', 'Returns the distinct values of a column with their count. Useful to answer which options exist when there are too many to fit in the search signature.', 'mdi:format-list-bulleted', 'read', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -367,6 +376,7 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
@@ -389,8 +399,8 @@ DELETE FROM "tool_functions"
 WHERE "toolCatalogId" = (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events')
   AND "functionName" NOT IN ('listar_eventos', 'crear_evento', 'editar_evento', 'eliminar_evento', 'responder_evento');
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'listar_eventos', 'Listar eventos', 'Lista los eventos pendientes de la conversacion.', 'List events', 'Lists the conversation''s pending events.', 'mdi:format-list-bulleted', 'read', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'listar_eventos', 'Listar eventos', 'Lista los eventos pendientes de la conversacion.', 'List events', 'Lists the conversation''s pending events.', 'mdi:format-list-bulleted', 'read', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -400,12 +410,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'crear_evento', 'Crear evento', 'Programa un seguimiento o recordatorio en la conversacion.', 'Create event', 'Schedules a follow-up or reminder in the conversation.', 'mdi:calendar-plus', 'write', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'crear_evento', 'Crear evento', 'Programa un seguimiento o recordatorio en la conversacion.', 'Create event', 'Schedules a follow-up or reminder in the conversation.', 'mdi:calendar-plus', 'write', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -415,12 +426,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'editar_evento', 'Editar evento', 'Cambia la fecha o la nota de un evento pendiente.', 'Edit event', 'Changes the date or the note of a pending event.', 'mdi:calendar-edit', 'write', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'editar_evento', 'Editar evento', 'Cambia la fecha o la nota de un evento pendiente.', 'Edit event', 'Changes the date or the note of a pending event.', 'mdi:calendar-edit', 'write', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -430,12 +442,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'eliminar_evento', 'Eliminar evento', 'Elimina un evento pendiente de la conversacion.', 'Delete event', 'Deletes a pending event from the conversation.', 'mdi:calendar-remove', 'delete', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'eliminar_evento', 'Eliminar evento', 'Elimina un evento pendiente de la conversacion.', 'Delete event', 'Deletes a pending event from the conversation.', 'mdi:calendar-remove', 'delete', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -445,12 +458,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'responder_evento', 'Responder evento', 'Unica salida cuando un evento despierta al agente: enviar un mensaje, llenar la plantilla o no enviar nada.', 'Answer event', 'The only output when an event wakes the agent: send a message, fill in the template or send nothing.', 'mdi:send-clock', 'write', 'SAFE', ARRAY[]::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'scheduled_events'), 'responder_evento', 'Responder evento', 'Unica salida cuando un evento despierta al agente: enviar un mensaje, llenar la plantilla o no enviar nada.', 'Answer event', 'The only output when an event wakes the agent: send a message, fill in the template or send nothing.', 'mdi:send-clock', 'write', 'SAFE', ARRAY[]::text[], true, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -460,6 +474,7 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
@@ -482,8 +497,8 @@ DELETE FROM "tool_functions"
 WHERE "toolCatalogId" = (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar')
   AND "functionName" NOT IN ('check_calendar_availability', 'create_calendar_event', 'list_calendar_events', 'update_calendar_event', 'delete_calendar_event', 'get_calendar_event_details');
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'check_calendar_availability', 'Verificar disponibilidad', 'Verifica si un horario esta disponible en el calendario.', 'Check availability', 'Checks whether a time slot is available on the calendar.', 'mdi:calendar-check-outline', 'read', 'SAFE', ARRAY['https://www.googleapis.com/auth/calendar.events.freebusy']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'check_calendar_availability', 'Verificar disponibilidad', 'Verifica si un horario esta disponible en el calendario.', 'Check availability', 'Checks whether a time slot is available on the calendar.', 'mdi:calendar-check-outline', 'read', 'SAFE', ARRAY['https://www.googleapis.com/auth/calendar.events.freebusy']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -493,12 +508,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'create_calendar_event', 'Crear evento', 'Crea un nuevo evento en Google Calendar.', 'Create event', 'Creates a new event in Google Calendar.', 'mdi:calendar-plus', 'write', 'SAFE', ARRAY['https://www.googleapis.com/auth/calendar.events']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'create_calendar_event', 'Crear evento', 'Crea un nuevo evento en Google Calendar.', 'Create event', 'Creates a new event in Google Calendar.', 'mdi:calendar-plus', 'write', 'SAFE', ARRAY['https://www.googleapis.com/auth/calendar.events']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -508,12 +524,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'list_calendar_events', 'Listar eventos', 'Lista eventos en un rango de fechas.', 'List events', 'Lists events within a date range.', 'mdi:calendar-month-outline', 'read', 'SAFE', ARRAY['https://www.googleapis.com/auth/calendar.events.readonly']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'list_calendar_events', 'Listar eventos', 'Lista eventos en un rango de fechas.', 'List events', 'Lists events within a date range.', 'mdi:calendar-month-outline', 'read', 'SAFE', ARRAY['https://www.googleapis.com/auth/calendar.events.readonly']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -523,12 +540,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'update_calendar_event', 'Actualizar evento', 'Actualiza un evento existente en Google Calendar.', 'Update event', 'Updates an existing event in Google Calendar.', 'mdi:calendar-edit', 'write', 'WARNING', ARRAY['https://www.googleapis.com/auth/calendar.events']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'update_calendar_event', 'Actualizar evento', 'Actualiza un evento existente en Google Calendar.', 'Update event', 'Updates an existing event in Google Calendar.', 'mdi:calendar-edit', 'write', 'WARNING', ARRAY['https://www.googleapis.com/auth/calendar.events']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -538,12 +556,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'delete_calendar_event', 'Eliminar evento', 'Elimina un evento de Google Calendar.', 'Delete event', 'Deletes an event from Google Calendar.', 'mdi:calendar-remove', 'delete', 'DANGER', ARRAY['https://www.googleapis.com/auth/calendar.events']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'delete_calendar_event', 'Eliminar evento', 'Elimina un evento de Google Calendar.', 'Delete event', 'Deletes an event from Google Calendar.', 'mdi:calendar-remove', 'delete', 'DANGER', ARRAY['https://www.googleapis.com/auth/calendar.events']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -553,12 +572,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'get_calendar_event_details', 'Obtener detalle de evento', 'Obtiene los detalles completos de un evento.', 'Get event details', 'Gets the full details of an event.', 'mdi:calendar-text-outline', 'read', 'SAFE', ARRAY['https://www.googleapis.com/auth/calendar.events.readonly']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_calendar'), 'get_calendar_event_details', 'Obtener detalle de evento', 'Obtiene los detalles completos de un evento.', 'Get event details', 'Gets the full details of an event.', 'mdi:calendar-text-outline', 'read', 'SAFE', ARRAY['https://www.googleapis.com/auth/calendar.events.readonly']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -568,6 +588,7 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
@@ -590,8 +611,8 @@ DELETE FROM "tool_functions"
 WHERE "toolCatalogId" = (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets')
   AND "functionName" NOT IN ('read_sheet', 'append_row', 'update_sheet_range', 'create_spreadsheet', 'add_sheet', 'delete_sheet', 'clear_sheet_range', 'format_cells');
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'read_sheet', 'Leer hoja de cálculo', 'Lee datos de una hoja de cálculo en Google Sheets.', 'Read spreadsheet', 'Reads data from a Google Sheets spreadsheet.', 'mdi:table-search', 'read', 'SAFE', ARRAY['https://www.googleapis.com/auth/spreadsheets.readonly']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'read_sheet', 'Leer hoja de cálculo', 'Lee datos de una hoja de cálculo en Google Sheets.', 'Read spreadsheet', 'Reads data from a Google Sheets spreadsheet.', 'mdi:table-search', 'read', 'SAFE', ARRAY['https://www.googleapis.com/auth/spreadsheets.readonly']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -601,12 +622,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'append_row', 'Añadir fila', 'Añade una fila al final de una hoja de cálculo.', 'Append row', 'Appends a row at the end of a spreadsheet.', 'mdi:table-row-plus-after', 'write', 'SAFE', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'append_row', 'Añadir fila', 'Añade una fila al final de una hoja de cálculo.', 'Append row', 'Appends a row at the end of a spreadsheet.', 'mdi:table-row-plus-after', 'write', 'SAFE', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -616,12 +638,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'update_sheet_range', 'Actualizar rango', 'Actualiza o sobrescribe un rango de celdas.', 'Update range', 'Updates or overwrites a range of cells.', 'mdi:table-edit', 'write', 'WARNING', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'update_sheet_range', 'Actualizar rango', 'Actualiza o sobrescribe un rango de celdas.', 'Update range', 'Updates or overwrites a range of cells.', 'mdi:table-edit', 'write', 'WARNING', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -631,12 +654,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'create_spreadsheet', 'Crear spreadsheet', 'Crea un nuevo archivo de hoja de cálculo.', 'Create spreadsheet', 'Creates a new spreadsheet file.', 'mdi:file-table-outline', 'write', 'SAFE', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'create_spreadsheet', 'Crear spreadsheet', 'Crea un nuevo archivo de hoja de cálculo.', 'Create spreadsheet', 'Creates a new spreadsheet file.', 'mdi:file-table-outline', 'write', 'SAFE', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -646,12 +670,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'add_sheet', 'Añadir pestaña', 'Añade una nueva pestaña dentro del spreadsheet.', 'Add tab', 'Adds a new tab inside the spreadsheet.', 'mdi:tab-plus', 'write', 'SAFE', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'add_sheet', 'Añadir pestaña', 'Añade una nueva pestaña dentro del spreadsheet.', 'Add tab', 'Adds a new tab inside the spreadsheet.', 'mdi:tab-plus', 'write', 'SAFE', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -661,12 +686,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'delete_sheet', 'Eliminar pestaña', 'Elimina una pestaña completa del spreadsheet.', 'Delete tab', 'Deletes an entire tab from the spreadsheet.', 'mdi:tab-remove', 'delete', 'DANGER', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'delete_sheet', 'Eliminar pestaña', 'Elimina una pestaña completa del spreadsheet.', 'Delete tab', 'Deletes an entire tab from the spreadsheet.', 'mdi:tab-remove', 'delete', 'DANGER', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -676,12 +702,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'clear_sheet_range', 'Limpiar rango', 'Limpia el contenido de un rango.', 'Clear range', 'Clears the contents of a range.', 'mdi:eraser', 'delete', 'DANGER', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'clear_sheet_range', 'Limpiar rango', 'Limpia el contenido de un rango.', 'Clear range', 'Clears the contents of a range.', 'mdi:eraser', 'delete', 'DANGER', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -691,12 +718,13 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();
 
-INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'format_cells', 'Formatear celdas', 'Aplica formatos (color, estilos, etc) a un rango.', 'Format cells', 'Applies formatting (color, styles, etc.) to a range.', 'mdi:format-paint', 'write', 'SAFE', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], true, false, now(), now())
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'google_sheets'), 'format_cells', 'Formatear celdas', 'Aplica formatos (color, estilos, etc) a un rango.', 'Format cells', 'Applies formatting (color, styles, etc.) to a range.', 'mdi:format-paint', 'write', 'SAFE', ARRAY['https://www.googleapis.com/auth/spreadsheets']::text[], false, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",
@@ -706,6 +734,7 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "category" = EXCLUDED."category",
   "dangerLevel" = EXCLUDED."dangerLevel",
   "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
   "isActive" = true,
   "isInBeta" = false,
   "updatedAt" = now();

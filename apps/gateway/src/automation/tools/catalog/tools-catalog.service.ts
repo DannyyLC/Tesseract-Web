@@ -63,6 +63,7 @@ export class ToolsCatalogService {
         isInBeta: fn.isInBeta,
         icon: fn.icon ?? '',
         dangerLevel: fn.dangerLevel ?? '',
+        isRequired: fn.isRequired,
       })),
     }));
     const paginatedTools = await CursorPaginatedResponseUtils.getInstance().build(

@@ -13,6 +13,7 @@ import {
   PaginatedResponse,
   WhatsappOutboundStatusDto,
   toolRequiresCredentials,
+  withRequiredFunctions,
 } from '@tesseract/types';
 import { CursorPaginatedResponseUtils } from '../../../platform/common/responses/cursor-paginated-response';
 import { PrismaService } from '../../../platform/database/prisma.service';
@@ -267,7 +268,11 @@ export class TenantToolService {
       // Fetch tool catalog to check provider
       const catalog = await this.prismaService.toolCatalog.findUnique({
         where: { id: data.toolCatalogId },
-        select: { provider: true, toolName: true },
+        select: {
+          provider: true,
+          toolName: true,
+          functions: { select: { functionName: true, isRequired: true } },
+        },
       });
 
       if (!catalog) {
@@ -306,8 +311,11 @@ export class TenantToolService {
           organizationId,
           toolCatalogId: data.toolCatalogId,
           // Json de Prisma: null no se acepta tal cual (sería Prisma.JsonNull); ausente o null
-          // significa "sin restricción de funciones" y se deja la columna en su default.
-          allowedFunctions: data.allowedFunctions ?? undefined,
+          // significa "sin restricción de funciones" y se deja la columna en su default. Una
+          // lista explícita siempre lleva las funciones obligatorias de la tool.
+          allowedFunctions: data.allowedFunctions
+            ? withRequiredFunctions(catalog.functions, data.allowedFunctions)
+            : undefined,
           config: data.config as Prisma.InputJsonObject | undefined,
           createdByUserId: userId,
           isConnected: noAuthRequired,

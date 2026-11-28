@@ -31,6 +31,8 @@ export type ToolFunctionSeed = {
   category: string;
   dangerLevel: 'SAFE' | 'WARNING' | 'DANGER';
   oauthScopes?: string[];
+  /** La tool no funciona sin ella: no se ofrece para elegir y siempre va habilitada. */
+  isRequired?: boolean;
 };
 
 export type ToolCatalogSeed = {
@@ -356,6 +358,7 @@ export const toolCatalogs: ToolCatalogSeed[] = [
         icon: 'mdi:send-clock',
         category: 'write',
         dangerLevel: 'SAFE',
+        isRequired: true,
       },
     ],
   },

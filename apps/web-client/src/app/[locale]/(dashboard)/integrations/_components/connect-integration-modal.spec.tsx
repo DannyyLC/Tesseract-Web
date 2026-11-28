@@ -73,6 +73,33 @@ describe('ConnectIntegrationModal', () => {
     expect(mockRedirectToGoogleAuth).not.toHaveBeenCalled();
   });
 
+  it('responder_evento no se muestra, pero siempre se manda al crear', async () => {
+    const tool = {
+      ...catalogTool('platform'),
+      functions: [
+        { id: 'f1', functionName: 'crear_evento', displayName: 'Crear evento', isRequired: false },
+        {
+          id: 'f2',
+          functionName: 'responder_evento',
+          displayName: 'Responder evento',
+          isRequired: true,
+        },
+      ],
+    } as unknown as GetToolsDto;
+    render(<ConnectIntegrationModal isOpen onClose={jest.fn()} catalogTool={tool} />);
+
+    expect(screen.getByText('Crear evento')).toBeInTheDocument();
+    expect(screen.queryByText('Responder evento')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('finishSetup'));
+
+    await waitFor(() =>
+      expect(mockCreateTenantTool).toHaveBeenCalledWith(
+        expect.objectContaining({ allowedFunctions: ['crear_evento', 'responder_evento'] }),
+      ),
+    );
+  });
+
   it('una herramienta de Google crea la instancia y redirige a OAuth', async () => {
     render(
       <ConnectIntegrationModal isOpen onClose={jest.fn()} catalogTool={catalogTool('google')} />,

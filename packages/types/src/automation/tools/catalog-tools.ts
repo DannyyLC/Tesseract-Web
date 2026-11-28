@@ -8,6 +8,8 @@ export interface ToolCatalogFunctionDto {
   isInBeta: boolean;
   icon: string;
   dangerLevel: string;
+  /** Obligatoria: no se ofrece para elegir y siempre va habilitada (ver withRequiredFunctions). */
+  isRequired: boolean;
 }
 
 export interface GetToolsDto {

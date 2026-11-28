@@ -5,7 +5,12 @@ import { useTranslations } from 'next-intl';
 import { Loader2, KeyRound, CheckCircle2, Check } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import { useTenantToolMutations } from '@/hooks/automation/use-tenant-tools';
-import { GetToolsDto, toolRequiresCredentials } from '@tesseract/types';
+import {
+  GetToolsDto,
+  toolRequiresCredentials,
+  userSelectableFunctions,
+  withRequiredFunctions,
+} from '@tesseract/types';
 import { toast } from 'sonner';
 import RootApi from '@/lib/api/endpoints/root-api';
 import { DynamicIcon } from '@/components/ui/dynamic-icon';
@@ -42,7 +47,9 @@ export function ConnectIntegrationModal({
   // cuenta del cliente pasan por OAuth. `platform` (eventos programados, datasets) iba a
   // Google con un scope vacío y Google lo rechazaba.
   const needsCredentials = toolRequiresCredentials(provider);
-  const functions = catalogTool?.functions || [];
+  // Las obligatorias (`isRequired`, p. ej. `responder_evento`) no se muestran: no hay nada
+  // que decidir sobre ellas. Se agregan al guardar y el gateway las agrega de todos modos.
+  const functions = userSelectableFunctions(catalogTool?.functions || []);
 
   useEffect(() => {
     if (isOpen) {
@@ -89,7 +96,7 @@ export function ConnectIntegrationModal({
         const created = await createTenantTool.mutateAsync({
           toolCatalogId: catalogTool.id,
           displayName: trimmed,
-          allowedFunctions: selectedFunctions,
+          allowedFunctions: withRequiredFunctions(catalogTool.functions, selectedFunctions),
         });
 
         if (!created) throw new Error('Error creating tool');

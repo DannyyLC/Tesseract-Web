@@ -63,7 +63,8 @@ import {
   WorkflowCategory as SharedWorkflowCategory,
   WorkflowMetricsDto,
   WorkflowStatsDto,
-  getWorkflowCreditCost
+  getWorkflowCreditCost,
+  withRequiredFunctions,
 } from '@tesseract/types';
 import { PassThrough, Readable } from 'stream';
 import { AgentsService } from '../agents/agents.service';
@@ -2157,6 +2158,12 @@ export class WorkflowsService {
       workflow.tenantTools,
     );
 
+    // Funciones del catálogo por tool, para respetar las obligatorias (`isRequired`) también
+    // cuando un agente define su propia lista de funciones.
+    const catalogFunctionsByTool = new Map(
+      workflow.tenantTools.map((tenantTool) => [tenantTool.id, tenantTool.toolCatalog.functions]),
+    );
+
     for (const tenantTool of workflow.tenantTools) {
       const toolId = tenantTool.id; // UUID del TenantTool
       const toolName = tenantTool.toolCatalog.toolName;
@@ -2167,10 +2174,13 @@ export class WorkflowsService {
         display_name: tenantTool.displayName,
         // Json de Prisma: la config de una tool siempre se guarda como objeto.
         config: (tenantTool.config ?? {}) as Record<string, unknown>,
-        // Priorizar el RBAC a nivel de auth (allowedFunctions)
-        enabled_functions:
+        // Priorizar el RBAC a nivel de auth (allowedFunctions). Las obligatorias van siempre,
+        // también en tools creadas antes de la regla (ver REQUIRED_TOOL_FUNCTIONS).
+        enabled_functions: withRequiredFunctions(
+          tenantTool.toolCatalog.functions,
           (tenantTool.allowedFunctions as string[] | null) ??
-          tenantTool.toolCatalog.functions.map((fn) => fn.functionName),
+            tenantTool.toolCatalog.functions.map((fn) => fn.functionName),
+        ),
         credentials: credentialsMap[toolId] ?? undefined,
       };
 
@@ -2401,7 +2411,10 @@ export class WorkflowsService {
           if (toolInstances[tool.id]) {
             filtered[tool.id] = {
               ...toolInstances[tool.id],
-              enabled_functions: tool.functions, // Override con restricciones específicas
+              // Override con restricciones específicas del agente, sin quitar las obligatorias.
+              enabled_functions: tool.functions
+                ? withRequiredFunctions(catalogFunctionsByTool.get(tool.id) ?? [], tool.functions)
+                : tool.functions,
             };
           }
         }
