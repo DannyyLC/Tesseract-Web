@@ -123,7 +123,7 @@ export function HistoryTab({ workflowId, currentVersion, hasUnsavedChanges }: Pr
               <button
                 className={btnGhost}
                 onClick={() => setDiffVersionId(v.id)}
-                title={t('compareTitle')}
+                data-tooltip={t('compareTitle')}
               >
                 <GitCompare size={13} /> {t('compare')}
               </button>

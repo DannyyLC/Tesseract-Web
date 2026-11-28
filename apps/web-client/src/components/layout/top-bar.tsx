@@ -116,7 +116,7 @@ export default function TopBar({ onMenuClick, isSidebarCollapsed }: TopBarProps)
   return (
     <>
       <header
-        className={`bg-surface/80 fixed left-0 right-0 top-0 z-30 h-16 border-b border-border backdrop-blur-xl transition-all duration-300 ${
+        className={`fixed left-0 right-0 top-0 z-30 h-16 border-b border-border bg-surface/80 backdrop-blur-xl transition-all duration-300 ${
           isSidebarCollapsed ? 'lg:left-20' : 'lg:left-[260px]'
         }`}
       >
@@ -237,7 +237,7 @@ export default function TopBar({ onMenuClick, isSidebarCollapsed }: TopBarProps)
                           {user.role}
                         </span>
                       </div>
-                      <p className="truncate text-sm text-text-secondary" title={user.email}>
+                      <p className="truncate text-sm text-text-secondary" data-tooltip={user.email}>
                         {user.email}
                       </p>
                       <p className="mt-1 text-xs text-text-tertiary">{user.organization}</p>

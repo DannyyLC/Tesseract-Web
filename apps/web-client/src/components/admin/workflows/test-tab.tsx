@@ -360,7 +360,7 @@ export function TestTab({ workflow }: Props) {
               <button
                 type="button"
                 onClick={startEditingTitle}
-                title={t('renameConversationTitle')}
+                data-tooltip={t('renameConversationTitle')}
                 className="max-w-xs truncate text-sm font-medium text-text-primary transition-opacity hover:opacity-70"
               >
                 {title || t('untitled')}
@@ -378,7 +378,7 @@ export function TestTab({ workflow }: Props) {
               type="button"
               onClick={handleReset}
               disabled={thread.length === 0 && !conversationId}
-              title={t('newTestConversation')}
+              data-tooltip={t('newTestConversation')}
               aria-label={t('newTestConversation')}
               className="flex-shrink-0 rounded-xl p-2 text-text-secondary transition-colors hover:bg-[var(--surface-tint)] hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-30"
             >
@@ -479,7 +479,7 @@ export function TestTab({ workflow }: Props) {
                 type="button"
                 onClick={dictation.start}
                 disabled={isStreaming}
-                title={t('dictateByVoice')}
+                data-tooltip={t('dictateByVoice')}
                 aria-label={t('dictateByVoice')}
                 className="flex-shrink-0 rounded-full p-2 text-text-secondary transition-colors hover:bg-[var(--surface-tint)] hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-30"
               >

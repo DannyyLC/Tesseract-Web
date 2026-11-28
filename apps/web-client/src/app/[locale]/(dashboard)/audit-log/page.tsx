@@ -273,7 +273,7 @@ export default function AuditLogPage() {
               type="button"
               onClick={() => setOnlyFailures((value) => !value)}
               aria-pressed={onlyFailures}
-              title={t('onlyFailuresHint')}
+              data-tooltip={t('onlyFailuresHint')}
               className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium transition-colors ${
                 onlyFailures
                   ? 'bg-surface-elevated text-danger shadow-sm'

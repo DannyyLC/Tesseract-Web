@@ -188,7 +188,7 @@ export function SchemaBuilder({ fields, onChange, savedFields = [] }: SchemaBuil
                     })
                   }
                   className="w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors disabled:opacity-60 sm:w-44 sm:shrink-0"
-                  title={locked ? t('typeLockedHint') : undefined}
+                  data-tooltip={locked ? t('typeLockedHint') : undefined}
                 >
                   {DATASET_FIELD_TYPES.map((type) => (
                     <option key={type} value={type}>
@@ -272,7 +272,7 @@ export function SchemaBuilder({ fields, onChange, savedFields = [] }: SchemaBuil
                           onClick={() =>
                             update(index, { formula: `${field.formula ?? ''}${ROUND_FUNCTION}()` })
                           }
-                          title={t('formulaRoundTitle')}
+                          data-tooltip={t('formulaRoundTitle')}
                           className="rounded-md border border-border px-2 py-0.5 font-mono text-xs text-text-secondary transition-colors hover:border-accent hover:text-text-primary"
                         >
                           {t('formulaRoundButton')}

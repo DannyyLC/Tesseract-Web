@@ -55,7 +55,7 @@ export function PromptEditor({
             type="button"
             onClick={() => setExpanded((v) => !v)}
             className="rounded-lg p-1 text-text-secondary transition-colors hover:bg-[var(--surface-tint)] hover:text-text-primary"
-            title={expanded ? t('exitFullscreen') : t('fullscreen')}
+            data-tooltip={expanded ? t('exitFullscreen') : t('fullscreen')} aria-label={expanded ? t('exitFullscreen') : t('fullscreen')}
           >
             {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>

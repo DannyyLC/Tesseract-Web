@@ -186,7 +186,7 @@ export function ColumnFilter({ field, state }: ColumnFilterProps) {
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-label={label}
-        title={label}
+        data-tooltip={label}
         onClick={() => (isOpen ? close() : open())}
         className={`rounded-md p-1 transition-colors hover:bg-surface-secondary ${
           active ? 'text-accent' : 'text-text-tertiary'

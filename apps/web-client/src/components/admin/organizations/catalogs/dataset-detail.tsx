@@ -211,14 +211,14 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
             className={btnGhost}
             onClick={() => setIsImporting(true)}
             disabled={atRowLimit}
-            title={atRowLimit ? t('writesBlocked') : undefined}
+            data-tooltip={atRowLimit ? t('writesBlocked') : undefined}
           >
             <FileUp size={14} /> {t('import')}
           </button>
           <button
             className={btnGhost}
             disabled={exportCsv.isPending}
-            title={t('exportHint')}
+            data-tooltip={t('exportHint')}
             onClick={() =>
               exportCsv.mutate(
                 { organizationId, id: datasetId, name: dataset.name },

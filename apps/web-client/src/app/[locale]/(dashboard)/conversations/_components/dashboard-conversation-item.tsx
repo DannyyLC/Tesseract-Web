@@ -59,10 +59,11 @@ export default function DashboardConversationItem({
   const getStatusConfig = (
     status: string,
     isHITL: boolean,
-  ): { label: string; textColor: string; icon: LucideIcon } => {
+  ): { label: string; tooltip?: string; textColor: string; icon: LucideIcon } => {
     if (isHITL)
       return {
         label: t('statusIntervened'),
+        tooltip: t('statusIntervenedTitle'),
         textColor: 'text-warning-500',
         icon: Hand,
       };
@@ -71,6 +72,7 @@ export default function DashboardConversationItem({
       case 'CLOSED':
         return {
           label: t('statusClosedLabel'),
+          tooltip: t('statusClosedTitle'),
           textColor: 'text-neutral-400',
           icon: CircleCheck,
         };
@@ -78,6 +80,7 @@ export default function DashboardConversationItem({
       case 'OPEN':
         return {
           label: t('statusActiveLabel'),
+          tooltip: t('statusActiveTitle'),
           textColor: 'text-success-500',
           icon: CircleDot,
         };
@@ -164,7 +167,7 @@ export default function DashboardConversationItem({
                           onBlur={handleRename}
                           autoFocus
                           onClick={(e) => e.stopPropagation()}
-                          className="-mx-2 w-[calc(100%+1rem)] rounded-lg border border-border-hover bg-surface-secondary focus:bg-surface-elevated px-2 py-1 text-base font-semibold text-text-primary shadow-[inset_0_1px_3px_var(--shadow-sm)] outline-none transition-colors"
+                          className="-mx-2 w-[calc(100%+1rem)] rounded-lg border border-border-hover bg-surface-secondary px-2 py-1 text-base font-semibold text-text-primary shadow-[inset_0_1px_3px_var(--shadow-sm)] outline-none transition-colors focus:bg-surface-elevated"
                         />
                       </div>
                     ) : (
@@ -182,7 +185,7 @@ export default function DashboardConversationItem({
                             ? 'cursor-text transition-all duration-200 hover:border-border hover:bg-surface-secondary hover:shadow-[inset_0_1px_3px_var(--shadow-sm)]'
                             : ''
                         }`}
-                        title={canUpdate ? t('clickToEditName') : undefined}
+                        data-tooltip={canUpdate ? t('clickToEditName') : undefined}
                       >
                         <span className="truncate">
                           {conversation.title || t('untitledConversation')}
@@ -199,6 +202,7 @@ export default function DashboardConversationItem({
 
                   <div
                     className={`flex shrink-0 items-center gap-1 ${statusConfig.textColor}`}
+                    data-tooltip={statusConfig.tooltip}
                   >
                     <statusConfig.icon size={12} />
                     <span className="text-[10px] font-medium uppercase tracking-wide">
@@ -208,11 +212,11 @@ export default function DashboardConversationItem({
 
                   {conversation.needsFollowUp && (
                     <div
-                      className="bg-info/10 flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5"
-                      title={conversation.followUpReason || t('followUpBadgeTitle')}
+                      className="flex shrink-0 items-center gap-1 text-info-600"
+                      data-tooltip={conversation.followUpReason || t('followUpBadgeTitle')}
                     >
-                      <BellRing size={10} className="text-info-600" />
-                      <span className="text-[10px] font-medium uppercase tracking-wide text-info-600">
+                      <BellRing size={12} />
+                      <span className="text-[10px] font-medium uppercase tracking-wide">
                         {t('statusNeedsFollowUp')}
                       </span>
                     </div>
@@ -224,7 +228,7 @@ export default function DashboardConversationItem({
                     <div
                       className="flex shrink-0 items-center gap-1"
                       style={{ color: 'var(--badge-danger-text)' }}
-                      title={t('blockTitle')}
+                      data-tooltip={t('blockedStatusTitle')}
                     >
                       <ShieldBan size={12} />
                       <span className="text-[10px] font-medium uppercase tracking-wide">
@@ -260,7 +264,8 @@ export default function DashboardConversationItem({
                       setIsDeleteOpen(true);
                     }}
                     className="rounded-full p-2 text-text-tertiary opacity-0 transition-colors hover:bg-surface-secondary hover:text-danger group-hover:opacity-100"
-                    title={t('deleteButton')}
+                    data-tooltip={t('deleteButton')}
+                    aria-label={t('deleteButton')}
                   >
                     {deleteConversation.isPending ? (
                       <Loader2 size={14} className="animate-spin" />

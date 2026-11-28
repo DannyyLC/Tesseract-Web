@@ -82,7 +82,7 @@ export function ApiKeyRow({
           <button
             onClick={() => onEdit(apiKey)}
             className="rounded-full p-2 text-text-tertiary transition-colors hover:bg-surface-secondary hover:text-text-primary"
-            title={t('editTitle')}
+            data-tooltip={t('editTitle')} aria-label={t('editTitle')}
           >
             <Edit2 size={16} />
           </button>
@@ -92,7 +92,7 @@ export function ApiKeyRow({
           <button
             onClick={() => onDelete(apiKey)}
             className="hover:bg-danger/10 rounded-full p-2 text-text-tertiary transition-colors hover:text-danger"
-            title={t('deleteTitle')}
+            data-tooltip={t('deleteTitle')} aria-label={t('deleteTitle')}
           >
             <Trash2 size={16} />
           </button>

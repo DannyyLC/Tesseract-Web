@@ -305,7 +305,7 @@ export default function ConversationEventsModal({
               <button
                 onClick={() => setMode({ kind: 'edit', id: event.id })}
                 className="rounded-full p-1.5 text-text-tertiary transition-colors hover:bg-surface-secondary hover:text-text-primary"
-                title={t('edit')}
+                data-tooltip={t('edit')} aria-label={t('edit')}
               >
                 <Pencil size={14} />
               </button>
@@ -317,7 +317,7 @@ export default function ConversationEventsModal({
                     ? 'text-danger'
                     : 'text-text-tertiary hover:text-danger'
                 }`}
-                title={t('delete')}
+                data-tooltip={t('delete')}
               >
                 <Trash2 size={14} />
                 {confirmDeleteId === event.id && <span>{t('confirmDelete')}</span>}

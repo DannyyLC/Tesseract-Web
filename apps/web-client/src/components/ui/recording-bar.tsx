@@ -73,7 +73,7 @@ export default function RecordingBar({
         <button
           type="button"
           onClick={onCancel}
-          title={t('cancelTitle')}
+          data-tooltip={t('cancelTitle')}
           aria-label={t('cancelTitle')}
           className="flex-shrink-0 rounded-full p-2 text-text-secondary transition-colors hover:bg-surface-secondary hover:text-danger-500"
         >
@@ -100,7 +100,7 @@ export default function RecordingBar({
         <button
           type="button"
           onClick={onStop}
-          title={t('stopTitle')}
+          data-tooltip={t('stopTitle')}
           aria-label={t('stopTitle')}
           className="mr-1 flex-shrink-0 rounded-full bg-accent p-2 text-text-inverse transition-opacity hover:opacity-90"
         >

@@ -51,7 +51,6 @@ export default function BillingHero({
           label: t('statusActive'),
           color: 'bg-success-500',
           text: 'text-success-400',
-          bg: 'bg-success-500/20',
         };
       case 'PAST_DUE':
       case 'past_due':
@@ -59,7 +58,6 @@ export default function BillingHero({
           label: t('statusPastDue'),
           color: 'bg-danger',
           text: 'text-danger-400',
-          bg: 'bg-danger/20',
         };
       case 'CANCELED':
       case 'canceled':
@@ -67,14 +65,12 @@ export default function BillingHero({
           label: t('statusCanceled'),
           color: 'bg-neutral-500',
           text: 'text-neutral-400',
-          bg: 'bg-neutral-500/20',
         };
       default:
         return {
           label: s,
           color: 'bg-neutral-500',
           text: 'text-neutral-400',
-          bg: 'bg-neutral-500/20',
         };
     }
   };
@@ -142,18 +138,18 @@ export default function BillingHero({
           {/* Billing Info */}
           <div className="space-y-1">
             {cancelAtPeriodEnd ? (
-              <div className="bg-warning-500/20 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-widest text-warning-400">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-warning-400">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-warning-500" />
                 {t('pendingCancellation')}
               </div>
             ) : pendingPlanChange ? (
-              <div className="bg-info/20 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-widest text-info-400">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-info-400">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-info" />
                 {t('scheduledChange', { plan: pendingPlanChange })}
               </div>
             ) : (
               <div
-                className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-widest ${statusConfig.bg} ${statusConfig.text}`}
+                className={`inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest ${statusConfig.text}`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${statusConfig.color} animate-pulse`} />
                 {statusConfig.label}

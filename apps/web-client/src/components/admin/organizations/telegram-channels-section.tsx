@@ -198,7 +198,7 @@ export function TelegramChannelsSection({ organizationId }: Props) {
                   {isPending && (
                     <button
                       onClick={() => setConfirming({ kind: 'approve', bot })}
-                      title={t('approveTitle')}
+                      data-tooltip={t('approveTitle')} aria-label={t('approveTitle')}
                       className={`${ICON_BUTTON} text-[var(--success-text-adaptive)]`}
                     >
                       <BadgeCheck size={16} />
@@ -208,7 +208,7 @@ export function TelegramChannelsSection({ organizationId }: Props) {
                     <button
                       onClick={() => handleRegisterWebhook(bot)}
                       disabled={registerWebhook.isPending}
-                      title={t('registerWebhookTitle')}
+                      data-tooltip={t('registerWebhookTitle')} aria-label={t('registerWebhookTitle')}
                       className={ICON_BUTTON}
                     >
                       <Plug size={16} />
@@ -216,7 +216,7 @@ export function TelegramChannelsSection({ organizationId }: Props) {
                   )}
                   <button
                     onClick={() => setEditTarget(bot)}
-                    title={t('editTitle')}
+                    data-tooltip={t('editTitle')} aria-label={t('editTitle')}
                     className={ICON_BUTTON}
                   >
                     <Pencil size={16} />
@@ -225,14 +225,14 @@ export function TelegramChannelsSection({ organizationId }: Props) {
                     onClick={() =>
                       setActive.mutate({ id: bot.id, isActive: !bot.isActive }, { onError })
                     }
-                    title={bot.isActive ? t('deactivateTitle') : t('activateTitle')}
+                    data-tooltip={bot.isActive ? t('deactivateTitle') : t('activateTitle')} aria-label={bot.isActive ? t('deactivateTitle') : t('activateTitle')}
                     className={ICON_BUTTON}
                   >
                     {bot.isActive ? <PowerOff size={16} /> : <Power size={16} />}
                   </button>
                   <button
                     onClick={() => setConfirming({ kind: 'delete', bot })}
-                    title={t('deleteTitle')}
+                    data-tooltip={t('deleteTitle')} aria-label={t('deleteTitle')}
                     className="rounded-xl p-2 text-danger transition-colors hover:bg-[var(--danger-tint-hover)]"
                   >
                     <Trash2 size={16} />

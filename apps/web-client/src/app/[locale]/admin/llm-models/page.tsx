@@ -324,21 +324,21 @@ export default function LlmModelsAdminPage() {
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">
                         <button
-                          title={tt('editTitle')}
+                          data-tooltip={tt('editTitle')} aria-label={tt('editTitle')}
                           className={iconBtn}
                           onClick={() => setEditModel(m)}
                         >
                           <Pencil size={16} />
                         </button>
                         <button
-                          title={tt('changePriceTitle')}
+                          data-tooltip={tt('changePriceTitle')} aria-label={tt('changePriceTitle')}
                           className={iconBtn}
                           onClick={() => setPriceModel(m)}
                         >
                           <DollarSign size={16} />
                         </button>
                         <button
-                          title={tt('deactivateTitle')}
+                          data-tooltip={tt('deactivateTitle')} aria-label={tt('deactivateTitle')}
                           disabled={!m.isActive || deactivateModel.isPending}
                           className={iconBtnDanger}
                           onClick={() => setDeactivateModelConfirm(m)}

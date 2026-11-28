@@ -110,7 +110,7 @@ export default function LeaveOrganizationModal({
               (twoFactorEnabled && !isTwoFactorCodeComplete(code2FA))
             }
             className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-danger px-4 py-1 font-medium text-brand-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            title={
+            data-tooltip={
               confirmationText !== organizationName
                 ? t('enableButtonHint', { name: organizationName })
                 : twoFactorEnabled && !isTwoFactorCodeComplete(code2FA)

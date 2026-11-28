@@ -6,6 +6,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
 import { Toaster } from 'sonner';
+import { TooltipLayer } from '@/components/ui/tooltip-layer';
 
 const inter = Inter({
   variable: '--font-inter',
@@ -72,6 +73,7 @@ export default async function RootLayout({
         <NextIntlClientProvider messages={messages}>
           <QueryProvider>{children}</QueryProvider>
         </NextIntlClientProvider>
+        <TooltipLayer />
         <Analytics />
         <Toaster
           position="bottom-right"

@@ -214,7 +214,7 @@ export function EventsTab({ workflow }: Props) {
           <button
             className={btnGhost}
             disabled={dispatchNow.isPending}
-            title={t('dispatchHint')}
+            data-tooltip={t('dispatchHint')}
             onClick={() =>
               dispatchNow.mutate(undefined, {
                 onSuccess: (summary) =>

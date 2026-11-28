@@ -230,7 +230,7 @@ export default function ConversationChannelMeta({
       {authorStyle && (
         <span
           className="flex w-full min-w-0 basis-full items-center gap-2"
-          title={t('lastMessageTitle')}
+          data-tooltip={t('lastMessageTitle')}
         >
           <span
             className={`inline-flex shrink-0 items-center gap-1 text-[10px] font-medium uppercase tracking-wide ${authorStyle.textColor}`}
@@ -252,7 +252,7 @@ export default function ConversationChannelMeta({
           {lastMessageAtLabel && (
             <span
               className="ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-text-tertiary"
-              title={t('lastMessageAtTitle')}
+              data-tooltip={t('lastMessageAtTitle')}
             >
               <Clock size={iconSize - 1} className="shrink-0" />
               {lastMessageAtLabel}
@@ -277,7 +277,7 @@ export default function ConversationChannelMeta({
       )}
 
       {!authorStyle && lastMessageAtLabel && (
-        <span className="inline-flex items-center gap-1.5" title={t('lastMessageAtTitle')}>
+        <span className="inline-flex items-center gap-1.5" data-tooltip={t('lastMessageAtTitle')}>
           <span className="text-text-tertiary">•</span>
           <Clock size={iconSize} className="shrink-0" />
           <span className={`${textClass} tabular-nums`}>{lastMessageAtLabel}</span>
@@ -285,7 +285,7 @@ export default function ConversationChannelMeta({
       )}
 
       {identity.map((item) => (
-        <span key={item.key} className="inline-flex items-center gap-1.5" title={item.title}>
+        <span key={item.key} className="inline-flex items-center gap-1.5" data-tooltip={item.title}>
           <span className="text-text-tertiary">•</span>
           {item.variant === 'route' ? (
             <span className="inline-flex max-w-full items-start gap-1.5 text-text-secondary">

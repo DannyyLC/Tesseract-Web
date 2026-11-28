@@ -89,7 +89,7 @@ export default function DashboardWorkflowItem({ workflow }: DashboardWorkflowIte
                 href={`/conversations/new?workflowId=${workflow.id}`}
                 onClick={(e) => e.stopPropagation()}
                 className="rounded-full p-2 text-text-tertiary transition-colors hover:bg-[var(--surface-tint)] hover:text-text-secondary"
-                title={t('startChat')}
+                data-tooltip={t('startChat')} aria-label={t('startChat')}
               >
                 <MessageSquare size={18} />
               </Link>

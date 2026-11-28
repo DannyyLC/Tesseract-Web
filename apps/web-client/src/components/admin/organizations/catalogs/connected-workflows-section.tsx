@@ -56,7 +56,7 @@ export function ConnectedWorkflowsSection({
               <button
                 type="button"
                 onClick={() => setWorkflowToDisconnect(workflow)}
-                title={t('disconnectAction')}
+                data-tooltip={t('disconnectAction')}
                 aria-label={t('disconnectAction')}
                 className="shrink-0 rounded-full p-1.5 text-text-tertiary opacity-100 transition-opacity hover:bg-[var(--danger-tint-hover)] hover:text-danger md:opacity-0 md:group-hover:opacity-100"
               >

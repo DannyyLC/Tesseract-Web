@@ -192,7 +192,7 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
               <button
                 onClick={() => setIsImporting(true)}
                 disabled={atRowLimit}
-                title={atRowLimit ? t('writesBlocked') : undefined}
+                data-tooltip={atRowLimit ? t('writesBlocked') : undefined}
                 className="flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-[var(--surface-tint)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FileUp size={16} />
@@ -208,7 +208,7 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
                   )
                 }
                 disabled={exportCsv.isPending}
-                title={t('exportHint')}
+                data-tooltip={t('exportHint')}
                 className="flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-[var(--surface-tint)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {exportCsv.isPending ? (

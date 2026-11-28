@@ -270,7 +270,7 @@ export function ChannelsTab({ organizationId }: Props) {
                       <button
                         onClick={() => handleApprove(config)}
                         disabled={approve.isPending}
-                        title={t('approveTitle')}
+                        data-tooltip={t('approveTitle')} aria-label={t('approveTitle')}
                         className="rounded-xl p-2 text-[var(--success-text-adaptive)] transition-colors hover:bg-[var(--surface-tint)] disabled:opacity-50"
                       >
                         <BadgeCheck size={16} />
@@ -278,28 +278,28 @@ export function ChannelsTab({ organizationId }: Props) {
                     )}
                     <button
                       onClick={() => setTemplatesTarget(config)}
-                      title={t('templatesTitle')}
+                      data-tooltip={t('templatesTitle')} aria-label={t('templatesTitle')}
                       className="rounded-xl p-2 text-text-secondary transition-colors hover:bg-[var(--surface-tint)] hover:text-text-primary"
                     >
                       <MessageSquareText size={16} />
                     </button>
                     <button
                       onClick={() => openEdit(config)}
-                      title={t('editTitle')}
+                      data-tooltip={t('editTitle')} aria-label={t('editTitle')}
                       className="rounded-xl p-2 text-text-secondary transition-colors hover:bg-[var(--surface-tint)] hover:text-text-primary"
                     >
                       <Pencil size={16} />
                     </button>
                     <button
                       onClick={() => handleToggleActive(config)}
-                      title={config.isActive ? t('deactivateTitle') : t('activateTitle')}
+                      data-tooltip={config.isActive ? t('deactivateTitle') : t('activateTitle')} aria-label={config.isActive ? t('deactivateTitle') : t('activateTitle')}
                       className="rounded-xl p-2 text-text-secondary transition-colors hover:bg-[var(--surface-tint)] hover:text-text-primary"
                     >
                       {config.isActive ? <PowerOff size={16} /> : <Power size={16} />}
                     </button>
                     <button
                       onClick={() => handleDelete(config)}
-                      title={t('deleteTitle')}
+                      data-tooltip={t('deleteTitle')} aria-label={t('deleteTitle')}
                       className="rounded-xl p-2 text-danger transition-colors hover:bg-[var(--danger-tint-hover)]"
                     >
                       <Trash2 size={16} />

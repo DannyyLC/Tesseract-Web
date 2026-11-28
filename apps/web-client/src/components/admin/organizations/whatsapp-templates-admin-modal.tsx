@@ -176,7 +176,7 @@ export function WhatsappTemplatesAdminModal({
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     onClick={() => handleToggleActive(template)}
-                    title={template.isActive ? t('deactivateTitle') : t('activateTitle')}
+                    data-tooltip={template.isActive ? t('deactivateTitle') : t('activateTitle')} aria-label={template.isActive ? t('deactivateTitle') : t('activateTitle')}
                     className={`rounded-xl p-1.5 transition-colors hover:bg-[var(--surface-tint)] ${
                       template.isActive
                         ? 'text-[var(--success-text-adaptive)]'
@@ -187,14 +187,14 @@ export function WhatsappTemplatesAdminModal({
                   </button>
                   <button
                     onClick={() => startEdit(template)}
-                    title={t('editTitle')}
+                    data-tooltip={t('editTitle')} aria-label={t('editTitle')}
                     className="rounded-xl p-1.5 text-text-secondary transition-colors hover:bg-[var(--surface-tint)]"
                   >
                     <Pencil size={14} />
                   </button>
                   <button
                     onClick={() => handleDelete(template)}
-                    title={t('deleteTitle')}
+                    data-tooltip={t('deleteTitle')} aria-label={t('deleteTitle')}
                     className="rounded-xl p-1.5 text-danger transition-colors hover:bg-[var(--danger-tint-hover)]"
                   >
                     <Trash2 size={14} />

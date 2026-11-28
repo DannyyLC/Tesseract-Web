@@ -104,7 +104,7 @@ export function ContactCard({
           {channel !== 'other' && (
             <span
               className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-surface bg-surface-elevated"
-              title={channel === 'whatsapp' ? 'WhatsApp' : 'Messenger'}
+              data-tooltip={channel === 'whatsapp' ? 'WhatsApp' : 'Messenger'}
             >
               {channel === 'whatsapp' ? (
                 <Phone size={10} style={{ color: 'var(--brand-whatsapp)' }} />

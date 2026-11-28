@@ -61,7 +61,7 @@ export function ConversationHistoryMenu({ organizationId, workflowId, onSelect }
       <button
         type="button"
         onClick={() => setIsOpen((v) => !v)}
-        title={t('conversationsTooltip')}
+        data-tooltip={t('conversationsTooltip')}
         aria-label={t('conversationsTooltip')}
         className="flex-shrink-0 rounded-xl p-2 text-text-secondary transition-colors hover:bg-[var(--surface-tint)] hover:text-text-primary"
       >

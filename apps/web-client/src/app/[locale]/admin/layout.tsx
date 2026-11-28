@@ -136,7 +136,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           className={`flex-shrink-0 rounded-lg text-text-tertiary transition-all hover:bg-surface-secondary hover:text-text-primary ${
             isCollapsed ? 'p-1' : 'p-1.5'
           }`}
-          title={isCollapsed ? t('expandMenu') : t('collapseMenu')}
+          data-tooltip={isCollapsed ? t('expandMenu') : t('collapseMenu')}
           aria-label={isCollapsed ? t('expandMenu') : t('collapseMenu')}
         >
           <ChevronLeft size={isCollapsed ? 16 : 18} className={isCollapsed ? 'rotate-180' : ''} />
@@ -154,7 +154,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  title={isCollapsed ? item.label : undefined}
+                  data-tooltip={isCollapsed ? item.label : undefined}
                   className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition-all ${
                     active
                       ? 'bg-accent text-text-inverse'

@@ -43,7 +43,7 @@ export function RowsSummary({
             ? t('rowsUsageUnlimited', { used: usage.rows })
             : t('rowsUsageTotal', { used: usage.rows, max: usage.maxDatasetRows })}
           {usage.writesBlocked && (
-            <span className="bg-warning-500/10 rounded-lg px-2 py-0.5 font-medium text-warning-600">
+            <span className="font-medium text-warning-600">
               {blockedLabel}
             </span>
           )}

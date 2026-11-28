@@ -576,7 +576,7 @@ export default function WorkflowChatPage() {
                               ? 'cursor-text transition-all duration-200 hover:border-border hover:bg-surface-secondary hover:shadow-[inset_0_1px_3px_var(--shadow-sm)]'
                               : ''
                           }`}
-                          title={canUpdate ? t('editNameTitle') : undefined}
+                          data-tooltip={canUpdate ? t('editNameTitle') : undefined}
                         >
                           <span className="truncate">
                             {isEmpty
@@ -614,7 +614,7 @@ export default function WorkflowChatPage() {
                             {conversationData?.needsFollowUp && conversationData.followUpReason && (
                               <span
                                 className="min-w-0 truncate text-[var(--info-text-adaptive)]"
-                                title={conversationData.followUpReason}
+                                data-tooltip={conversationData.followUpReason}
                               >
                                 · {conversationData.followUpReason}
                               </span>
@@ -651,7 +651,7 @@ export default function WorkflowChatPage() {
                                   ? 'border border-warning-600 text-warning-600 hover:bg-[color-mix(in_srgb,var(--warning-500)_10%,transparent)]'
                                   : 'bg-surface-secondary text-text-tertiary hover:bg-surface-elevated'
                               }`}
-                              title={
+                              data-tooltip={
                                 conversationData.isHumanInTheLoop
                                   ? t('reactivateAITitle')
                                   : t('takeControlTitle')
@@ -677,7 +677,7 @@ export default function WorkflowChatPage() {
                                 ? 'border border-accent text-accent hover:bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]'
                                 : 'bg-surface-secondary text-text-tertiary hover:bg-surface-elevated'
                             }`}
-                            title={tEvents('headerButtonTitle')}
+                            data-tooltip={tEvents('headerButtonTitle')}
                           >
                             <CalendarClock size={13} className="shrink-0" />
                             <span className="hidden lg:inline">{tEvents('headerButton')}</span>
@@ -702,7 +702,7 @@ export default function WorkflowChatPage() {
                                 ? 'border border-info-600 text-info-600 hover:bg-[color-mix(in_srgb,var(--info)_10%,transparent)]'
                                 : 'bg-surface-secondary text-text-tertiary hover:bg-surface-elevated'
                             }`}
-                            title={
+                            data-tooltip={
                               conversationData.needsFollowUp
                                 ? t('clearFollowUp')
                                 : t('markFollowUp')
@@ -729,7 +729,7 @@ export default function WorkflowChatPage() {
                                   ? 'border border-danger-600 text-danger hover:bg-[color-mix(in_srgb,var(--danger-500)_10%,transparent)]'
                                   : 'bg-surface-secondary text-text-tertiary hover:bg-surface-elevated'
                               }`}
-                              title={isContactBlocked ? t('unblockTitle') : t('blockTitle')}
+                              data-tooltip={isContactBlocked ? t('unblockTitle') : t('blockTitle')}
                             >
                               <ShieldBan size={13} className="shrink-0" />
                               <span className="hidden lg:inline">
@@ -754,7 +754,7 @@ export default function WorkflowChatPage() {
                               setIsCloseConfirmOpen(true);
                             }}
                             disabled={updateConversation.isPending}
-                            title={
+                            data-tooltip={
                               conversationData.status === 'CLOSED' ? t('reopenTitle') : t('closeTitle')
                             }
                             className={`flex items-center gap-1.5 rounded-full border px-2 py-1.5 text-xs font-medium shadow-sm transition-all lg:px-3 ${
@@ -787,7 +787,7 @@ export default function WorkflowChatPage() {
                             onClick={() => setIsDeleteOpen(true)}
                             disabled={deleteConversation.isPending}
                             className="hover:bg-danger-500/10 rounded-full p-2 text-text-tertiary transition-colors hover:text-danger"
-                            title={t('deleteTitle')}
+                            data-tooltip={t('deleteTitle')} aria-label={t('deleteTitle')}
                           >
                             {deleteConversation.isPending ? (
                               <Loader2 size={18} className="animate-spin" />
@@ -1101,7 +1101,7 @@ export default function WorkflowChatPage() {
                     <button
                       type="button"
                       onClick={dictation.start}
-                      title={tDictation('startTitle')}
+                      data-tooltip={tDictation('startTitle')}
                       aria-label={tDictation('startTitle')}
                       disabled={isStreaming || isInputLocked}
                       className="mb-1 flex-shrink-0 rounded-full p-2 text-text-secondary transition-colors hover:bg-surface-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-30"

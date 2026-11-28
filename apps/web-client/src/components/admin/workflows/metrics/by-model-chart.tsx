@@ -91,7 +91,7 @@ export function ByModelChart({ rows }: { rows: AdminWorkflowAnalyticsModelRow[] 
                   <span className="inline-flex items-center gap-2">
                     {row.model}
                     {row.estimated && (
-                      <span className={chipClass} title={t('estimatedHint')}>
+                      <span className={chipClass} data-tooltip={t('estimatedHint')}>
                         {t('estimated')}
                       </span>
                     )}

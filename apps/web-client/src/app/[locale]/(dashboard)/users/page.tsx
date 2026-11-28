@@ -706,7 +706,7 @@ export default function UsersPage() {
                         key={role}
                         type="button"
                         onClick={() => setEditFormData({ ...editFormData, role })}
-                        title={t(role === UserRole.ADMIN ? 'roleDescAdmin' : 'roleDescViewer')}
+                        data-tooltip={t(role === UserRole.ADMIN ? 'roleDescAdmin' : 'roleDescViewer')}
                         aria-pressed={isSelected}
                         className={`rounded-xl border px-4 py-3 transition-all ${
                           isSelected
@@ -869,7 +869,7 @@ export default function UsersPage() {
                     confirmTransferName !== t('transferConfirmKeyword')
                   }
                   className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-warning-500 px-4 py-3 font-medium text-brand-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                  title={
+                  data-tooltip={
                     confirmTransferName !== t('transferConfirmKeyword') ? t('writeConfirmar') : ''
                   }
                 >

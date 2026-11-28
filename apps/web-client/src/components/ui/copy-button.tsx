@@ -49,7 +49,7 @@ export const CopyButton = ({
   };
 
   return (
-    <button type="button" onClick={handleCopy} className={className} title={title}>
+    <button type="button" onClick={handleCopy} className={className} data-tooltip={title} aria-label={title}>
       {copied ? (
         <div className="flex items-center gap-1.5 text-success-500">
           <Check size={size} />

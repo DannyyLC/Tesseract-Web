@@ -55,7 +55,7 @@ export default function DatasetsPage() {
             <button
               onClick={() => setIsCreating(true)}
               disabled={atDatasetLimit}
-              title={atDatasetLimit ? t('datasetLimitReached') : undefined}
+              data-tooltip={atDatasetLimit ? t('datasetLimitReached') : undefined}
               className="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-text-inverse transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               <Plus size={16} />
@@ -82,7 +82,7 @@ export default function DatasetsPage() {
 
             {/* Estar por encima del límite no borra ni oculta nada: solo bloquea las altas. */}
             {usage.writesBlocked && (
-              <span className="bg-warning-500/10 rounded-lg px-2 py-1 text-xs font-medium text-warning-600">
+              <span className="text-xs font-medium text-warning-600">
                 {t('writesBlocked')}
               </span>
             )}

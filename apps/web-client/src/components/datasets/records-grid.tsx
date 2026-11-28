@@ -191,7 +191,7 @@ export function RecordsGrid({
       return (
         <span
           className="block px-2 py-1 text-sm text-text-tertiary"
-          title={t('formulaReadonlyHint', { formula: field.formula })}
+          data-tooltip={t('formulaReadonlyHint', { formula: field.formula })}
         >
           {saved != null ? String(saved) : '—'}
         </span>
@@ -332,7 +332,7 @@ export function RecordsGrid({
                       <button
                         type="button"
                         onClick={() => filterState.toggleSort(field.key)}
-                        title={t('sortBy', { column: field.label })}
+                        data-tooltip={t('sortBy', { column: field.label })}
                         className="inline-flex items-center gap-1 rounded-md hover:text-text-primary"
                       >
                         {field.label}
@@ -392,7 +392,7 @@ export function RecordsGrid({
 
                       return (
                         <td key={field.key} className="px-4 py-2 align-middle text-text-primary">
-                          <span className={`block truncate ${CELL_MAX_WIDTH}`} title={value}>
+                          <span className={`block truncate ${CELL_MAX_WIDTH}`} data-tooltip={value}>
                             {value}
                           </span>
                         </td>
@@ -461,7 +461,7 @@ export function RecordsGrid({
         <button
           onClick={startCreate}
           disabled={!!createDisabledReason}
-          title={createDisabledReason}
+          data-tooltip={createDisabledReason}
           className="flex items-center gap-2 rounded-xl border border-dashed border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:border-accent hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border disabled:hover:text-text-secondary"
         >
           <Plus size={16} />
