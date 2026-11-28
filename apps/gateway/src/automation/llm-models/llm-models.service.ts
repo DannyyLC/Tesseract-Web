@@ -1,5 +1,15 @@
-import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
-import { DEFAULT_PAGE_SIZE } from '@tesseract/types';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
+import {
+  DEFAULT_PAGE_SIZE,
+  llmModelCatalogProblems,
+  type LlmModelCatalogFields,
+} from '@tesseract/types';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { Prisma } from '@tesseract/database';
 import {
@@ -24,6 +34,15 @@ export class LlmModelsService {
    * Crear un nuevo modelo LLM
    */
   async create(createLlmModelDto: CreateLlmModelDto) {
+    this.assertCatalogConsistent({
+      provider: createLlmModelDto.provider,
+      contextWindow: createLlmModelDto.contextWindow,
+      maxOutputTokens: createLlmModelDto.maxOutputTokens,
+      supportsPromptCache: createLlmModelDto.supportsPromptCache ?? false,
+      cacheReadPricePer1m: createLlmModelDto.cacheReadPricePer1m ?? null,
+      cacheWritePricePer1m: createLlmModelDto.cacheWritePricePer1m ?? null,
+    });
+
     // Verificar si ya existe un modelo activo en el mismo rango de fechas
     const existingModel = await this.prisma.llmModel.findFirst({
       where: {
@@ -183,8 +202,28 @@ export class LlmModelsService {
    * Actualizar un modelo LLM
    */
   async update(id: string, updateLlmModelDto: UpdateLlmModelDto) {
-    // Verificar que existe
-    await this.findOne(id);
+    const current = await this.findOne(id);
+
+    // La regla se evalúa sobre la fila como quedaría: un cambio parcial (subir solo
+    // contextWindow, apagar solo la caché) puede romper la coherencia con lo que ya estaba.
+    // `undefined` = no se toca; `null` en un precio de caché = se borra.
+    // Sin `??` a propósito: trataría el `null` (borrar) como "no se toca".
+    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+    const pick = <T>(next: T | undefined, prev: T): T => (next !== undefined ? next : prev);
+    this.assertCatalogConsistent({
+      provider: pick(updateLlmModelDto.provider, current.provider),
+      contextWindow: pick(updateLlmModelDto.contextWindow, current.contextWindow),
+      maxOutputTokens: pick(updateLlmModelDto.maxOutputTokens, current.maxOutputTokens),
+      supportsPromptCache: pick(updateLlmModelDto.supportsPromptCache, current.supportsPromptCache),
+      cacheReadPricePer1m: pick(
+        updateLlmModelDto.cacheReadPricePer1m,
+        current.cacheReadPricePer1m?.toNumber() ?? null,
+      ),
+      cacheWritePricePer1m: pick(
+        updateLlmModelDto.cacheWritePricePer1m,
+        current.cacheWritePricePer1m?.toNumber() ?? null,
+      ),
+    });
 
     return this.prisma.llmModel.update({
       where: { id },
@@ -212,6 +251,17 @@ export class LlmModelsService {
    */
   async supersedePricing(id: string, dto: SupersedePricingDto) {
     const current = await this.findOne(id);
+    const cache = {
+      supportsPromptCache: dto.supportsPromptCache,
+      cacheReadPricePer1m: dto.cacheReadPricePer1m ?? null,
+      cacheWritePricePer1m: dto.cacheWritePricePer1m ?? null,
+    };
+    this.assertCatalogConsistent({
+      provider: current.provider,
+      contextWindow: current.contextWindow,
+      maxOutputTokens: current.maxOutputTokens,
+      ...cache,
+    });
     const now = new Date();
 
     const [, newModel] = await this.prisma.$transaction([
@@ -234,8 +284,10 @@ export class LlmModelsService {
           llmCategoryId: current.llmCategoryId,
           inputPricePer1m: dto.inputPricePer1m,
           outputPricePer1m: dto.outputPricePer1m,
+          ...cache,
           contextWindow: current.contextWindow,
           recommendedMaxTokens: current.recommendedMaxTokens,
+          maxOutputTokens: current.maxOutputTokens,
           // Las capacidades son del modelo, no del precio: sin copiarlas, un cambio de
           // precio dejaba al modelo con los defaults y el validador empezaba a rechazar
           // configs que antes pasaban (o a dejar pasar temperature donde no aplica).
@@ -283,6 +335,14 @@ export class LlmModelsService {
     );
 
     return updatedModel;
+  }
+
+  /** Rechaza una fila del catálogo incoherente; las reglas son las de `llmModelCatalogProblems`. */
+  private assertCatalogConsistent(fields: LlmModelCatalogFields): void {
+    const problems = llmModelCatalogProblems(fields);
+    if (problems.length > 0) {
+      throw new BadRequestException(problems);
+    }
   }
 
   //==========================================================

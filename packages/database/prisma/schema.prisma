@@ -947,9 +947,20 @@ model LlmModel {
   inputPricePer1m  Decimal @db.Decimal(19, 6) // Precio por 1,000,000 tokens de entrada
   outputPricePer1m Decimal @db.Decimal(19, 6) // Precio por 1,000,000 tokens de salida
 
+  // Caché de prompts. Con false, los dos precios van en NULL. Con true, el de lectura es
+  // obligatorio y el de escritura solo si el proveedor la cobra (Anthropic sí; OpenAI y la
+  // caché implícita de Gemini no). Reglas: `llmModelCatalogProblems` (packages/types) y
+  // CHECK `llm_models_prompt_cache_prices` en la base.
+  supportsPromptCache  Boolean  @default(false)
+  cacheReadPricePer1m  Decimal? @db.Decimal(19, 6) // Precio por 1M tokens leídos de caché
+  cacheWritePricePer1m Decimal? @db.Decimal(19, 6) // Precio por 1M tokens escritos en caché (TTL de 5 min en Anthropic)
+
   // Ventana de contexto
   contextWindow        Int // Tokens máximos del modelo (ej: 128000 para GPT-4o)
   recommendedMaxTokens Int // Tokens recomendados para conversaciones (ej: 100000)
+  // Tope de salida por llamada que acepta el proveedor. Es el default cuando el agente no
+  // define `max_tokens` (Anthropic lo exige en cada llamada). Nunca mayor que contextWindow.
+  maxOutputTokens      Int
 
   // Capacidades: qué parámetros acepta el modelo. El validador de workflows rechaza al
   // guardar un agente que no las respete, y el motor manda tal cual lo que ya pasó por

@@ -33,7 +33,8 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [x] Diagnóstico del duplicado en WhatsApp (ver **Antecedentes**).
 - [x] Rama creada y al día con `develop` (rebase del 2026-11-27).
 - [x] Visión definida: conectores propios sobre SDK oficiales, sin LiteLLM ni switches.
-- [ ] Fase 0 en adelante: nada implementado todavía.
+- [x] Fase 0 (catálogo) implementada en la rama; migración aplicada en local, **pendiente en producción**.
+- [ ] Fase 1 en adelante.
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -127,20 +128,33 @@ input × inputPrice + cacheRead × cacheReadPrice + cacheWrite × cacheWritePric
 Hoy `llm_models` tiene `inputPricePer1m`, `outputPricePer1m`, `contextWindow`,
 `recommendedMaxTokens`, `supportsTemperature` y `allowedParams`. Faltan:
 
-- [ ] `supportsPromptCache Boolean @default(false)`: el modelo tiene precio de caché.
-- [ ] `cacheReadPricePer1m Decimal? @db.Decimal(19, 6)`.
-- [ ] `cacheWritePricePer1m Decimal? @db.Decimal(19, 6)`: TTL de 5 minutos en Anthropic. En OpenAI
+- [x] `supportsPromptCache Boolean @default(false)`: el modelo tiene precio de caché.
+- [x] `cacheReadPricePer1m Decimal? @db.Decimal(19, 6)`.
+- [x] `cacheWritePricePer1m Decimal? @db.Decimal(19, 6)`: TTL de 5 minutos en Anthropic. En OpenAI
       queda en NULL (no se cobra). Si algún día se usa el TTL de 1 hora, se agrega su precio aparte.
-- [ ] `maxOutputTokens Int` (obligatorio): tope de salida del modelo (ver **Tokens**). Todos los
+- [x] `maxOutputTokens Int` (obligatorio): tope de salida del modelo (ver **Tokens**). Todos los
       modelos lo tienen; si en algún caso no se conoce, se usa `contextWindow`. Siempre está en el
       catálogo y el conector decide si lo usa. La migración rellena los modelos existentes con su
       valor real (o `contextWindow` como último recurso) antes de volver la columna `NOT NULL`.
-- [ ] Validación del DTO de alta y de `supersede-pricing`: si `supportsPromptCache` es true, exigir
+- [x] Validación del DTO de alta y de `supersede-pricing`: si `supportsPromptCache` es true, exigir
       `cacheReadPricePer1m` (y `cacheWritePricePer1m` cuando el proveedor cobra la escritura); si es
       false, rechazar esos precios.
-- [ ] `provider` validado contra los proveedores con conector (`openai`, `anthropic`, `google`).
-- [ ] Panel de super admin: los campos nuevos en el alta y la edición de modelos.
-- [ ] Migración (`--create-only`, revisar SQL) y registrarla para producción según CLAUDE.md.
+- [x] `provider` validado contra los proveedores con conector (`openai`, `anthropic`, `google`).
+- [x] Panel de super admin: los campos nuevos en el alta y la edición de modelos.
+- [x] Migración `20261130215637_llm_models_prompt_cache_and_max_output` (local). En producción:
+      aplicarla y registrarla según CLAUDE.md, y desplegar el gateway justo después (el anterior no
+      manda `maxOutputTokens` y ya no podría crear modelos ni versionar precios).
+
+Notas de la implementación:
+- Reglas en `llmModelCatalogProblems` (`packages/types`), compartidas por gateway y panel; el
+  gateway las evalúa sobre la fila ya combinada en alta, edición y cambio de precio.
+- La caché es parte del precio: se edita en el alta y en "Cambiar precio" (versiona) y se manda
+  completa en cada cambio, no se hereda. El tope de salida se edita en el alta y en la edición.
+- En la base, dos CHECK: `llm_models_prompt_cache_prices` y `llm_models_max_output_tokens`. La
+  regla de la escritura según el proveedor solo la valida el gateway.
+- Backfill: los siete modelos vigentes con 128 000 (documentación de OpenAI y Anthropic,
+  2026-11-27); el resto con `contextWindow`. Ningún modelo queda con caché: se activa por panel
+  con sus precios.
 
 ## Fase 1 — Contrato (proto)
 

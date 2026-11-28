@@ -1,8 +1,33 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException, ConflictException } from '@nestjs/common';
+import { NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Prisma } from '@tesseract/database';
 import { LlmModelsService } from './llm-models.service';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { ModelTier } from '@tesseract/database';
+
+/** Fila del catálogo tal como la devuelve Prisma (precios Decimal). */
+function catalogRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'm1',
+    provider: 'openai',
+    modelName: 'gpt-6-luna',
+    tier: ModelTier.STANDARD,
+    llmCategoryId: 'cat-1',
+    inputPricePer1m: new Prisma.Decimal(0.1),
+    outputPricePer1m: new Prisma.Decimal(0.5),
+    supportsPromptCache: false,
+    cacheReadPricePer1m: null,
+    cacheWritePricePer1m: null,
+    contextWindow: 1050000,
+    recommendedMaxTokens: 128000,
+    maxOutputTokens: 128000,
+    supportsTemperature: true,
+    allowedParams: {},
+    currency: 'USD',
+    notes: 'old',
+    ...overrides,
+  };
+}
 
 const mockPrismaService = {
   llmModel: {
@@ -35,13 +60,14 @@ describe('LlmModelsService', () => {
 
   describe('create', () => {
     const createDto = {
-      provider: 'openai',
+      provider: 'openai' as const,
       modelName: 'gpt-4o',
       tier: ModelTier.STANDARD,
       inputPricePer1m: 2.5,
       outputPricePer1m: 10.0,
       contextWindow: 128000,
       recommendedMaxTokens: 100000,
+      maxOutputTokens: 16384,
       effectiveFrom: '2025-01-01T00:00:00.000Z',
     };
 
@@ -61,6 +87,58 @@ describe('LlmModelsService', () => {
 
       await expect(service.create(createDto)).rejects.toThrow(ConflictException);
       expect(mockPrismaService.llmModel.create).not.toHaveBeenCalled();
+    });
+
+    describe('reglas del catálogo', () => {
+      beforeEach(() => {
+        mockPrismaService.llmModel.findFirst.mockResolvedValue(null);
+        mockPrismaService.llmModel.create.mockResolvedValue({ id: 'model-1' });
+      });
+
+      it('rechaza un modelo con caché sin precio de lectura', async () => {
+        await expect(service.create({ ...createDto, supportsPromptCache: true })).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(mockPrismaService.llmModel.create).not.toHaveBeenCalled();
+      });
+
+      it('exige el precio de escritura a un proveedor que la cobra (Anthropic)', async () => {
+        const anthropic = {
+          ...createDto,
+          provider: 'anthropic' as const,
+          modelName: 'claude-haiku-5-5',
+          supportsPromptCache: true,
+          cacheReadPricePer1m: 0.01,
+        };
+
+        await expect(service.create(anthropic)).rejects.toThrow(BadRequestException);
+        await expect(
+          service.create({ ...anthropic, cacheWritePricePer1m: 0.125 }),
+        ).resolves.toEqual({ id: 'model-1' });
+      });
+
+      it('rechaza precio de escritura en un proveedor que no la cobra (OpenAI)', async () => {
+        await expect(
+          service.create({
+            ...createDto,
+            supportsPromptCache: true,
+            cacheReadPricePer1m: 0.25,
+            cacheWritePricePer1m: 1,
+          }),
+        ).rejects.toThrow(BadRequestException);
+      });
+
+      it('rechaza precios de caché en un modelo sin caché', async () => {
+        await expect(service.create({ ...createDto, cacheReadPricePer1m: 0.25 })).rejects.toThrow(
+          BadRequestException,
+        );
+      });
+
+      it('rechaza un tope de salida mayor que la ventana de contexto', async () => {
+        await expect(service.create({ ...createDto, maxOutputTokens: 200000 })).rejects.toThrow(
+          BadRequestException,
+        );
+      });
     });
   });
 
@@ -185,7 +263,7 @@ describe('LlmModelsService', () => {
 
   describe('update', () => {
     it('should update model if it exists', async () => {
-      mockPrismaService.llmModel.findUnique.mockResolvedValue({ id: 'm1' });
+      mockPrismaService.llmModel.findUnique.mockResolvedValue(catalogRow());
       mockPrismaService.llmModel.update.mockResolvedValue({ id: 'm1', notes: 'updated' });
 
       const result = await service.update('m1', { notes: 'updated' });
@@ -204,21 +282,44 @@ describe('LlmModelsService', () => {
       );
       expect(mockPrismaService.llmModel.update).not.toHaveBeenCalled();
     });
+
+    // La regla se evalúa sobre la fila combinada: un cambio parcial válido por sí solo
+    // puede dejarla incoherente con lo que ya estaba guardado.
+    it('rechaza bajar la ventana por debajo del tope de salida guardado', async () => {
+      mockPrismaService.llmModel.findUnique.mockResolvedValue(catalogRow());
+
+      await expect(service.update('m1', { contextWindow: 64000 })).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockPrismaService.llmModel.update).not.toHaveBeenCalled();
+    });
+
+    it('rechaza apagar la caché sin borrar sus precios', async () => {
+      mockPrismaService.llmModel.findUnique.mockResolvedValue(
+        catalogRow({
+          supportsPromptCache: true,
+          cacheReadPricePer1m: new Prisma.Decimal(0.01),
+        }),
+      );
+
+      await expect(service.update('m1', { supportsPromptCache: false })).rejects.toThrow(
+        BadRequestException,
+      );
+      mockPrismaService.llmModel.update.mockResolvedValue({ id: 'm1' });
+      await expect(
+        service.update('m1', { supportsPromptCache: false, cacheReadPricePer1m: null }),
+      ).resolves.toEqual({ id: 'm1' });
+    });
   });
 
   describe('supersedePricing', () => {
     it('should close the current row and create a new active price row copying attributes', async () => {
-      const current = {
-        id: 'm1',
-        provider: 'openai',
+      const current = catalogRow({
         modelName: 'gpt-4o',
-        tier: ModelTier.STANDARD,
-        llmCategoryId: 'cat-1',
         contextWindow: 128000,
         recommendedMaxTokens: 100000,
-        currency: 'USD',
-        notes: 'old',
-      };
+        maxOutputTokens: 16384,
+      });
       mockPrismaService.llmModel.findUnique.mockResolvedValue(current);
       // Primer update: cierra la fila vigente. create: nueva fila.
       mockPrismaService.llmModel.update.mockResolvedValue({ id: 'm1' });
@@ -227,6 +328,7 @@ describe('LlmModelsService', () => {
       const result = await service.supersedePricing('m1', {
         inputPricePer1m: 3,
         outputPricePer1m: 12,
+        supportsPromptCache: false,
         notes: 'Q3',
       });
 
@@ -249,6 +351,7 @@ describe('LlmModelsService', () => {
             inputPricePer1m: 3,
             outputPricePer1m: 12,
             contextWindow: 128000,
+            maxOutputTokens: 16384,
             isActive: true,
             effectiveTo: null,
           }),
@@ -259,23 +362,25 @@ describe('LlmModelsService', () => {
 
     it('copies the capabilities to the new price row', async () => {
       // Las capacidades son del modelo: un cambio de precio no debe regresarlas al default.
-      mockPrismaService.llmModel.findUnique.mockResolvedValue({
-        id: 'm1',
-        provider: 'anthropic',
-        modelName: 'claude-sonnet-5-5',
-        tier: ModelTier.STANDARD,
-        llmCategoryId: null,
-        contextWindow: 1000000,
-        recommendedMaxTokens: 128000,
-        currency: 'USD',
-        notes: null,
-        supportsTemperature: false,
-        allowedParams: { reasoning_effort: ['low', 'medium'] },
-      });
+      mockPrismaService.llmModel.findUnique.mockResolvedValue(
+        catalogRow({
+          provider: 'anthropic',
+          modelName: 'claude-sonnet-5-5',
+          llmCategoryId: null,
+          contextWindow: 1000000,
+          notes: null,
+          supportsTemperature: false,
+          allowedParams: { reasoning_effort: ['low', 'medium'] },
+        }),
+      );
       mockPrismaService.llmModel.update.mockResolvedValue({ id: 'm1' });
       mockPrismaService.llmModel.create.mockResolvedValue({ id: 'm2' });
 
-      await service.supersedePricing('m1', { inputPricePer1m: 2, outputPricePer1m: 10 });
+      await service.supersedePricing('m1', {
+        inputPricePer1m: 2,
+        outputPricePer1m: 10,
+        supportsPromptCache: false,
+      });
 
       expect(mockPrismaService.llmModel.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -291,8 +396,61 @@ describe('LlmModelsService', () => {
       mockPrismaService.llmModel.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.supersedePricing('invalid', { inputPricePer1m: 1, outputPricePer1m: 2 }),
+        service.supersedePricing('invalid', {
+          inputPricePer1m: 1,
+          outputPricePer1m: 2,
+          supportsPromptCache: false,
+        }),
       ).rejects.toThrow(NotFoundException);
+      expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+    });
+
+    // La caché es parte del precio: la nueva versión lleva la que se manda, no la anterior.
+    it('toma la caché del cambio de precio, no de la fila anterior', async () => {
+      mockPrismaService.llmModel.findUnique.mockResolvedValue(
+        catalogRow({
+          provider: 'anthropic',
+          modelName: 'claude-haiku-5-5',
+          supportsPromptCache: true,
+          cacheReadPricePer1m: new Prisma.Decimal(0.01),
+          cacheWritePricePer1m: new Prisma.Decimal(0.125),
+        }),
+      );
+      mockPrismaService.llmModel.update.mockResolvedValue({ id: 'm1' });
+      mockPrismaService.llmModel.create.mockResolvedValue({ id: 'm2' });
+
+      await service.supersedePricing('m1', {
+        inputPricePer1m: 0.2,
+        outputPricePer1m: 1,
+        supportsPromptCache: true,
+        cacheReadPricePer1m: 0.02,
+        cacheWritePricePer1m: 0.25,
+      });
+
+      expect(mockPrismaService.llmModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            supportsPromptCache: true,
+            cacheReadPricePer1m: 0.02,
+            cacheWritePricePer1m: 0.25,
+          }),
+        }),
+      );
+    });
+
+    it('rechaza un cambio de precio con caché incoherente sin tocar la fila vigente', async () => {
+      mockPrismaService.llmModel.findUnique.mockResolvedValue(
+        catalogRow({ provider: 'anthropic', modelName: 'claude-haiku-5-5' }),
+      );
+
+      await expect(
+        service.supersedePricing('m1', {
+          inputPricePer1m: 0.2,
+          outputPricePer1m: 1,
+          supportsPromptCache: true,
+          cacheReadPricePer1m: 0.02,
+        }),
+      ).rejects.toThrow(BadRequestException);
       expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
     });
   });

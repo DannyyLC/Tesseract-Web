@@ -19,12 +19,20 @@ import type {
   LlmModel,
   ModelTier,
   CreateLlmModelInput,
+  SupersedePricingInput,
 } from '@/lib/api/endpoints/automation/llm-models/llm-models-api';
+import {
+  LLM_PROVIDERS,
+  PROVIDER_CHARGES_CACHE_WRITE,
+  isLlmProvider,
+  type LlmProvider,
+} from '@tesseract/types';
 import type { LlmCategory } from '@/lib/api/endpoints/automation/llm-models/llm-categories-api';
 import { isToastHandled } from '@/lib/api/api-error';
 
 const TIERS: ModelTier[] = ['BASIC', 'STANDARD', 'PREMIUM'];
 const TIER_OPTIONS = TIERS.map((t) => ({ label: t, value: t }));
+const PROVIDER_OPTIONS = LLM_PROVIDERS.map((p) => ({ label: p, value: p }));
 
 import {
   btnPrimary,
@@ -87,11 +95,136 @@ function parseAllowedParams(
 }
 
 /** Resumen en texto plano de las capacidades, para la tabla. */
-function capabilitiesSummary(m: LlmModel, noTemperatureLabel: string): string {
+function capabilitiesSummary(
+  m: LlmModel,
+  labels: { noTemperature: string; promptCache: string },
+): string {
   const parts: string[] = [];
-  if (m.supportsTemperature === false) parts.push(noTemperatureLabel);
+  if (m.supportsTemperature === false) parts.push(labels.noTemperature);
+  if (m.supportsPromptCache) parts.push(labels.promptCache);
   parts.push(...Object.keys(m.allowedParams ?? {}));
   return parts.join(' · ');
+}
+
+/** Estado del bloque de caché en los formularios (precios como texto del input). */
+interface PromptCacheState {
+  supportsPromptCache: boolean;
+  cacheReadPricePer1m: string;
+  cacheWritePricePer1m: string;
+}
+
+/**
+ * Estado del formulario → campos de caché del gateway. Sin caché, o si el proveedor no cobra
+ * la escritura, el precio correspondiente va en null: el gateway rechaza un precio que no aplica
+ * (`llmModelCatalogProblems`), así que un valor que quedó escrito y luego se ocultó no se manda.
+ */
+function toPromptCachePayload(
+  provider: LlmProvider,
+  f: PromptCacheState,
+): Pick<
+  SupersedePricingInput,
+  'supportsPromptCache' | 'cacheReadPricePer1m' | 'cacheWritePricePer1m'
+> {
+  if (!f.supportsPromptCache) {
+    return { supportsPromptCache: false, cacheReadPricePer1m: null, cacheWritePricePer1m: null };
+  }
+  return {
+    supportsPromptCache: true,
+    cacheReadPricePer1m: Number(f.cacheReadPricePer1m),
+    cacheWritePricePer1m: PROVIDER_CHARGES_CACHE_WRITE[provider]
+      ? Number(f.cacheWritePricePer1m)
+      : null,
+  };
+}
+
+/** Caché de prompts: compartido por crear y cambiar precio (la caché es parte del precio). */
+function PromptCacheFields({
+  provider,
+  value,
+  onChange,
+}: {
+  provider: LlmProvider;
+  value: PromptCacheState;
+  onChange: (patch: Partial<PromptCacheState>) => void;
+}) {
+  const tt = useTranslations('Admin.LlmModels');
+  const chargesWrite = PROVIDER_CHARGES_CACHE_WRITE[provider];
+  return (
+    <div className="space-y-3 rounded-xl border border-border p-3">
+      <Checkbox
+        size="md"
+        checked={value.supportsPromptCache}
+        onChange={(checked) => onChange({ supportsPromptCache: checked })}
+        aria-label={tt('promptCacheLabel')}
+      >
+        <span className="text-sm text-text-primary">
+          {tt('promptCacheLabel')}
+          <span className="block text-xs text-text-secondary">{tt('promptCacheHint')}</span>
+        </span>
+      </Checkbox>
+      {value.supportsPromptCache && (
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={labelClass}>{tt('cacheReadPriceLabel')}</label>
+            <input
+              className={inputClass}
+              required
+              type="number"
+              step="0.000001"
+              min="0"
+              value={value.cacheReadPricePer1m}
+              onChange={(e) => onChange({ cacheReadPricePer1m: e.target.value })}
+            />
+          </div>
+          {chargesWrite && (
+            <div>
+              <label className={labelClass}>{tt('cacheWritePriceLabel')}</label>
+              <input
+                className={inputClass}
+                required
+                type="number"
+                step="0.000001"
+                min="0"
+                value={value.cacheWritePricePer1m}
+                onChange={(e) => onChange({ cacheWritePricePer1m: e.target.value })}
+              />
+            </div>
+          )}
+          {chargesWrite && (
+            <p className="col-span-2 text-xs text-text-secondary">{tt('cacheWritePriceHint')}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Campo del tope de salida, compartido por crear y editar. */
+function MaxOutputTokensField({
+  value,
+  required,
+  onChange,
+}: {
+  value: string;
+  required?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const tt = useTranslations('Admin.LlmModels');
+  return (
+    <div className="col-span-2">
+      <label className={labelClass}>{tt('maxOutputTokensLabel')}</label>
+      <input
+        className={inputClass}
+        required={required}
+        type="number"
+        min="1"
+        step="1"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <p className="mt-1 text-xs text-text-secondary">{tt('maxOutputTokensHint')}</p>
+    </div>
+  );
 }
 
 /** Campos de capacidades compartidos por los formularios de crear y editar. */
@@ -143,6 +276,10 @@ function CapabilitiesFields({
 
 export default function LlmModelsAdminPage() {
   const tt = useTranslations('Admin.LlmModels');
+  const capabilityLabels = {
+    noTemperature: tt('capNoTemperature'),
+    promptCache: tt('capPromptCache'),
+  };
   const getApiErrorMessage = useApiErrorMessage();
   const [searchFilter, setSearchFilter] = useState('');
   const debouncedSearch = useDebounce(searchFilter, 400);
@@ -295,9 +432,9 @@ export default function LlmModelsAdminPage() {
                     <td className="px-4 py-3 text-text-primary">{m.provider}</td>
                     <td className="px-4 py-3 font-medium text-text-primary">
                       {m.modelName}
-                      {capabilitiesSummary(m, tt('capNoTemperature')) && (
+                      {capabilitiesSummary(m, capabilityLabels) && (
                         <span className="block text-xs font-normal text-text-secondary">
-                          {capabilitiesSummary(m, tt('capNoTemperature'))}
+                          {capabilitiesSummary(m, capabilityLabels)}
                         </span>
                       )}
                     </td>
@@ -324,21 +461,24 @@ export default function LlmModelsAdminPage() {
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">
                         <button
-                          data-tooltip={tt('editTitle')} aria-label={tt('editTitle')}
+                          data-tooltip={tt('editTitle')}
+                          aria-label={tt('editTitle')}
                           className={iconBtn}
                           onClick={() => setEditModel(m)}
                         >
                           <Pencil size={16} />
                         </button>
                         <button
-                          data-tooltip={tt('changePriceTitle')} aria-label={tt('changePriceTitle')}
+                          data-tooltip={tt('changePriceTitle')}
+                          aria-label={tt('changePriceTitle')}
                           className={iconBtn}
                           onClick={() => setPriceModel(m)}
                         >
                           <DollarSign size={16} />
                         </button>
                         <button
-                          data-tooltip={tt('deactivateTitle')} aria-label={tt('deactivateTitle')}
+                          data-tooltip={tt('deactivateTitle')}
+                          aria-label={tt('deactivateTitle')}
                           disabled={!m.isActive || deactivateModel.isPending}
                           className={iconBtnDanger}
                           onClick={() => setDeactivateModelConfirm(m)}
@@ -540,7 +680,7 @@ function CreateForm({
 }) {
   const tt = useTranslations('Admin.LlmModels');
   const [f, setF] = useState({
-    provider: '',
+    provider: '' as LlmProvider | '',
     modelName: '',
     tier: 'STANDARD' as ModelTier,
     llmCategoryId: '',
@@ -548,29 +688,39 @@ function CreateForm({
     outputPricePer1m: '',
     contextWindow: '',
     recommendedMaxTokens: '',
+    maxOutputTokens: '',
     currency: 'USD',
     notes: '',
     supportsTemperature: true,
     allowedParamsText: '',
   });
+  const [cache, setCache] = useState<PromptCacheState>({
+    supportsPromptCache: false,
+    cacheReadPricePer1m: '',
+    cacheWritePricePer1m: '',
+  });
   const [invalidLine, setInvalidLine] = useState<number | null>(null);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    const provider = f.provider;
+    if (!provider) return;
     const allowedParams = parseAllowedParams(f.allowedParamsText);
     if (!allowedParams.ok) {
       setInvalidLine(allowedParams.line);
       return;
     }
     onSubmit({
-      provider: f.provider.trim(),
+      provider,
       modelName: f.modelName.trim(),
       tier: f.tier,
       llmCategoryId: f.llmCategoryId || undefined,
       inputPricePer1m: Number(f.inputPricePer1m),
       outputPricePer1m: Number(f.outputPricePer1m),
+      ...toPromptCachePayload(provider, cache),
       contextWindow: Number(f.contextWindow),
       recommendedMaxTokens: Number(f.recommendedMaxTokens),
+      maxOutputTokens: Number(f.maxOutputTokens),
       currency: f.currency.trim() || 'USD',
       notes: f.notes.trim() || undefined,
       supportsTemperature: f.supportsTemperature,
@@ -583,12 +733,12 @@ function CreateForm({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelClass}>{tt('providerLabel')}</label>
-          <input
-            className={inputClass}
-            required
+          <InfiniteSelect
+            triggerClassName={selectTriggerClass}
             value={f.provider}
-            onChange={(e) => setF({ ...f, provider: e.target.value })}
-            placeholder="openai"
+            onChange={(value) => setF({ ...f, provider: value as LlmProvider })}
+            options={PROVIDER_OPTIONS}
+            placeholder={tt('selectProvider')}
           />
         </div>
         <div>
@@ -673,7 +823,19 @@ function CreateForm({
             onChange={(e) => setF({ ...f, recommendedMaxTokens: e.target.value })}
           />
         </div>
+        <MaxOutputTokensField
+          required
+          value={f.maxOutputTokens}
+          onChange={(maxOutputTokens) => setF({ ...f, maxOutputTokens })}
+        />
       </div>
+      {f.provider && (
+        <PromptCacheFields
+          provider={f.provider}
+          value={cache}
+          onChange={(patch) => setCache({ ...cache, ...patch })}
+        />
+      )}
       <CapabilitiesFields
         supportsTemperature={f.supportsTemperature}
         allowedParamsText={f.allowedParamsText}
@@ -702,7 +864,7 @@ function CreateForm({
         <button
           type="submit"
           className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2 font-medium text-text-inverse transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={pending}
+          disabled={pending || !f.provider}
         >
           {pending ? tt('creating') : tt('createModel')}
         </button>
@@ -733,6 +895,7 @@ function EditForm({
     llmCategoryId?: string;
     contextWindow?: number;
     recommendedMaxTokens?: number;
+    maxOutputTokens?: number;
     notes?: string;
     isActive?: boolean;
     supportsTemperature?: boolean;
@@ -747,6 +910,7 @@ function EditForm({
     llmCategoryId: model.llmCategoryId ?? '',
     contextWindow: String(model.contextWindow),
     recommendedMaxTokens: String(model.recommendedMaxTokens),
+    maxOutputTokens: String(model.maxOutputTokens),
     notes: model.notes ?? '',
     isActive: model.isActive,
     supportsTemperature: model.supportsTemperature !== false,
@@ -766,6 +930,7 @@ function EditForm({
       llmCategoryId: f.llmCategoryId || undefined,
       contextWindow: Number(f.contextWindow),
       recommendedMaxTokens: Number(f.recommendedMaxTokens),
+      maxOutputTokens: Number(f.maxOutputTokens),
       notes: f.notes.trim() || undefined,
       isActive: f.isActive,
       supportsTemperature: f.supportsTemperature,
@@ -825,6 +990,10 @@ function EditForm({
             onChange={(e) => setF({ ...f, recommendedMaxTokens: e.target.value })}
           />
         </div>
+        <MaxOutputTokensField
+          value={f.maxOutputTokens}
+          onChange={(maxOutputTokens) => setF({ ...f, maxOutputTokens })}
+        />
       </div>
       <CapabilitiesFields
         supportsTemperature={f.supportsTemperature}
@@ -890,7 +1059,7 @@ function PriceForm({
   pending,
 }: {
   model: LlmModel;
-  onSubmit: (data: { inputPricePer1m: number; outputPricePer1m: number; notes?: string }) => void;
+  onSubmit: (data: SupersedePricingInput) => void;
   onCancel: () => void;
   pending: boolean;
 }) {
@@ -900,12 +1069,23 @@ function PriceForm({
     outputPricePer1m: model.outputPricePer1m,
     notes: '',
   });
+  // Precarga la caché vigente: el cambio de precio la manda completa (no se hereda).
+  const [cache, setCache] = useState<PromptCacheState>({
+    supportsPromptCache: model.supportsPromptCache,
+    cacheReadPricePer1m: model.cacheReadPricePer1m ?? '',
+    cacheWritePricePer1m: model.cacheWritePricePer1m ?? '',
+  });
+  // Una fila vieja puede tener un proveedor que ya no tiene conector; el gateway la rechaza.
+  const provider = isLlmProvider(model.provider) ? model.provider : null;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     onSubmit({
       inputPricePer1m: Number(f.inputPricePer1m),
       outputPricePer1m: Number(f.outputPricePer1m),
+      ...(provider
+        ? toPromptCachePayload(provider, cache)
+        : { supportsPromptCache: false, cacheReadPricePer1m: null, cacheWritePricePer1m: null }),
       notes: f.notes.trim() || undefined,
     });
   };
@@ -941,6 +1121,13 @@ function PriceForm({
           />
         </div>
       </div>
+      {provider && (
+        <PromptCacheFields
+          provider={provider}
+          value={cache}
+          onChange={(patch) => setCache({ ...cache, ...patch })}
+        />
+      )}
       <div>
         <label className={labelClass}>{tt('notesOptionalLabel')}</label>
         <input
