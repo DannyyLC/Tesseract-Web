@@ -90,6 +90,17 @@ export function useTenantToolMutations() {
     },
   });
 
+  const setCalendar = useMutation({
+    mutationFn: async ({ id, calendarId }: { id: string; calendarId: string | null }) => {
+      const api = RootApi.getInstance().getTenantToolsApi();
+      return await api.setCalendar(id, { calendarId });
+    },
+    onSuccess: (_result, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['tenant-tools', 'detail', variables.id] });
+      invalidateDashboard();
+    },
+  });
+
   const addWorkflows = useMutation({
     mutationFn: async ({ id, workflowIds }: { id: string; workflowIds: string[] }) => {
       const api = RootApi.getInstance().getTenantToolsApi();
@@ -144,6 +155,7 @@ export function useTenantToolMutations() {
   return {
     createTenantTool,
     updateTenantTool,
+    setCalendar,
     addWorkflows,
     removeWorkflows,
     linkWhatsappOutboundWorkflows,

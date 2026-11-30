@@ -11,7 +11,7 @@ import {
 } from '@tesseract/types';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { normalizeEmail } from '@/platform/common/utils/normalize-email';
-import { AuditTarget, changedFieldNames, shortError } from './audit-route';
+import { AuditTarget, changedFieldNames, resolveAction, shortError } from './audit-route';
 import {
   ListAuditLogsQueryDto,
   ListOrganizationAuditLogsQueryDto,
@@ -87,7 +87,7 @@ export class AuditService {
           userEmail: actor.email,
           userName: actor.name,
           actorRole: actor.role ?? null,
-          action: event.target.action,
+          action: resolveAction(event.target, event.body),
           resource: event.target.resource,
           resourceId: resourceId ?? null,
           method: event.method.toUpperCase(),

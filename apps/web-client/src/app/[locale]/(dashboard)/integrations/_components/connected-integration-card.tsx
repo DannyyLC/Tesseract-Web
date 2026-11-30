@@ -9,6 +9,7 @@ import {
   Trash2,
   AlertTriangle,
   RotateCw,
+  CalendarDays,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -24,6 +25,7 @@ interface ConnectedIntegrationCardProps {
   onRename?: (id: string) => void;
   onDisconnectCredentials?: (id: string) => void;
   onConfigCredentials?: (id: string) => void;
+  onChooseCalendar?: (id: string) => void;
   onDelete?: (id: string) => void;
 }
 
@@ -33,6 +35,7 @@ export function ConnectedIntegrationCard({
   onRename,
   onDisconnectCredentials,
   onConfigCredentials,
+  onChooseCalendar,
   onDelete,
 }: ConnectedIntegrationCardProps) {
   const t = useTranslations('Integrations');
@@ -64,6 +67,9 @@ export function ConnectedIntegrationCard({
   const isOwnerRole = currentUser?.role === 'owner';
   const isToolOwner = !!currentUser && tool.createdByUserId === currentUser.sub;
   const canManageTool = isOwnerRole || isToolOwner;
+  // Reconectar es volver a dar acceso con UNA cuenta de Google: la de quien la conectó. El
+  // servidor solo acepta a esa persona; sin creador registrado, el primero que la conecte la toma.
+  const canReconnect = tool.createdByUserId ? isToolOwner : canManageTool;
   const status = STATUS_STYLES[tool.status] ?? STATUS_STYLES.DISCONNECTED;
   const connectedDate = new Date(tool.createdAt).toLocaleDateString('es-MX', {
     month: 'short',
@@ -74,17 +80,34 @@ export function ConnectedIntegrationCard({
   // Reconectar y las acciones de credenciales solo aplican a herramientas con cuenta del
   // cliente; una de plataforma no tiene nada que reconectar.
   const hasCredentials = toolRequiresCredentials(tool.toolCatalog.provider);
+  // Elegir calendario solo aplica a Google Calendar ya conectado: sin credencial no hay con qué
+  // comprobar que la cuenta tiene acceso al calendario.
+  const canChooseCalendar =
+    tool.toolCatalog.toolName === 'google_calendar' && tool.isConnected && canManageTool;
 
   // Una credencial rota es el estado más urgente del sistema: el agente ya está
   // fallando frente a un cliente. Por eso se anuncia en la card y la reconexión
   // sale del menú de tres puntos, en vez de esconderse a cuatro clics.
   const isBroken = tool.status === 'EXPIRED_AUTH' || tool.status === 'ERROR';
   const blockedFunctions = tool.blockedFunctions ?? [];
+  // Quien no puede reconectarla necesita saber a quién pedírselo, no que "la reconecte".
+  const reconnectHint =
+    hasCredentials && !canReconnect
+      ? tool.createdByName
+        ? t('reconnectOnlyCreator', { name: tool.createdByName })
+        : t('reconnectOnlyCreatorUnknown')
+      : null;
   const consequence =
     tool.status === 'EXPIRED_AUTH'
-      ? t('noAccessConsequence')
+      ? reconnectHint
+        ? tool.createdByName
+          ? t('noAccessByCreator', { name: tool.createdByName })
+          : t('noAccessByCreatorUnknown')
+        : t('noAccessConsequence')
       : tool.status === 'ERROR' && blockedFunctions.length > 0
-        ? t('missingScopesConsequence', { functions: blockedFunctions.join(', ') })
+        ? [t('missingScopesConsequence', { functions: blockedFunctions.join(', ') }), reconnectHint]
+            .filter(Boolean)
+            .join(' ')
         : null;
 
   return (
@@ -134,7 +157,7 @@ export function ConnectedIntegrationCard({
       </span>
 
       {/* Reconexión en un clic: solo aparece cuando hay algo que arreglar */}
-      {isBroken && hasCredentials && canManageTool && (
+      {isBroken && hasCredentials && canReconnect && (
         <PermissionGuard permissions="tenant_tools:update">
           <button
             onClick={() => onConfigCredentials?.(tool.id)}
@@ -163,7 +186,8 @@ export function ConnectedIntegrationCard({
                 {(tool.status === 'DISCONNECTED' ||
                   tool.status === 'ERROR' ||
                   tool.status === 'EXPIRED_AUTH') &&
-                  hasCredentials && (
+                  hasCredentials &&
+                  canReconnect && (
                     <PermissionGuard permissions="tenant_tools:update">
                       <button
                         onClick={() => {
@@ -177,6 +201,20 @@ export function ConnectedIntegrationCard({
                       </button>
                     </PermissionGuard>
                   )}
+                {canChooseCalendar && (
+                  <PermissionGuard permissions="tenant_tools:update">
+                    <button
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onChooseCalendar?.(tool.id);
+                      }}
+                      className="flex w-full items-center gap-3 whitespace-nowrap px-4 py-2.5 text-sm text-text-secondary transition-colors hover:bg-[var(--surface-tint)] hover:text-text-primary"
+                    >
+                      <CalendarDays size={14} />
+                      {t('chooseCalendar')}
+                    </button>
+                  </PermissionGuard>
+                )}
                 <PermissionGuard permissions="tenant_tools:update">
                   <button
                     onClick={() => {

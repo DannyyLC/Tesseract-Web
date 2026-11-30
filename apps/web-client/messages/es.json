@@ -1110,7 +1110,24 @@
       "delete": "Eliminación",
       "chat": "Chat",
       "general": "General"
-    }
+    },
+    "reconnectOnlyCreator": "Solo {name} puede reconectarla, porque la conectó con su cuenta.",
+    "reconnectOnlyCreatorUnknown": "Solo quien la conectó puede reconectarla, porque usó su propia cuenta.",
+    "noAccessByCreator": "Tu agente no puede usar esta integración hasta que {name} la reconecte con su cuenta.",
+    "noAccessByCreatorUnknown": "Tu agente no puede usar esta integración hasta que quien la conectó la reconecte con su cuenta.",
+    "chooseCalendar": "Elegir calendario",
+    "calendarModalTitle": "Calendario de la integración",
+    "calendarModalDesc": "Elige en qué calendario agenda tu agente. Debe ser uno al que tenga acceso la cuenta de Google conectada.",
+    "calendarModalDescAccount": "Elige en qué calendario agenda tu agente. Debe ser uno al que tenga acceso la cuenta conectada ({account}).",
+    "calendarPrimary": "Calendario principal",
+    "calendarPrimaryHint": "El calendario personal de la cuenta conectada.",
+    "calendarOther": "Otro calendario",
+    "calendarOtherHint": "Por ejemplo, el calendario compartido de tu equipo.",
+    "calendarIdLabel": "ID del calendario",
+    "calendarIdHelp": "En Google Calendar: Configuración del calendario → Integrar calendario → ID del calendario. La cuenta conectada necesita permiso para hacer cambios en eventos.",
+    "calendarVerifying": "Verificando…",
+    "calendarSaved": "Calendario actualizado.",
+    "calendarSaveError": "No se pudo guardar el calendario."
   },
   "Billing": {
     "heading": "Resumen de Facturación",
@@ -2359,7 +2376,8 @@
     "UNKNOWN": "Ocurrió un error inesperado. Intenta de nuevo.",
     "AUTH_1011": "Activa el segundo factor para usar el panel de administración.",
     "AUTH_1012": "Confirma esta acción con tu código de segundo factor.",
-    "AUTH_1013": "El código de segundo factor no es válido."
+    "AUTH_1013": "El código de segundo factor no es válido.",
+    "WORKFLOW_2011": "El workflow está inactivo. Actívalo en su configuración para poder ejecutarlo."
   },
   "Validation": {
     "isEmail": "El correo no tiene un formato válido.",
@@ -3748,7 +3766,14 @@
         "link-whatsapp-outbound": "Conectó WhatsApp saliente",
         "accept-invitation": "Aceptó invitación",
         "deactivate": "Desactivó",
-        "reactivate": "Reactivó"
+        "reactivate": "Reactivó",
+        "activate": "Activó",
+        "approve": "Aprobó",
+        "send": "Envió",
+        "cancel": "Canceló",
+        "update-credentials": "Cambió las credenciales",
+        "register-webhook": "Registró el webhook",
+        "unregister-webhook": "Quitó el webhook"
       }
     },
     "PlatformEvents": {
@@ -3987,7 +4012,14 @@
       "bulk-delete": "Eliminó varios",
       "clear": "Vació",
       "disconnect": "Desconectó",
-      "link-whatsapp-outbound": "Conectó WhatsApp saliente"
+      "link-whatsapp-outbound": "Conectó WhatsApp saliente",
+      "activate": "Activó",
+      "approve": "Aprobó",
+      "send": "Envió",
+      "cancel": "Canceló",
+      "update-credentials": "Cambió las credenciales",
+      "register-webhook": "Registró el webhook",
+      "unregister-webhook": "Quitó el webhook"
     },
     "resources": {
       "auth": "Cuenta",
@@ -4008,7 +4040,7 @@
       "organizations_datasets_workflows": "Datasets del workflow",
       "organizations_credits": "Créditos",
       "organizations_subscription": "Suscripción",
-      "organizations_whatsapp": "WhatsApp",
+      "organizations_whatsapp": "Números de WhatsApp",
       "organizations_custom-limits": "Límites",
       "organizations_overage": "Excedentes",
       "tenant-tools": "Integraciones",
@@ -4016,7 +4048,16 @@
       "datasets_fields": "Columnas del dataset",
       "datasets_records": "Registros del dataset",
       "datasets_workflows": "Workflows del dataset",
-      "tenant-tools_workflows": "Workflows de la integración"
+      "tenant-tools_workflows": "Workflows de la integración",
+      "whatsapp-config": "Números de WhatsApp",
+      "whatsapp-config_templates": "Plantillas de WhatsApp",
+      "organizations_whatsapp_templates": "Plantillas de WhatsApp",
+      "messenger": "Páginas de Messenger",
+      "telegram-config": "Bots de Telegram",
+      "organizations_telegram": "Bots de Telegram",
+      "cron-triggers": "Disparadores programados",
+      "executions": "Ejecuciones",
+      "billing_subscription": "Suscripción"
     },
     "fromLabel": "Desde",
     "toLabel": "Hasta",

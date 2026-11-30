@@ -2,7 +2,13 @@ import { Prisma } from '@tesseract/database';
 import { TenantToolService } from './tenant-tool.service';
 import { DEFAULT_PAGE_SIZE } from '@tesseract/types';
 import { CursorPaginatedResponseUtils } from '../../../platform/common/responses/cursor-paginated-response';
-import { BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
+import axios from 'axios';
 
 describe('TenantToolService', () => {
   let service: TenantToolService;
@@ -32,6 +38,10 @@ describe('TenantToolService', () => {
     findScopeGap: jest.fn().mockReturnValue({ missingScopes: [], blockedFunctions: [] }),
   } as any;
 
+  const mockToolsService = {
+    populateDecryptedCredentials: jest.fn(),
+  } as any;
+
   beforeEach(() => {
     jest.clearAllMocks();
 
@@ -49,7 +59,12 @@ describe('TenantToolService', () => {
       blockedFunctions: [],
     });
 
-    service = new TenantToolService(mockPrismaService, mockLogger, mockToolHealthService);
+    service = new TenantToolService(
+      mockPrismaService,
+      mockLogger,
+      mockToolHealthService,
+      mockToolsService,
+    );
   });
 
   it('should be defined', () => {
@@ -162,6 +177,9 @@ describe('TenantToolService', () => {
         id: 'tt-1',
         displayName: 'Calendario Ventas',
         toolCatalog: { toolName: 'google_calendar', displayName: 'Google Calendar' },
+        createdByName: null,
+        calendarId: null,
+        connectedAccount: null,
         blockedFunctions: [],
       });
     });
@@ -732,6 +750,97 @@ describe('TenantToolService', () => {
       await expect(
         service.linkWhatsappOutboundWorkflows('org-1', 'user-1', ['w1']),
       ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+  describe('setGoogleCalendar', () => {
+    const calendarTool = {
+      id: 'tool-1',
+      organizationId: 'org-1',
+      createdByUserId: 'user-1',
+      config: { profile: { email: 'a@b.com' }, calendar_id: 'old@group.calendar.google.com' },
+      toolCatalog: { toolName: 'google_calendar' },
+      credential: { encryptedAccessToken: 'enc' },
+    };
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('vuelve al calendario principal sin preguntarle a Google', async () => {
+      mockPrismaService.tenantTool.findFirst.mockResolvedValue(calendarTool);
+      const get = jest.spyOn(axios, 'get');
+
+      const result = await service.setGoogleCalendar('tool-1', 'org-1', 'user-1', 'ADMIN', null);
+
+      expect(result).toEqual({ calendarId: null });
+      expect(get).not.toHaveBeenCalled();
+      expect(mockPrismaService.tenantTool.update).toHaveBeenCalledWith({
+        where: { id: 'tool-1' },
+        data: { config: { profile: { email: 'a@b.com' } } },
+      });
+    });
+
+    it('guarda el calendario si la cuenta conectada lo puede leer, sin perder el resto del config', async () => {
+      mockPrismaService.tenantTool.findFirst.mockResolvedValue(calendarTool);
+      mockToolsService.populateDecryptedCredentials.mockResolvedValue({
+        'tool-1': { accessToken: 'token' },
+      });
+      jest.spyOn(axios, 'get').mockResolvedValue({ data: { items: [] } });
+
+      const result = await service.setGoogleCalendar(
+        'tool-1',
+        'org-1',
+        'user-1',
+        'ADMIN',
+        ' team@group.calendar.google.com ',
+      );
+
+      expect(result).toEqual({ calendarId: 'team@group.calendar.google.com' });
+      expect(axios.get).toHaveBeenCalledWith(
+        'https://www.googleapis.com/calendar/v3/calendars/team%40group.calendar.google.com/events',
+        expect.objectContaining({ headers: { Authorization: 'Bearer token' } }),
+      );
+      expect(mockPrismaService.tenantTool.update).toHaveBeenCalledWith({
+        where: { id: 'tool-1' },
+        data: {
+          config: {
+            profile: { email: 'a@b.com' },
+            calendar_id: 'team@group.calendar.google.com',
+          },
+        },
+      });
+    });
+
+    it('no guarda un calendario que Google no encuentra', async () => {
+      mockPrismaService.tenantTool.findFirst.mockResolvedValue(calendarTool);
+      mockToolsService.populateDecryptedCredentials.mockResolvedValue({
+        'tool-1': { accessToken: 'token' },
+      });
+      jest
+        .spyOn(axios, 'get')
+        .mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
+
+      await expect(
+        service.setGoogleCalendar('tool-1', 'org-1', 'user-1', 'ADMIN', 'nope@group.calendar.google.com'),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.tenantTool.update).not.toHaveBeenCalled();
+    });
+
+    it('solo quien la conectó o el OWNER la puede cambiar', async () => {
+      mockPrismaService.tenantTool.findFirst.mockResolvedValue(calendarTool);
+
+      await expect(
+        service.setGoogleCalendar('tool-1', 'org-1', 'otro', 'ADMIN', null),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('rechaza integraciones que no son de Google Calendar', async () => {
+      mockPrismaService.tenantTool.findFirst.mockResolvedValue({
+        ...calendarTool,
+        toolCatalog: { toolName: 'google_sheets' },
+      });
+
+      await expect(
+        service.setGoogleCalendar('tool-1', 'org-1', 'user-1', 'ADMIN', null),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

@@ -49,6 +49,7 @@ import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { WebhookDedupService } from '@/platform/webhooks/webhook-dedup.service';
 import { TwoFactorService } from '@/identity/two-factor/two-factor.service';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 /** Identificador de proveedor para la tabla de deduplicación de webhooks. */
 const WEBHOOK_PROVIDER_STRIPE = 'stripe';
@@ -450,6 +451,7 @@ export class BillingController {
   }
 
   @Delete('subscription')
+  @Audit('cancel', 'billing/subscription')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER)
   async cancelSubscription(@Req() req: Request & { user: UserPayload }) {

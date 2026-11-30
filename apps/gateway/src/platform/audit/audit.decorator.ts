@@ -13,18 +13,23 @@ export const SKIP_AUDIT_METADATA_KEY = 'audit:skip';
  *
  * @param options.resourceIdParam - Parámetro de ruta con el id del recurso. Por defecto `id`.
  * @param options.dedupeMinutes - Ventana en la que no se repite el mismo evento (ver `AuditTarget`).
+ * @param options.toggle - Interruptor del body que decide la acción (ver `AuditTarget.toggle`).
  */
 export const Audit = (
   action: string,
   resource: string,
-  options: { resourceIdParam?: string; dedupeMinutes?: number } = {},
+  options: { resourceIdParam?: string; dedupeMinutes?: number; toggle?: AuditTarget['toggle'] } = {},
 ) =>
   SetMetadata(AUDIT_METADATA_KEY, {
     action,
     resource,
     resourceIdParam: options.resourceIdParam ?? 'id',
     ...(options.dedupeMinutes && { dedupeMinutes: options.dedupeMinutes }),
+    ...(options.toggle && { toggle: options.toggle }),
   } satisfies AuditTarget);
+
+/** El interruptor de "activo" de canales y números: `{ isActive }` → activó / desactivó. */
+export const IS_ACTIVE_TOGGLE = { field: 'isActive', on: 'activate', off: 'deactivate' } as const;
 
 /** Excluye una ruta de `/admin` del registro automático (p. ej. un sondeo frecuente). */
 export const SkipAudit = () => SetMetadata(SKIP_AUDIT_METADATA_KEY, true);

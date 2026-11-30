@@ -16,8 +16,11 @@ import PermissionGuard from '@/components/auth/permission-guard';
  * página secundaria no es un aviso: es un archivo. Esto se cuelga donde el
  * usuario sí entra y desaparece por completo cuando todo está sano — el estado
  * bueno no debe pedir atención.
+ *
+ * `showLink` en false lo usa la propia página de Integraciones: ahí "Revisar" llevaría a la misma
+ * página en la que ya está el usuario.
  */
-export function BrokenIntegrationsBanner() {
+export function BrokenIntegrationsBanner({ showLink = true }: { showLink?: boolean } = {}) {
   const t = useTranslations('Integrations');
   const { data } = useInfiniteTenantToolsDashboard({ pageSize: 50 });
 
@@ -44,13 +47,15 @@ export function BrokenIntegrationsBanner() {
             {t('brokenBannerDesc', { names })}
           </p>
         </div>
-        <Link
-          href="/integrations"
-          className="flex flex-shrink-0 items-center gap-1 self-center text-xs font-medium text-[var(--danger-text-adaptive)] hover:underline"
-        >
-          {t('brokenBannerCta')}
-          <ArrowUpRight size={13} />
-        </Link>
+        {showLink && (
+          <Link
+            href="/integrations"
+            className="flex flex-shrink-0 items-center gap-1 self-center text-xs font-medium text-[var(--danger-text-adaptive)] hover:underline"
+          >
+            {t('brokenBannerCta')}
+            <ArrowUpRight size={13} />
+          </Link>
+        )}
       </div>
     </PermissionGuard>
   );

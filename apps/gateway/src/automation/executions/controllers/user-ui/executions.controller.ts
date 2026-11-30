@@ -29,6 +29,7 @@ import {
 import { Response } from 'express';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
+import { Audit } from '@/platform/audit/audit.decorator';
 /**
  * Controller de Executions
  * Maneja el historial y estado de las ejecuciones de workflows
@@ -188,6 +189,7 @@ export class ExecutionsController {
    * Eliminar una ejecución (Soft Delete)
    */
   @Delete(':id')
+  @Audit('delete', 'executions')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async remove(@CurrentUser() user: UserPayload, @Param('id') id: string, @Res() res: Response) {
     const apiResponse = new ApiResponseBuilder<void>();

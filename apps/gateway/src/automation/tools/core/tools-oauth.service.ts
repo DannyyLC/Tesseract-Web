@@ -55,6 +55,13 @@ export class ToolsOauthService {
       throw new BadRequestException('Esta integración no se conecta con una cuenta de Google');
     }
 
+    // La misma regla que aplica `upsertCredentials` al volver de Google: solo quien conectó la
+    // integración puede reconectarla (es su cuenta). Se rechaza aquí para que nadie pase por toda
+    // la pantalla de consentimiento y falle al final.
+    if (tool.createdByUserId && tool.createdByUserId !== userId) {
+      throw new ForbiddenException('Solo quien conectó esta integración puede reconectarla');
+    }
+
     // Extraer las funciones permitidas para esta instancia específica de la herramienta
     // O si no hay filtro explícito, tomar todas las funciones del catálogo para esta tool
     const allowedFunctionNames =

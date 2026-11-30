@@ -15,6 +15,23 @@ export interface AuditTarget {
    * a la bitácora le importa que alguien abrió la conversación, no cuántas veces se refrescó.
    */
   dedupeMinutes?: number;
+  /**
+   * Para los interruptores (`{ isActive: true|false }`): la bitácora solo guarda los nombres de
+   * los campos, nunca sus valores, así que un "modificó isActive" no dice si se encendió o se
+   * apagó. Con esto la acción sale del booleano del body (`on` / `off`); si no viene un booleano,
+   * se queda `action`.
+   */
+  toggle?: { field: string; on: string; off: string };
+}
+
+/** La acción que se registra: la del interruptor si el body trae su booleano, si no la fija. */
+export function resolveAction(target: AuditTarget, body: unknown): string {
+  if (!target.toggle || !body || typeof body !== 'object' || Array.isArray(body)) {
+    return target.action;
+  }
+  const value = (body as Record<string, unknown>)[target.toggle.field];
+  if (typeof value !== 'boolean') return target.action;
+  return value ? target.toggle.on : target.toggle.off;
 }
 
 const PREFIXES_TO_DROP = new Set(['api', 'admin']);

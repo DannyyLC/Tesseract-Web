@@ -54,6 +54,7 @@ import {
   MESSENGER_WORKER_PATH,
   WEBHOOK_PROVIDER_MESSENGER,
 } from '../../messenger-worker.constants';
+import { Audit, IS_ACTIVE_TOGGLE } from '@/platform/audit/audit.decorator';
 
 /** Config de una página más el veredicto de firma para el cuerpo de ESTA request. */
 interface ResolvedPage {
@@ -549,6 +550,7 @@ export class MessengerController {
   // ─── Config CRUD ──────────────────────────────────────────────────────
 
   @Post('create-config')
+  @Audit('create', 'messenger')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async createConfig(
@@ -616,6 +618,7 @@ export class MessengerController {
   }
 
   @Delete(':id')
+  @Audit('delete', 'messenger')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async deleteConfig(
@@ -675,6 +678,7 @@ export class MessengerController {
    * cosa; este es el que respalda el formulario completo.
    */
   @Patch(':id')
+  @Audit('update', 'messenger')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async updateConfig(
@@ -722,6 +726,7 @@ export class MessengerController {
   }
 
   @Patch(':id/isActive')
+  @Audit('update', 'messenger', { toggle: IS_ACTIVE_TOGGLE })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async setIsActive(
@@ -751,6 +756,7 @@ export class MessengerController {
   }
 
   @Patch(':id/page-access-token')
+  @Audit('update-credentials', 'messenger')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async updatePageAccessToken(
@@ -790,6 +796,7 @@ export class MessengerController {
   }
 
   @Patch(':id/app-secret')
+  @Audit('update-credentials', 'messenger')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async updateAppSecret(

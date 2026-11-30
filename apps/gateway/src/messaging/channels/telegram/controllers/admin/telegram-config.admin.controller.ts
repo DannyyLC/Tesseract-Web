@@ -21,6 +21,7 @@ import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { TelegramConfigService } from '../../telegram-config.service';
 import { toPublicTelegramConfig } from '../../telegram-config.presenter';
 import { CreateTelegramConfigDto, SetTelegramActiveDto, UpdateTelegramConfigDto } from '../../dto';
+import { Audit, IS_ACTIVE_TOGGLE } from '@/platform/audit/audit.decorator';
 
 /**
  * Bots de Telegram de una organización, para el super admin — tab "Canales" en
@@ -74,6 +75,7 @@ export class TelegramConfigAdminController {
   }
 
   @Post()
+  @Audit('create', 'organizations/telegram', { resourceIdParam: 'configId' })
   @ApiOperation({ summary: 'Dar de alta un bot ligado a un workflow' })
   async create(
     @Param('id') organizationId: string,
@@ -130,6 +132,7 @@ export class TelegramConfigAdminController {
   }
 
   @Patch(':configId/active')
+  @Audit('update', 'organizations/telegram', { resourceIdParam: 'configId', toggle: IS_ACTIVE_TOGGLE })
   @ApiOperation({ summary: 'Activar/desactivar un bot' })
   async setActive(
     @Param('id') organizationId: string,
@@ -142,6 +145,7 @@ export class TelegramConfigAdminController {
   }
 
   @Patch(':configId/approve')
+  @Audit('approve', 'organizations/telegram', { resourceIdParam: 'configId' })
   @ApiOperation({ summary: 'Aprobar un bot dado de alta por el cliente' })
   async approve(
     @Param('id') organizationId: string,
@@ -155,6 +159,7 @@ export class TelegramConfigAdminController {
   // Cada llamada rota el secreto del webhook y consume la cuota de la Bot API.
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post(':configId/webhook/register')
+  @Audit('register-webhook', 'organizations/telegram', { resourceIdParam: 'configId' })
   @ApiOperation({ summary: 'Registrar (o reintentar) el webhook de un bot ante Telegram' })
   async registerWebhook(
     @Param('id') organizationId: string,

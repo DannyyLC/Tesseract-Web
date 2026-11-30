@@ -21,7 +21,9 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import {
   AgentLlmFailedException,
   InvalidWorkflowConfigException,
+  WorkflowInactiveException,
   WorkflowNotFoundException,
+  WorkflowPausedException,
 } from '@/platform/common/exceptions';
 import { WorkflowCategory } from '@tesseract/types';
 import { TriggerType } from '@tesseract/database';
@@ -441,10 +443,11 @@ describe('WorkflowsService', () => {
 
       it('should throw exceptions for inactive or paused workflows', async () => {
         prisma.workflow.findFirst = jest.fn().mockResolvedValue({ ...wfMock, isActive: false });
-        await expect(service.execute(orgId, wfId, {})).rejects.toThrow();
+        // Su propio error, no "configuración inválida": el workflow está bien, solo apagado.
+        await expect(service.execute(orgId, wfId, {})).rejects.toThrow(WorkflowInactiveException);
 
         prisma.workflow.findFirst = jest.fn().mockResolvedValue({ ...wfMock, isPaused: true });
-        await expect(service.execute(orgId, wfId, {})).rejects.toThrow();
+        await expect(service.execute(orgId, wfId, {})).rejects.toThrow(WorkflowPausedException);
       });
 
       it('should throw ForbiddenException if credits insufficient', async () => {

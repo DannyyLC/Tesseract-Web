@@ -16,6 +16,7 @@ import { RenameIntegrationModal } from './rename-integration-modal';
 import { DisconnectIntegrationModal } from './disconnect-integration-modal';
 import { DeleteIntegrationModal } from './delete-integration-modal';
 import { ConnectIntegrationModal } from './connect-integration-modal';
+import { CalendarIntegrationModal } from './calendar-integration-modal';
 import PermissionGuard from '@/components/auth/permission-guard';
 import { BrokenIntegrationsBanner } from '@/components/integrations/broken-integrations-banner';
 
@@ -48,6 +49,12 @@ export function MyIntegrationsTab({ onAddTool, onCountChange }: MyIntegrationsTa
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; displayName: string } | null>(
     null,
   );
+  // Calendar modal state
+  const [calendarTarget, setCalendarTarget] = useState<{
+    id: string;
+    calendarId: string | null;
+    connectedAccount: string | null;
+  } | null>(null);
   // Connect/Config modal state
   const [configTarget, setConfigTarget] = useState<{
     id: string;
@@ -100,6 +107,17 @@ export function MyIntegrationsTab({ onAddTool, onCountChange }: MyIntegrationsTa
         id,
         displayName: tool.displayName,
         provider: tool.toolCatalog.provider,
+      });
+    }
+  };
+
+  const handleChooseCalendar = (id: string) => {
+    const tool = tools.find((t) => t.id === id);
+    if (tool) {
+      setCalendarTarget({
+        id,
+        calendarId: tool.calendarId ?? null,
+        connectedAccount: tool.connectedAccount ?? null,
       });
     }
   };
@@ -167,7 +185,7 @@ export function MyIntegrationsTab({ onAddTool, onCountChange }: MyIntegrationsTa
   return (
     <>
       <div className="space-y-3">
-        <BrokenIntegrationsBanner />
+        <BrokenIntegrationsBanner showLink={false} />
 
         {tools.map((tool, i) => (
           <ConnectedIntegrationCard
@@ -177,6 +195,7 @@ export function MyIntegrationsTab({ onAddTool, onCountChange }: MyIntegrationsTa
             onRename={handleRename}
             onDisconnectCredentials={(id) => handleDisconnect(id)}
             onConfigCredentials={handleConfigCredentials}
+            onChooseCalendar={handleChooseCalendar}
             onDelete={handleDelete}
           />
         ))}
@@ -218,6 +237,17 @@ export function MyIntegrationsTab({ onAddTool, onCountChange }: MyIntegrationsTa
           onClose={() => setDeleteTarget(null)}
           toolDisplayName={deleteTarget.displayName}
           onConfirm={confirmDelete}
+        />
+      )}
+
+      {/* Calendar modal */}
+      {calendarTarget && (
+        <CalendarIntegrationModal
+          isOpen={!!calendarTarget}
+          onClose={() => setCalendarTarget(null)}
+          toolId={calendarTarget.id}
+          currentCalendarId={calendarTarget.calendarId}
+          connectedAccount={calendarTarget.connectedAccount}
         />
       )}
 

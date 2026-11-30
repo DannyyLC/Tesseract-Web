@@ -25,6 +25,7 @@ import {
   UpdateAdminWhatsappConfigDto,
 } from '../../dto';
 import { RequireSecondFactor } from '@/identity/two-factor/second-factor.guard';
+import { Audit, IS_ACTIVE_TOGGLE } from '@/platform/audit/audit.decorator';
 
 /**
  * Canales de WhatsApp de una organización, para el super admin — tab "Canales" en
@@ -70,6 +71,7 @@ export class WhatsappConfigAdminController {
   }
 
   @Post()
+  @Audit('create', 'organizations/whatsapp', { resourceIdParam: 'configId' })
   @ApiOperation({ summary: 'Dar de alta un número (YCloud o Meta) ligado a un workflow' })
   async create(
     @Param('id') organizationId: string,
@@ -155,6 +157,7 @@ export class WhatsappConfigAdminController {
   }
 
   @Patch(':configId/active')
+  @Audit('update', 'organizations/whatsapp', { resourceIdParam: 'configId', toggle: IS_ACTIVE_TOGGLE })
   @ApiOperation({ summary: 'Activar/desactivar un número' })
   async setActive(
     @Param('id') organizationId: string,
@@ -167,6 +170,7 @@ export class WhatsappConfigAdminController {
   }
 
   @Patch(':configId/approve')
+  @Audit('approve', 'organizations/whatsapp', { resourceIdParam: 'configId' })
   @ApiOperation({
     summary: 'Aprobar un número dado de alta por el cliente (tras integrarlo en YCloud)',
   })
@@ -193,6 +197,7 @@ export class WhatsappConfigAdminController {
   }
 
   @Post(':configId/templates')
+  @Audit('create', 'organizations/whatsapp/templates', { resourceIdParam: 'configId' })
   @ApiOperation({ summary: 'Crear un template en un número' })
   async createTemplate(
     @Param('id') organizationId: string,

@@ -1110,7 +1110,24 @@
       "delete": "Delete",
       "chat": "Chat",
       "general": "General"
-    }
+    },
+    "reconnectOnlyCreator": "Only {name} can reconnect it, since they connected it with their account.",
+    "reconnectOnlyCreatorUnknown": "Only the person who connected it can reconnect it, since it uses their own account.",
+    "noAccessByCreator": "Your agent can't use this integration until {name} reconnects it with their account.",
+    "noAccessByCreatorUnknown": "Your agent can't use this integration until the person who connected it reconnects it with their account.",
+    "chooseCalendar": "Choose calendar",
+    "calendarModalTitle": "Integration calendar",
+    "calendarModalDesc": "Choose which calendar your agent books in. The connected Google account must have access to it.",
+    "calendarModalDescAccount": "Choose which calendar your agent books in. The connected account ({account}) must have access to it.",
+    "calendarPrimary": "Primary calendar",
+    "calendarPrimaryHint": "The personal calendar of the connected account.",
+    "calendarOther": "Another calendar",
+    "calendarOtherHint": "For example, your team's shared calendar.",
+    "calendarIdLabel": "Calendar ID",
+    "calendarIdHelp": "In Google Calendar: Calendar settings → Integrate calendar → Calendar ID. The connected account needs permission to make changes to events.",
+    "calendarVerifying": "Verifying…",
+    "calendarSaved": "Calendar updated.",
+    "calendarSaveError": "Could not save the calendar."
   },
   "Billing": {
     "heading": "Billing Summary",
@@ -2359,7 +2376,8 @@
     "UNKNOWN": "An unexpected error occurred. Please try again.",
     "AUTH_1011": "Enable your second factor to use the administration panel.",
     "AUTH_1012": "Confirm this action with your second-factor code.",
-    "AUTH_1013": "The second-factor code is not valid."
+    "AUTH_1013": "The second-factor code is not valid.",
+    "WORKFLOW_2011": "The workflow is inactive. Activate it in its settings to run it."
   },
   "Validation": {
     "isEmail": "The email format is invalid.",
@@ -3748,7 +3766,14 @@
         "link-whatsapp-outbound": "Connected outbound WhatsApp",
         "accept-invitation": "Accepted invitation",
         "deactivate": "Deactivated",
-        "reactivate": "Reactivated"
+        "reactivate": "Reactivated",
+        "activate": "Activated",
+        "approve": "Approved",
+        "send": "Sent",
+        "cancel": "Canceled",
+        "update-credentials": "Changed the credentials",
+        "register-webhook": "Registered the webhook",
+        "unregister-webhook": "Removed the webhook"
       }
     },
     "PlatformEvents": {
@@ -3987,7 +4012,14 @@
       "bulk-delete": "Deleted several",
       "clear": "Emptied",
       "disconnect": "Disconnected",
-      "link-whatsapp-outbound": "Connected outbound WhatsApp"
+      "link-whatsapp-outbound": "Connected outbound WhatsApp",
+      "activate": "Activated",
+      "approve": "Approved",
+      "send": "Sent",
+      "cancel": "Canceled",
+      "update-credentials": "Changed the credentials",
+      "register-webhook": "Registered the webhook",
+      "unregister-webhook": "Removed the webhook"
     },
     "resources": {
       "auth": "Account",
@@ -4008,7 +4040,7 @@
       "organizations_datasets_workflows": "Workflow datasets",
       "organizations_credits": "Credits",
       "organizations_subscription": "Subscription",
-      "organizations_whatsapp": "WhatsApp",
+      "organizations_whatsapp": "WhatsApp numbers",
       "organizations_custom-limits": "Limits",
       "organizations_overage": "Overage",
       "tenant-tools": "Integrations",
@@ -4016,7 +4048,16 @@
       "datasets_fields": "Dataset columns",
       "datasets_records": "Dataset records",
       "datasets_workflows": "Dataset workflows",
-      "tenant-tools_workflows": "Integration workflows"
+      "tenant-tools_workflows": "Integration workflows",
+      "whatsapp-config": "WhatsApp numbers",
+      "whatsapp-config_templates": "WhatsApp templates",
+      "organizations_whatsapp_templates": "WhatsApp templates",
+      "messenger": "Messenger pages",
+      "telegram-config": "Telegram bots",
+      "organizations_telegram": "Telegram bots",
+      "cron-triggers": "Scheduled triggers",
+      "executions": "Executions",
+      "billing_subscription": "Subscription"
     },
     "fromLabel": "From",
     "toLabel": "To",

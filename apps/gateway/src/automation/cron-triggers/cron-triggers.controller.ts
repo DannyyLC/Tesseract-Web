@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../../identity/auth/guards/jwt-auth.guard';
 import { UserPayload } from '../../platform/common/types/jwt-payload.type';
 import { CronTriggersService } from './cron-triggers.service';
 import { CreateCronTriggerDto, SetActiveCronTriggerDto, UpdateCronTriggerDto } from './dto';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 @Controller('cron-triggers')
 @UseGuards(JwtAuthGuard)
@@ -56,6 +57,7 @@ export class CronTriggersController {
   }
 
   @Delete(':id')
+  @Audit('delete', 'cron-triggers')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@CurrentUser() user: UserPayload, @Param('id', ParseUUIDPipe) id: string) {
     return this.cronTriggersService.delete(user.organizationId, id);

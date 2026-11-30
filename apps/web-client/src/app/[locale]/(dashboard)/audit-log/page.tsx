@@ -76,6 +76,13 @@ const KNOWN_ACTIONS = new Set([
   'clear',
   'disconnect',
   'link-whatsapp-outbound',
+  'activate',
+  'approve',
+  'send',
+  'cancel',
+  'update-credentials',
+  'register-webhook',
+  'unregister-webhook',
 ]);
 
 /** Recursos con nombre propio; el resto cae en "Otro recurso". */
@@ -107,6 +114,15 @@ const KNOWN_RESOURCES = new Set([
   'datasets/records',
   'datasets/workflows',
   'tenant-tools/workflows',
+  'whatsapp-config',
+  'whatsapp-config/templates',
+  'organizations/whatsapp/templates',
+  'messenger',
+  'telegram-config',
+  'organizations/telegram',
+  'cron-triggers',
+  'executions',
+  'billing/subscription',
 ]);
 
 const AUTH_ACTIONS = new Set([

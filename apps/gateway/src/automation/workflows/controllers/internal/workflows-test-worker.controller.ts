@@ -13,6 +13,7 @@ import { Prisma, TriggerType } from '@tesseract/database';
 import { CloudTasksOidcGuard } from '@/platform/tasks/cloud-tasks-oidc.guard';
 import {
   InvalidWorkflowConfigException,
+  WorkflowInactiveException,
   WorkflowNotFoundException,
   WorkflowPausedException,
 } from '@/platform/common/exceptions';
@@ -83,13 +84,14 @@ export class WorkflowsTestWorkerController {
         return { processed: true };
       }
 
-      // Fallos de negocio: reintentar no los arregla (el workflow sigue pausado, el
+      // Fallos de negocio: reintentar no los arregla (el workflow sigue pausado o inactivo, el
       // config sigue mal, ya no existe/no es internal, o no hay crédito). Responder
       // 2xx para que Cloud Tasks no insista en algo que nunca va a cambiar solo —
       // un 403 de ForbiddenException se reintentaría igual que un 500 si se deja
       // subir tal cual.
       if (
         error instanceof WorkflowPausedException ||
+        error instanceof WorkflowInactiveException ||
         error instanceof InvalidWorkflowConfigException ||
         error instanceof WorkflowNotFoundException ||
         error instanceof ForbiddenException

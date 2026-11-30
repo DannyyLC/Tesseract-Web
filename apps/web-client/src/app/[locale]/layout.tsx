@@ -8,6 +8,7 @@ import { getMessages } from 'next-intl/server';
 import { Toaster } from 'sonner';
 import { TooltipLayer } from '@/components/ui/tooltip-layer';
 import { THEME_INIT_SCRIPT } from '@/lib/theme';
+import { ThemeSync } from '@/components/theme/ThemeSync';
 
 const inter = Inter({
   variable: '--font-inter',
@@ -75,6 +76,7 @@ export default async function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className={`${inter.variable} ${geistMono.variable} antialiased`}>
+        <ThemeSync locale={locale} />
         <NextIntlClientProvider messages={messages}>
           <QueryProvider>{children}</QueryProvider>
         </NextIntlClientProvider>

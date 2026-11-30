@@ -29,6 +29,7 @@ import { WorkflowIdsDto } from '../../dto/workflow-ids.dto';
 import { TenantToolService } from '../../tenant-tool.service';
 import { CreateTenantToolDto } from '../../dto/create-tenant-tool.dto';
 import { UpdateTenantToolDto } from '../../dto/update-tenant-tool.dto';
+import { SetToolCalendarDto } from '../../dto/set-tool-calendar.dto';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { errorMessage } from '@/platform/common/utils/error-message';
@@ -93,6 +94,28 @@ export class TenantToolController {
     }
     apiResponse.setSuccess(true).setData(created).setMessage('Tenant tool created successfully');
     return res.status(HttpStatusCode.Created).json(apiResponse.build());
+  }
+
+  @Put('calendar/:id')
+  @Audit('update', 'tenant-tools')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  async setCalendar(
+    @Param('id') id: string,
+    @Body() body: SetToolCalendarDto,
+    @CurrentUser() user: UserPayload,
+  ) {
+    const result = await this.tenantToolService.setGoogleCalendar(
+      id,
+      user.organizationId,
+      user.sub,
+      user.role,
+      body.calendarId,
+    );
+    return new ApiResponseBuilder<{ calendarId: string | null }>()
+      .setSuccess(true)
+      .setData(result)
+      .setMessage('Calendar updated')
+      .build();
   }
 
   @Put('update/:id')

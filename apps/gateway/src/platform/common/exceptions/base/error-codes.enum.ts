@@ -165,6 +165,12 @@ export enum ErrorCode {
    */
   INVALID_TIMEZONE = 'WORKFLOW_2010',
 
+  /**
+   * El workflow está inactivo (isActive = false) y no puede ejecutarse
+   * HTTP Status: 409 Conflict
+   */
+  WORKFLOW_IS_INACTIVE = 'WORKFLOW_2011',
+
   // ============================================
   // 3000-3999: EJECUCIONES
   // ============================================

@@ -41,6 +41,7 @@ import {
   TELEGRAM_WORKER_PATH,
   WEBHOOK_PROVIDER_TELEGRAM,
 } from '../../telegram-worker.constants';
+import { Audit, IS_ACTIVE_TOGGLE } from '@/platform/audit/audit.decorator';
 
 const INVALID_SECRET_ERROR = 'Secreto inválido en webhook de Telegram';
 
@@ -320,6 +321,7 @@ export class TelegramConfigController {
   // ─── Config CRUD ──────────────────────────────────────────────────────
 
   @Post('create-config')
+  @Audit('create', 'telegram-config')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async createConfig(
@@ -373,6 +375,7 @@ export class TelegramConfigController {
   }
 
   @Delete(':id')
+  @Audit('delete', 'telegram-config')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async deleteConfig(
@@ -419,6 +422,7 @@ export class TelegramConfigController {
   }
 
   @Patch(':id')
+  @Audit('update', 'telegram-config')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async updateConfig(
@@ -462,6 +466,7 @@ export class TelegramConfigController {
   }
 
   @Patch(':id/isActive')
+  @Audit('update', 'telegram-config', { toggle: IS_ACTIVE_TOGGLE })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async setIsActive(
@@ -492,6 +497,7 @@ export class TelegramConfigController {
   // Cada llamada rota el secreto del webhook y consume la cuota de la Bot API.
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post(':id/webhook/register')
+  @Audit('register-webhook', 'telegram-config')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async registerWebhook(
@@ -523,6 +529,7 @@ export class TelegramConfigController {
 
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Delete(':id/webhook')
+  @Audit('unregister-webhook', 'telegram-config')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async unregisterWebhook(

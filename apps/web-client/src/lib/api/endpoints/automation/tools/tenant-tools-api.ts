@@ -3,6 +3,7 @@ import {
   CreateTenantToolDto,
   DashboardTenantToolDto,
   UpdateTenantToolDto,
+  SetToolCalendarDto,
   WorkflowIdsDto,
   WhatsappOutboundStatusDto,
   PaginatedResponse,
@@ -82,6 +83,19 @@ class TenantToolsApi {
       data,
     );
     return result.data.data ?? null;
+  }
+
+  /**
+   * Elige el calendario de una integración de Google Calendar. El servidor comprueba con Google
+   * que la cuenta conectada lo puede leer antes de guardarlo.
+   * Endpoint: PUT /tenant-tool/calendar/:id
+   */
+  public async setCalendar(id: string, data: SetToolCalendarDto): Promise<string | null> {
+    const result = await this.apiRequestManager.put<ApiResponse<{ calendarId: string | null }>>(
+      `${TenantToolsApi.BASE_URL}/calendar/${id}`,
+      data,
+    );
+    return result.data.data?.calendarId ?? null;
   }
 
   /**

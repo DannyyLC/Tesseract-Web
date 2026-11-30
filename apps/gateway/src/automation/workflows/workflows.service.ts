@@ -21,6 +21,7 @@ import {
   AgentLlmFailedException,
   ErrorCode,
   InvalidWorkflowConfigException,
+  WorkflowInactiveException,
   WorkflowNotFoundException,
   WorkflowPausedException,
 } from '@/platform/common/exceptions';
@@ -904,10 +905,7 @@ export class WorkflowsService {
     }
 
     if (!workflow.isActive) {
-      throw new InvalidWorkflowConfigException('El workflow está inactivo', {
-        workflowId,
-        isActive: false,
-      });
+      throw new WorkflowInactiveException(workflowId);
     }
 
     if (workflow.isPaused) {
@@ -1621,10 +1619,7 @@ export class WorkflowsService {
     }
 
     if (!workflow.isActive) {
-      throw new InvalidWorkflowConfigException('El workflow está inactivo', {
-        workflowId,
-        isActive: false,
-      });
+      throw new WorkflowInactiveException(workflowId);
     }
 
     if (workflow.isPaused) {

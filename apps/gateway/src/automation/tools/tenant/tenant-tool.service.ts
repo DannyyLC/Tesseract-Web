@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -28,7 +29,19 @@ import {
   type AdminTenantToolSegment,
 } from './admin-tenant-tool-segments';
 import { ToolHealthService } from '../core/tool-health.service';
+import { ToolsService } from '../core/tools.service';
 import { errorMessage } from '@/platform/common/utils/error-message';
+import axios from 'axios';
+
+/** `toolName` del catálogo de la integración de Google Calendar. */
+const GOOGLE_CALENDAR_TOOL = 'google_calendar';
+
+/** Lee un campo de texto de un `config` JSON libre. */
+function configString(config: Prisma.JsonValue | null, key: string): string | null {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
+  const value = (config as Record<string, unknown>)[key];
+  return typeof value === 'string' && value ? value : null;
+}
 
 /**
  * Campos extra que necesita el cálculo de salud de la credencial. Se piden en el
@@ -65,6 +78,9 @@ const DASHBOARD_TOOL_SELECT = {
   isConnected: true,
   createdAt: true,
   createdByUserId: true,
+  user: { select: { name: true } },
+  // Solo para sacar el calendario y la cuenta conectada; no se devuelve completo.
+  config: true,
   allowedFunctions: true,
   ...HEALTH_SELECT,
 } satisfies Prisma.TenantToolSelect;
@@ -75,6 +91,7 @@ export class TenantToolService {
     private readonly prismaService: PrismaService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
     private readonly toolHealthService: ToolHealthService,
+    private readonly toolsService: ToolsService,
   ) {}
 
   /** Quita del payload lo que solo servía para calcular la salud. */
@@ -82,7 +99,11 @@ export class TenantToolService {
     tool: Prisma.TenantToolGetPayload<{ select: typeof DASHBOARD_TOOL_SELECT }>,
     locale: SupportedLocale = DEFAULT_LOCALE,
   ): DashboardTenantToolDto {
-    const { credential, toolCatalog, ...rest } = tool;
+    const { credential, toolCatalog, user, config, ...rest } = tool;
+    const profile =
+      config && typeof config === 'object' && !Array.isArray(config)
+        ? ((config as Record<string, unknown>).profile as Prisma.JsonValue | undefined)
+        : undefined;
     const { functions: rawFunctions, displayNameEn, ...catalogRest } = toolCatalog;
     // Inglés opcional: si falta (NULL) se conserva el texto base en español.
     const pick = (en: string | null | undefined, es: string) => (locale === 'en' && en ? en : es);
@@ -94,6 +115,9 @@ export class TenantToolService {
 
     return {
       ...rest,
+      createdByName: user?.name ?? null,
+      calendarId: configString(config, 'calendar_id'),
+      connectedAccount: configString(profile ?? null, 'email'),
       toolCatalog: catalog,
       blockedFunctions: this.toolHealthService.findScopeGap({
         allowedFunctions: tool.allowedFunctions,
@@ -367,6 +391,104 @@ export class TenantToolService {
     } catch (error) {
       this.logger.error(`Error updating tenant tool with ID ${id}: ${errorMessage(error)}`);
       return null;
+    }
+  }
+
+  /**
+   * Elige el calendario en el que trabaja una integración de Google Calendar
+   * (`config.calendar_id`; sin él, la tool usa el principal de la cuenta conectada).
+   *
+   * Antes de guardarlo se comprueba con Google que la cuenta conectada lo puede leer: un ID mal
+   * copiado o un calendario que no se compartió fallaría después a media conversación con un
+   * cliente. `null`, vacío o "primary" vuelven al calendario principal.
+   *
+   * Mismo permiso que editar la integración: quien la conectó o el OWNER.
+   */
+  async setGoogleCalendar(
+    id: string,
+    orgId: string,
+    userId: string,
+    role: string,
+    calendarId: string | null | undefined,
+  ): Promise<{ calendarId: string | null }> {
+    const tool = await this.prismaService.tenantTool.findFirst({
+      where: { id, organizationId: orgId, deletedAt: null },
+      include: { toolCatalog: { select: { toolName: true } }, credential: true },
+    });
+    if (!tool) {
+      throw new NotFoundException('Tool not found');
+    }
+    if (tool.createdByUserId && tool.createdByUserId !== userId && role !== UserRole.OWNER) {
+      throw new ForbiddenException('No tienes permisos para modificar esta herramienta');
+    }
+    if (tool.toolCatalog.toolName !== GOOGLE_CALENDAR_TOOL) {
+      throw new BadRequestException('Esta integración no es de Google Calendar');
+    }
+
+    const wanted = calendarId?.trim();
+    const config: Record<string, unknown> =
+      tool.config && typeof tool.config === 'object' && !Array.isArray(tool.config)
+        ? { ...(tool.config as Record<string, unknown>) }
+        : {};
+
+    if (!wanted || wanted === 'primary') {
+      delete config.calendar_id;
+    } else {
+      if (!tool.credential) {
+        throw new BadRequestException('Conecta la integración antes de elegir un calendario');
+      }
+      await this.assertCalendarAccess(tool, wanted);
+      config.calendar_id = wanted;
+    }
+
+    await this.prismaService.tenantTool.update({
+      where: { id },
+      data: { config: config as Prisma.InputJsonObject },
+    });
+    return { calendarId: (config.calendar_id as string | undefined) ?? null };
+  }
+
+  /**
+   * Pide a Google un evento del calendario con la credencial de la integración. `events.list`
+   * lo autorizan los dos scopes que pide la integración (`calendar.events` y `.readonly`), así que
+   * no hace falta ningún permiso nuevo. Solo prueba lectura: si lo compartieron sin permiso para
+   * hacer cambios, crear citas fallará; el mensaje lo advierte.
+   */
+  private async assertCalendarAccess(
+    tool: Parameters<ToolsService['populateDecryptedCredentials']>[0][number],
+    calendarId: string,
+  ): Promise<void> {
+    const credentials = await this.toolsService.populateDecryptedCredentials([tool]);
+    const accessToken = credentials[tool.id]?.accessToken;
+    if (typeof accessToken !== 'string' || !accessToken) {
+      throw new BadRequestException('La integración no tiene acceso vigente; reconéctala primero');
+    }
+
+    try {
+      await axios.get(
+        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`,
+        {
+          params: { maxResults: 1 },
+          headers: { Authorization: `Bearer ${accessToken}` },
+          timeout: 10_000,
+        },
+      );
+    } catch (error) {
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      if (status === 404) {
+        throw new BadRequestException(
+          'No encontramos ese calendario. Copia el ID desde la configuración del calendario en Google Calendar.',
+        );
+      }
+      if (status === 401 || status === 403) {
+        throw new BadRequestException(
+          'La cuenta de Google conectada no tiene acceso a ese calendario. Compártelo con ella con permiso para hacer cambios en eventos.',
+        );
+      }
+      this.logger.error(
+        `No se pudo verificar el calendario de la tool ${tool.id} con Google: ${errorMessage(error)}`,
+      );
+      throw new BadGatewayException('No se pudo verificar el calendario con Google. Intenta de nuevo.');
     }
   }
 

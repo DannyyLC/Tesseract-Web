@@ -78,6 +78,23 @@ export class WorkflowPausedException extends AppException {
 }
 
 /**
+ * Excepción: Workflow inactivo
+ * Se lanza al ejecutar un workflow con `isActive = false`. Antes salía como
+ * `InvalidWorkflowConfigException` y el panel decía "la configuración no es válida" de un
+ * workflow que estaba bien, solo apagado.
+ */
+export class WorkflowInactiveException extends AppException {
+  constructor(workflowId: string) {
+    super(
+      ErrorCode.WORKFLOW_IS_INACTIVE,
+      `Workflow "${workflowId}" is inactive and cannot be executed`,
+      HttpStatus.CONFLICT,
+      { workflowId, isActive: false },
+    );
+  }
+}
+
+/**
  * Excepción: Steps de workflow custom inválidos
  * Se lanza cuando los steps del workflow custom son inválidos
  */

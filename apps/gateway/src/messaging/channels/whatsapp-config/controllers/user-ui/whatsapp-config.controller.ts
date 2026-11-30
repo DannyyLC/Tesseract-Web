@@ -53,6 +53,7 @@ import {
   WhatsappMessageQueueService,
 } from '../../whatsapp-message-queue.service';
 import { WEBHOOK_PROVIDER_META_WHATSAPP, WEBHOOK_PROVIDER_YCLOUD, WHATSAPP_WORKER_PATH } from '../../whatsapp-worker.constants';
+import { Audit, IS_ACTIVE_TOGGLE } from '@/platform/audit/audit.decorator';
 
 /** El mensaje del webhook que se está procesando: lo que el catch necesita para liberar y loguear. */
 interface WebhookMessageContext {
@@ -585,6 +586,7 @@ export class WhatsappConfigController {
   // ─── Config CRUD ──────────────────────────────────────────────────────
 
   @Post('create-config')
+  @Audit('create', 'whatsapp-config')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async createConfig(
@@ -644,6 +646,7 @@ export class WhatsappConfigController {
   }
 
   @Delete(':id')
+  @Audit('delete', 'whatsapp-config')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async deleteConfig(
@@ -693,6 +696,7 @@ export class WhatsappConfigController {
 
   /** Edita los datos de un número desde la pantalla de configuración del canal. */
   @Patch(':id')
+  @Audit('update', 'whatsapp-config')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async updateConfig(
@@ -739,6 +743,7 @@ export class WhatsappConfigController {
   }
 
   @Patch(':id/isActive')
+  @Audit('update', 'whatsapp-config', { toggle: IS_ACTIVE_TOGGLE })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async setIsActive(
@@ -770,6 +775,7 @@ export class WhatsappConfigController {
   // ─── Templates ────────────────────────────────────────────────────────
 
   @Post(':configId/templates')
+  @Audit('create', 'whatsapp-config/templates', { resourceIdParam: 'configId' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async createTemplate(
@@ -805,6 +811,7 @@ export class WhatsappConfigController {
   }
 
   @Patch('templates/:templateId')
+  @Audit('update', 'whatsapp-config/templates', { resourceIdParam: 'templateId' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async updateTemplate(
@@ -823,6 +830,7 @@ export class WhatsappConfigController {
   }
 
   @Delete('templates/:templateId')
+  @Audit('delete', 'whatsapp-config/templates', { resourceIdParam: 'templateId' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async deleteTemplate(
@@ -847,6 +855,7 @@ export class WhatsappConfigController {
   }
 
   @Post('templates/:templateId/send')
+  @Audit('send', 'whatsapp-config/templates', { resourceIdParam: 'templateId' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async sendTemplate(

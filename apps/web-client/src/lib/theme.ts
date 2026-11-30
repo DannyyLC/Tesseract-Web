@@ -33,11 +33,25 @@ export function setThemePreference(preference: ThemePreference): void {
   } catch {
     // Sin almacenamiento el cambio vale para esta visita.
   }
+  applyTheme(preference);
+  window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
+}
+
+function applyTheme(preference: ThemePreference): void {
   const dark =
     preference === 'dark' ||
     (preference === 'system' && window.matchMedia(SYSTEM_DARK_QUERY).matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
+}
+
+/**
+ * Vuelve a poner en <html> el tema guardado. Hace falta porque el layout raíz cuelga de
+ * `[locale]`: al cambiar de idioma se vuelve a montar, React toma de nuevo <html> y le quita los
+ * atributos que él no puso, entre ellos el `data-theme` del script de arranque, que no vuelve a
+ * correr. Sin esto la página quedaba en claro hasta refrescar.
+ */
+export function applyStoredTheme(): void {
+  applyTheme(readThemePreference());
 }
 
 /**

@@ -1,4 +1,10 @@
-import { changedFieldNames, deriveAdminTarget, isAdminRoute, shortError } from './audit-route';
+import {
+  changedFieldNames,
+  deriveAdminTarget,
+  isAdminRoute,
+  resolveAction,
+  shortError,
+} from './audit-route';
 
 describe('deriveAdminTarget', () => {
   it.each([
@@ -72,5 +78,30 @@ describe('shortError', () => {
     expect(shortError('x'.repeat(300))).toHaveLength(200);
     expect(shortError('corto')).toBe('corto');
     expect(shortError(undefined)).toBeUndefined();
+  });
+});
+
+describe('resolveAction', () => {
+  const toggle = { field: 'isActive', on: 'activate', off: 'deactivate' };
+
+  it('toma la acción del booleano del body', () => {
+    expect(resolveAction({ action: 'update', resource: 'x', toggle }, { isActive: true })).toBe(
+      'activate',
+    );
+    expect(resolveAction({ action: 'update', resource: 'x', toggle }, { isActive: false })).toBe(
+      'deactivate',
+    );
+  });
+
+  it('se queda con la acción fija si el body no trae el booleano', () => {
+    expect(resolveAction({ action: 'update', resource: 'x', toggle }, { isActive: 'true' })).toBe(
+      'update',
+    );
+    expect(resolveAction({ action: 'update', resource: 'x', toggle }, undefined)).toBe('update');
+    expect(resolveAction({ action: 'update', resource: 'x', toggle }, [true])).toBe('update');
+  });
+
+  it('sin interruptor devuelve la acción fija', () => {
+    expect(resolveAction({ action: 'delete', resource: 'x' }, { isActive: false })).toBe('delete');
   });
 });

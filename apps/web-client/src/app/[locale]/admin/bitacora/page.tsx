@@ -62,6 +62,13 @@ const KNOWN_ACTIONS = new Set([
   'accept-invitation',
   'deactivate',
   'reactivate',
+  'activate',
+  'approve',
+  'send',
+  'cancel',
+  'update-credentials',
+  'register-webhook',
+  'unregister-webhook',
 ]);
 
 /**
