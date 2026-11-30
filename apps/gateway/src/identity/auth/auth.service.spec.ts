@@ -663,6 +663,38 @@ describe('AuthService', () => {
         expect(result).toBeNull();
       });
     });
+
+    describe('super admin: 2FA bloqueado', () => {
+      it('no deja que un super admin desactive su 2FA y no gasta el código', async () => {
+        prisma.user.findUnique = jest.fn().mockResolvedValue({ role: 'SUPER_ADMIN' });
+
+        await expect(service.disable2FA('u1', '123456')).rejects.toMatchObject({
+          errorCode: 'AUTH_1014',
+        });
+        expect(mockTwoFactorService.verifySecondFactor).not.toHaveBeenCalled();
+        expect(prisma.user.update).not.toHaveBeenCalled();
+      });
+
+      it('no deja que un super admin regenere sus códigos de respaldo', async () => {
+        prisma.user.findUnique = jest
+          .fn()
+          .mockResolvedValue({ role: 'SUPER_ADMIN', twoFactorEnabled: true });
+
+        await expect(service.regenerateBackupCodes('u1', '123456')).rejects.toMatchObject({
+          errorCode: 'AUTH_1014',
+        });
+        expect(mockTwoFactorService.verifySecondFactor).not.toHaveBeenCalled();
+        expect(mockTwoFactorService.generateBackupCodes).not.toHaveBeenCalled();
+      });
+
+      it('a cualquier otro rol le sigue permitiendo desactivar su 2FA', async () => {
+        prisma.user.findUnique = jest.fn().mockResolvedValue({ role: 'OWNER' });
+        mockTwoFactorService.verifySecondFactor.mockResolvedValue(true);
+
+        await expect(service.disable2FA('u1', '123456')).resolves.toBe(true);
+        expect(mockTwoFactorService.deleteBackupCodes).toHaveBeenCalledWith('u1');
+      });
+    });
   });
 
   describe('Signup Flows (signupStepOne, Two, Three)', () => {

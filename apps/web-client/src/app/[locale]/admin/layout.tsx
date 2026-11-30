@@ -190,6 +190,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   <LocaleSwitcher />
                 </div>
               )}
+              <Link
+                href="/admin/perfil"
+                onClick={() => setShowProfileMenu(false)}
+                className="flex w-full items-center gap-3 px-4 py-2 text-sm text-text-primary transition-colors hover:bg-surface-secondary"
+              >
+                <UserIcon size={16} />
+                {!isCollapsed && <span>{t('profile')}</span>}
+              </Link>
               <button
                 onClick={() => logout.mutate()}
                 className="flex w-full items-center gap-3 px-4 py-2 text-sm text-danger-600 transition-colors hover:bg-surface-secondary"

@@ -99,6 +99,14 @@ export enum ErrorCode {
    */
   SECOND_FACTOR_INVALID = 'AUTH_1013',
 
+  /**
+   * Un super admin intentó desactivar su segundo factor o regenerar sus códigos de respaldo. El
+   * 2FA es obligatorio para ese rol, y los códigos se regeneran solo a través del administrador de
+   * la plataforma, para que nadie los invalide por accidente.
+   * HTTP Status: 403 Forbidden
+   */
+  SUPER_ADMIN_2FA_LOCKED = 'AUTH_1014',
+
   // ============================================
   // 2000-2999: WORKFLOWS
   // ============================================

@@ -2409,7 +2409,8 @@
         "auditLog": "Audit log",
         "supportTeam": "Support team",
         "platformEvents": "Platform events"
-      }
+      },
+      "profile": "My profile"
     },
     "Dashboard": {
       "title": "Dashboard",
@@ -3879,6 +3880,26 @@
       "description": "To use the administration panel you need two-factor authentication: this account can see the data of every organization. Enable it and the panel will open as soon as you finish.",
       "enable": "Enable second factor",
       "logout": "Sign out"
+    },
+    "Profile": {
+      "heading": "My profile",
+      "description": "Your super admin account and its security",
+      "infoTitle": "Information",
+      "nameLabel": "Name",
+      "emailLabel": "Email",
+      "roleLabel": "Role",
+      "roleValue": "Super admin",
+      "securityTitle": "Security",
+      "twoFALabel": "Second factor",
+      "twoFAValue": "Enabled. It is required for super admins and cannot be turned off.",
+      "backupCodesLabel": "Backup codes",
+      "backupCodesValue": "You have {count} unused codes left. To regenerate them, talk to the platform administrator.",
+      "passwordLabel": "Password",
+      "passwordHelper": "Changing it signs you out of every session",
+      "changeButton": "Change",
+      "sessionsLabel": "Active sessions",
+      "sessionsHelper": "Sign out of every device",
+      "closeAllButton": "Close all"
     }
   },
   "Shared": {

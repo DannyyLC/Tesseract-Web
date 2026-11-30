@@ -2409,7 +2409,8 @@
         "auditLog": "Bitácora",
         "supportTeam": "Equipo de soporte",
         "platformEvents": "Eventos de plataforma"
-      }
+      },
+      "profile": "Mi perfil"
     },
     "Dashboard": {
       "title": "Dashboard",
@@ -3879,6 +3880,26 @@
       "description": "Para usar el panel de administración necesitas el segundo factor de autenticación: esta cuenta puede ver los datos de todas las organizaciones. Actívalo y el panel se abrirá en cuanto termines.",
       "enable": "Activar segundo factor",
       "logout": "Cerrar sesión"
+    },
+    "Profile": {
+      "heading": "Mi perfil",
+      "description": "Tu cuenta de super admin y su seguridad",
+      "infoTitle": "Información",
+      "nameLabel": "Nombre",
+      "emailLabel": "Correo",
+      "roleLabel": "Rol",
+      "roleValue": "Super admin",
+      "securityTitle": "Seguridad",
+      "twoFALabel": "Segundo factor",
+      "twoFAValue": "Activo. Es obligatorio para los super admins y no se puede desactivar.",
+      "backupCodesLabel": "Códigos de respaldo",
+      "backupCodesValue": "Te quedan {count} sin usar. Para regenerarlos, habla con el administrador de la plataforma.",
+      "passwordLabel": "Contraseña",
+      "passwordHelper": "Al cambiarla se cierran todas tus sesiones",
+      "changeButton": "Cambiar",
+      "sessionsLabel": "Sesiones activas",
+      "sessionsHelper": "Cierra tu sesión en todos los dispositivos",
+      "closeAllButton": "Cerrar todas"
     }
   },
   "Shared": {
