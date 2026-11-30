@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
@@ -36,6 +37,8 @@ import { checkVerificationCode } from './utils/verification-code.util';
 import { DEFAULT_LOCALE, SupportedLocale } from '@/platform/common/types/locale.type';
 import { TwoFactorService } from '@/identity/two-factor/two-factor.service';
 import { errorMessage } from '@/platform/common/utils/error-message';
+import { AppException } from '@/platform/common/exceptions/base/app.exception';
+import { ErrorCode } from '@/platform/common/exceptions/base/error-codes.enum';
 
 
 /**
@@ -792,8 +795,12 @@ export class AuthService {
   async regenerateBackupCodes(userId: string, code2FA: string): Promise<string[] | null> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { twoFactorEnabled: true },
+      select: { twoFactorEnabled: true, role: true },
     });
+
+    // Antes de verificar el código, para no gastar un código de respaldo en una petición que se
+    // va a rechazar de todos modos.
+    this.assertSecondFactorNotLocked(user?.role);
 
     if (!user?.twoFactorEnabled) {
       throw new BadRequestException('El usuario no tiene 2FA activo');
@@ -1099,6 +1106,12 @@ export class AuthService {
   }
 
   async disable2FA(userId: string, codeVerification: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+    this.assertSecondFactorNotLocked(user?.role);
+
     const verified = await this.twoFactorService.verifySecondFactor(userId, codeVerification);
     if (!verified) {
       return false;
@@ -1268,6 +1281,22 @@ export class AuthService {
     await this.logoutAll(userId);
 
     return { message: 'Password changed successfully. Please login again.' };
+  }
+
+  /**
+   * Un super admin no puede desactivar su 2FA (es obligatorio para el rol) ni regenerar sus
+   * códigos de respaldo por su cuenta: eso pasa por el administrador de la plataforma, para que
+   * nadie invalide los códigos vigentes por accidente. El panel no ofrece esas acciones; esto
+   * cierra la API.
+   */
+  private assertSecondFactorNotLocked(role: UserRole | undefined): void {
+    if (role === UserRole.SUPER_ADMIN) {
+      throw new AppException(
+        ErrorCode.SUPER_ADMIN_2FA_LOCKED,
+        'Un super admin no puede desactivar su segundo factor ni regenerar sus códigos de respaldo',
+        HttpStatus.FORBIDDEN,
+      );
+    }
   }
 
   async getUserSecurityStatus(userId: string) {

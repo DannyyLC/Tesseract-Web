@@ -59,9 +59,6 @@ export default function Enable2FAModal({ isOpen, onClose }: Enable2FAModalProps)
 
     try {
       const response = await enable2FA.mutateAsync(verificationCode);
-      // Invalidate user queries to refresh 2FA status
-      queryClient.invalidateQueries({ queryKey: ['users'] });
-      queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
       toast.success(t('activated'));
 
       // Los códigos solo llegan aquí: si no se muestran ahora, se pierden.
@@ -74,6 +71,14 @@ export default function Enable2FAModal({ isOpen, onClose }: Enable2FAModalProps)
   };
 
   const handleClose = () => {
+    // El estado del 2FA se refresca al cerrar, no al activarlo. En el área de super admin el modal
+    // vive dentro de la pantalla que obliga a activar el 2FA; si `auth/me` se refresca antes, el
+    // layout cambia esa pantalla por el panel, el modal se desmonta y los códigos de respaldo
+    // desaparecen sin que la persona alcance a guardarlos.
+    if (step === 3) {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
+    }
     setStep(1);
     setQrCode('');
     setSecret('');

@@ -15,10 +15,12 @@ import { ensurePlatformOrganization } from './platform-organization';
  * organización dedicada y vacía ("platform"). Nunca se crea desde la UI —
  * `UsersService.updateRole` rechaza asignar SUPER_ADMIN vía API a propósito.
  *
- * Las variables de entorno son la fuente de la verdad: en cada arranque se
- * resetea la contraseña al valor de `SUPER_ADMIN_PASSWORD`, de modo que rotar
- * la variable rota el acceso. Si `SUPER_ADMIN_EMAIL`/`SUPER_ADMIN_PASSWORD` no
- * están definidas, no se hace nada.
+ * `SUPER_ADMIN_PASSWORD` solo se usa la primera vez: si la cuenta ya tiene
+ * contraseña, se respeta. La persona la cambia desde su perfil en el panel, y
+ * reiniciar el gateway no se la regresa al valor del secreto. Lo que sí se
+ * reafirma en cada arranque es que la cuenta siga siendo super admin, activa y
+ * en la organización de plataforma: es la cuenta de emergencia. Si
+ * `SUPER_ADMIN_EMAIL`/`SUPER_ADMIN_PASSWORD` no están definidas, no se hace nada.
  */
 @Injectable()
 export class SuperAdminBootstrapService implements OnApplicationBootstrap {
@@ -48,12 +50,11 @@ export class SuperAdminBootstrapService implements OnApplicationBootstrap {
       // 1. Organización de plataforma (dedicada y vacía).
       const platformOrg = await ensurePlatformOrganization(this.prisma);
 
-      // 2. Usuario super admin (idempotente por email; env = fuente de la verdad).
+      // 2. Usuario super admin (idempotente por email). Al actualizar no se tocan ni la
+      //    contraseña ni el nombre: la cuenta ya existe y son de la persona.
       await this.prisma.user.upsert({
         where: { email },
         update: {
-          name,
-          password: hashedPassword,
           role: UserRole.SUPER_ADMIN,
           organizationId: platformOrg.id,
           isActive: true,
@@ -69,6 +70,13 @@ export class SuperAdminBootstrapService implements OnApplicationBootstrap {
           isActive: true,
           emailVerified: true,
         },
+      });
+
+      // 3. Una cuenta que ya existía sin contraseña (por ejemplo, creada con Google) recibe la del
+      //    secreto. Condicionado en el propio UPDATE: si ya tiene una, no se escribe nada.
+      await this.prisma.user.updateMany({
+        where: { email, password: null },
+        data: { password: hashedPassword },
       });
 
       this.logger.log(
