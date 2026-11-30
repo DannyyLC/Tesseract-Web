@@ -1,4 +1,4 @@
-import { streamErrorFrom, type StreamCallbacks } from './stream-types';
+import { streamErrorFrom, streamErrorFromEvent, type StreamCallbacks } from './stream-types';
 
 class WorkflowsStream {
   private static BASE_URL = '/workflows';
@@ -114,6 +114,13 @@ class WorkflowsStream {
               parsed = JSON.parse(dataContent);
             } catch {
               // Valid string, not JSON
+            }
+
+            // El agente falló a media ejecución: el gateway ya respondió 201, así que el
+            // error llega como evento y no como status HTTP.
+            if (currentEvent === 'error') {
+              await reader.cancel();
+              throw streamErrorFromEvent(parsed);
             }
 
             if (currentEvent) {

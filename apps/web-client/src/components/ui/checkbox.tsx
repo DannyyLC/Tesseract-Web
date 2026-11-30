@@ -43,7 +43,7 @@ export function Checkbox({
 
   return (
     <label
-      title={title}
+      data-tooltip={title}
       className={`inline-flex items-start gap-2 ${disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
     >
       <input

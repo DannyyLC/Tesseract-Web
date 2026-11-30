@@ -18,8 +18,8 @@ export default function CreditDisplay({ balance }: CreditDisplayProps) {
   return (
     <div className="relative overflow-hidden rounded-3xl bg-accent p-8 text-text-inverse shadow-2xl">
       {/* Background decoration */}
-      <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-white/5 blur-3xl" />
-      <div className="absolute -bottom-20 -left-20 h-64 w-64 rounded-full bg-white/5 blur-3xl" />
+      <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-brand-white/5 blur-3xl" />
+      <div className="absolute -bottom-20 -left-20 h-64 w-64 rounded-full bg-brand-white/5 blur-3xl" />
 
       <div className="relative z-10 flex flex-col justify-between gap-8 md:flex-row md:items-end">
         <div className="space-y-2">
@@ -49,7 +49,7 @@ export default function CreditDisplay({ balance }: CreditDisplayProps) {
 
         <div className="flex flex-col items-end gap-2">
           <div
-            className={`rounded-full px-4 py-1.5 text-sm font-medium backdrop-blur-md ${isNegative ? 'bg-danger/20 text-danger-500' : 'bg-white/10 text-text-inverse'}`}
+            className={`rounded-full px-4 py-1.5 text-sm font-medium backdrop-blur-md ${isNegative ? 'bg-danger/20 text-danger-500' : 'bg-brand-white/10 text-text-inverse'}`}
           >
             {isNegative ? t('paymentPending') : t('active')}
           </div>

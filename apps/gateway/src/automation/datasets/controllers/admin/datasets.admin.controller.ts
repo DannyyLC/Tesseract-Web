@@ -1,4 +1,17 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Put,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   ApiResponse,
@@ -12,6 +25,7 @@ import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '@/identity/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { UserPayload } from '@/platform/common/types/jwt-payload.type';
+import { sendCsvExport } from '../../core/csv-export.response';
 import { DatasetsService } from '../../core/datasets.service';
 import { DatasetFieldsDto } from '../../dto/dataset-field.dto';
 import {
@@ -22,6 +36,7 @@ import {
   UpdateDatasetDto,
   UpsertDatasetRecordDto,
 } from '../../dto/dataset.dto';
+import { RequireSecondFactor } from '@/identity/two-factor/second-factor.guard';
 
 /**
  * Edición de catálogos (datasets) de cualquier cliente, para el super admin.
@@ -104,6 +119,7 @@ export class DatasetsAdminController {
   }
 
   @Delete(':id')
+  @RequireSecondFactor()
   @ApiOperation({ summary: 'Eliminar un catálogo (soft delete)' })
   async remove(
     @Param('organizationId') organizationId: string,
@@ -197,6 +213,7 @@ export class DatasetsAdminController {
    * `DELETE :id/records/:recordId` capturaría un `DELETE :id/records/bulk` con `recordId = 'bulk'`.
    */
   @Post(':id/records/bulk-delete')
+  @RequireSecondFactor()
   @ApiOperation({ summary: 'Eliminar varias filas por id' })
   async deleteRecords(
     @Param('organizationId') organizationId: string,
@@ -208,6 +225,7 @@ export class DatasetsAdminController {
   }
 
   @Delete(':id/records')
+  @RequireSecondFactor()
   @ApiOperation({
     summary: 'Vaciar un catálogo: borra todas sus filas, conserva el catálogo y sus columnas',
   })
@@ -217,6 +235,22 @@ export class DatasetsAdminController {
   ): Promise<ApiResponse> {
     const result = await this.datasetsService.clearRecords(organizationId, id);
     return new ApiResponseBuilder().setData(result).setMessage('Filas eliminadas').build();
+  }
+
+  /**
+   * Mismo archivo que la exportación del dashboard. Como toda ruta de `/admin` que llama un super
+   * admin, queda en la bitácora sin decorador.
+   */
+  @Get(':id/export')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @ApiOperation({ summary: 'Exportar todas las filas a CSV' })
+  async exportCsv(
+    @Param('organizationId') organizationId: string,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { name, chunks } = await this.datasetsService.exportCsv(organizationId, id);
+    await sendCsvExport(res, name, chunks);
   }
 
   @Post(':id/import')

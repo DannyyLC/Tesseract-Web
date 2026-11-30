@@ -146,7 +146,7 @@ function buildSql(): string {
         `INSERT INTO "tool_functions" (` +
           `"id", "toolCatalogId", "functionName", "displayName", "description", ` +
           `"displayNameEn", "descriptionEn", "icon", ` +
-          `"category", "dangerLevel", "oauthScopes", "isActive", "isInBeta", "createdAt", "updatedAt")` +
+          `"category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")` +
           `\nVALUES (` +
           `gen_random_uuid(), ${toolCatalogIdSubquery}, ${sqlString(fn.functionName)}, ` +
           `${sqlString(fn.displayName)}, ${sqlString(fn.description)}, ` +
@@ -154,7 +154,7 @@ function buildSql(): string {
           `${sqlString(toolTranslationsEn[catalog.toolName]?.functions[fn.functionName]?.description)}, ` +
           `${sqlString(fn.icon)}, ` +
           `${sqlString(fn.category)}, ${sqlString(fn.dangerLevel)}, ${sqlArray(fn.oauthScopes ?? [])}, ` +
-          `true, false, now(), now())` +
+          `${sqlBool(fn.isRequired ?? false)}, true, false, now(), now())` +
           `\nON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET` +
           `\n  "displayName" = EXCLUDED."displayName",` +
           `\n  "description" = EXCLUDED."description",` +
@@ -164,6 +164,7 @@ function buildSql(): string {
           `\n  "category" = EXCLUDED."category",` +
           `\n  "dangerLevel" = EXCLUDED."dangerLevel",` +
           `\n  "oauthScopes" = EXCLUDED."oauthScopes",` +
+          `\n  "isRequired" = EXCLUDED."isRequired",` +
           `\n  "isActive" = true,` +
           `\n  "isInBeta" = false,` +
           `\n  "updatedAt" = now();`,

@@ -71,7 +71,7 @@ export function RecordsToolbar({
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
           placeholder={t('searchPlaceholder')}
-          className="w-full rounded-xl border border-border bg-surface py-2 pl-9 pr-3 text-sm text-text-primary outline-none focus:border-accent"
+          className="w-full rounded-xl border border-border bg-surface py-2 pl-9 pr-3 text-sm text-text-primary outline-none transition-colors duration-200 placeholder:text-text-tertiary hover:bg-surface-elevated focus:bg-surface-elevated"
         />
       </div>
 

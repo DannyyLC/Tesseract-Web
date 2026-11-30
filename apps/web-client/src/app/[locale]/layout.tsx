@@ -6,6 +6,8 @@ import { Analytics } from '@vercel/analytics/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
 import { Toaster } from 'sonner';
+import { TooltipLayer } from '@/components/ui/tooltip-layer';
+import { THEME_INIT_SCRIPT } from '@/lib/theme';
 
 const inter = Inter({
   variable: '--font-inter',
@@ -45,10 +47,14 @@ export const metadata: Metadata = {
   },
 };
 
+// <meta name="theme-color"> no resuelve var(--token): necesita el valor literal (= --brand-black).
+// eslint-disable-next-line no-restricted-syntax
+const THEME_COLOR = '#000000';
+
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#000000' },
-    { media: '(prefers-color-scheme: dark)', color: '#000000' },
+    { media: '(prefers-color-scheme: light)', color: THEME_COLOR },
+    { media: '(prefers-color-scheme: dark)', color: THEME_COLOR },
   ],
 };
 
@@ -63,11 +69,16 @@ export default async function RootLayout({
   const messages = await getMessages();
 
   return (
-    <html lang={locale}>
+    // suppressHydrationWarning: el script de tema pone data-theme en <html> antes de hidratar.
+    <html lang={locale} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className={`${inter.variable} ${geistMono.variable} antialiased`}>
         <NextIntlClientProvider messages={messages}>
           <QueryProvider>{children}</QueryProvider>
         </NextIntlClientProvider>
+        <TooltipLayer />
         <Analytics />
         <Toaster
           position="bottom-right"

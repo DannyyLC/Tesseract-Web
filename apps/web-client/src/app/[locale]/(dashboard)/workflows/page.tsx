@@ -262,7 +262,7 @@ export default function WorkflowsPage() {
               placeholder={t('searchPlaceholder')}
               value={localSearch}
               onChange={(e) => setLocalSearch(e.target.value)}
-              className="w-full rounded-full border-none bg-[var(--surface-tint)] py-2 pl-10 pr-4 text-sm text-text-primary transition-all placeholder:text-input-placeholder hover:bg-[var(--surface-tint-md)] focus:outline-none focus:ring-2 focus:ring-[var(--border-subtle)]"
+              className="w-full rounded-full bg-[var(--surface-tint)] py-2 pl-10 pr-4 text-sm text-text-primary outline-none transition-colors duration-200 placeholder:text-text-tertiary hover:bg-[var(--surface-tint-md)] focus:bg-[var(--surface-tint-md)]"
             />
           </div>
 

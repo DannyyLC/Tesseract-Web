@@ -12,8 +12,25 @@ from pathlib import Path
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
+import logging  # noqa: E402
+
 import pytest  # noqa: E402
-from graphs.pipeline.conditions import evaluate_condition  # noqa: E402
+from langchain_core.messages import HumanMessage  # noqa: E402
+from langgraph.graph import END  # noqa: E402
+from core.context import TenantContext  # noqa: E402
+from graphs.pipeline import create_pipeline_agent  # noqa: E402
+from graphs.pipeline.conditions import evaluate_condition, make_condition_function  # noqa: E402
+from graphs.pipeline.state import initial_state  # noqa: E402
+
+
+def make_ctx(graph_config=None) -> TenantContext:
+    return TenantContext(
+        tenant_id="t", workflow_id="wf", conversation_id="c",
+        user_type="external", user_id="u", channel="whatsapp",
+        timezone="UTC",
+        graph_config=graph_config or {},
+        agents_config={"a": {"model": "gpt-4o", "system_prompt": "SP"}},
+    )
 
 
 class TestEvaluateCondition:
@@ -56,3 +73,52 @@ class TestEvaluateCondition:
     def test_starts_with_castea_a_string(self):
         # field_value numérico: debe compararse como string, no reventar.
         assert evaluate_condition("starts_with", 524491960671, "52449") is True
+
+
+class TestEndAlias:
+    """
+    En graph_config el fin del grafo se escribe "END"; LangGraph solo reconoce su
+    constante END ("__end__"). Sin traducir, el destino "END" caía en un canal
+    inexistente (warning "wrote to unknown channel branch:to:END").
+    """
+
+    def test_rules_default_end_se_traduce(self):
+        fn = make_condition_function("c", {"mode": "rules", "rules": [], "default": "END"}, make_ctx())
+        assert fn({"variables": {}}) == END
+
+    def test_rules_goto_end_se_traduce(self):
+        config = {"mode": "rules", "default": "otro", "rules": [
+            {"when": {"field": "variables.x", "op": "eq", "value": 1}, "goto": "END"},
+        ]}
+        fn = make_condition_function("c", config, make_ctx())
+        assert fn({"variables": {"x": 1}}) == END
+
+    def test_switch_branch_end_se_traduce(self):
+        config = {"mode": "switch", "source": "variables.x", "branches": {"a": "END", "default": "n"}}
+        fn = make_condition_function("c", config, make_ctx())
+        assert fn({"variables": {"x": "a"}}) == END
+        assert fn({"variables": {"x": "b"}}) == "n"
+
+    def test_router_fallback_end_se_traduce(self):
+        config = {"mode": "router", "route_variable": "variables.intent",
+                  "routes": {"ventas": "n"}, "fallback": "END"}
+        fn = make_condition_function("c", config, make_ctx())
+        assert fn({"variables": {}, "execution_path": []}) == END
+
+    def test_grafo_termina_sin_warning_de_canal(self, caplog):
+        graph_config = {
+            "nodes": [
+                {"id": "s", "type": "set_variables", "config": {"variables": {"x": 0}}},
+                {"id": "c", "type": "condition", "config": {
+                    "mode": "rules", "default": "END",
+                    "rules": [{"when": {"field": "variables.x", "op": "eq", "value": 1}, "goto": "s"}],
+                }},
+            ],
+            "edges": [{"from": "START", "to": "s"}, {"from": "s", "to": "c"}],
+        }
+        graph = create_pipeline_agent(make_ctx(graph_config))
+        with caplog.at_level(logging.WARNING):
+            result = graph.invoke(initial_state([HumanMessage(content="hola")]))
+
+        assert result["execution_path"] == ["s", "c"]
+        assert "unknown channel" not in caplog.text

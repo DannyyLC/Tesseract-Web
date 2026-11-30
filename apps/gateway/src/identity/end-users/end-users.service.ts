@@ -1,6 +1,6 @@
 import { PrismaService } from '@/platform/database/prisma.service';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ConversationStatus, Prisma } from '@tesseract/database';
+import { ConversationStatus, Prisma, ScheduledEventStatus } from '@tesseract/database';
 import {
   DEFAULT_PAGE_SIZE,
   DashboardEndUserDto,
@@ -190,6 +190,14 @@ export class EndUsersService {
           blockedByUserId,
         },
         select: this.dashboardSelect(),
+      }),
+      // Bloquear impide cualquier mensaje futuro, así que los eventos programados de sus
+      // conversaciones ya no tienen a quién escribirle: se eliminan junto con el cierre.
+      this.prismaService.scheduledEvent.deleteMany({
+        where: {
+          conversation: { endUserId },
+          status: { in: [ScheduledEventStatus.PENDING, ScheduledEventStatus.QUEUED] },
+        },
       }),
       this.prismaService.conversation.updateMany({
         where: { endUserId, status: ConversationStatus.ACTIVE, deletedAt: null },

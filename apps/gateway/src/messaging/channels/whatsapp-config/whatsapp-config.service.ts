@@ -1,3 +1,4 @@
+import { InteractiveMessage } from '@/messaging/interactive-options/interactive-options';
 import { SecretFieldsCipher } from '@/automation/tools/core/secret-fields-cipher.service';
 import { ConversationsService } from '@/messaging/conversations/conversations.service';
 import {
@@ -530,6 +531,15 @@ export class WhatsappConfigService {
     await transporter.sendTxtMessage(sender, to, await this.sanitizeOutput(message));
   }
 
+  /** Botones o lista. El cuerpo pasa por el mismo saneado que el texto libre. */
+  async sendInteractiveMessage(from: string, to: string, message: InteractiveMessage): Promise<void> {
+    const { transporter, sender } = await this.resolveTransporter(from);
+    await transporter.sendInteractive(sender, to, {
+      ...message,
+      body: this.sanitizeOutput(message.body),
+    });
+  }
+
   /** Marca como leídos los mensajes entrantes y dispara el "escribiendo...", vía el
    * transporter del proveedor que le corresponde a `from`. */
   async markMessagesAsRead(from: string, messageIds: string[]): Promise<void> {
@@ -593,7 +603,13 @@ export class WhatsappConfigService {
 
   async createTemplate(
     whatsAppConfigId: string,
-    data: { name: string; displayName?: string; language?: string; variables?: object },
+    data: {
+      name: string;
+      displayName?: string;
+      language?: string;
+      variables?: object;
+      body?: string;
+    },
   ): Promise<WhatsAppTemplate> {
     return this.prismaService.whatsAppTemplate.create({
       data: {
@@ -602,6 +618,7 @@ export class WhatsappConfigService {
         displayName: data.displayName,
         language: data.language ?? 'es_MX',
         variables: data.variables ?? {},
+        body: data.body,
       },
     });
   }
@@ -625,6 +642,7 @@ export class WhatsappConfigService {
       language?: string;
       variables?: object;
       isActive?: boolean;
+      body?: string;
     },
   ): Promise<WhatsAppTemplate> {
     return this.prismaService.whatsAppTemplate.update({ where: { id }, data });

@@ -547,6 +547,11 @@ def _load_dataset(credentials, config, ctx):
     return load_dataset_tools(credentials, config)
 
 
+def _load_scheduled_events(credentials, config, ctx):
+    from tools.scheduled_events import load_scheduled_events_tools
+    return load_scheduled_events_tools(credentials, config)
+
+
 TOOL_LOADERS = {
     "google_calendar": _load_google_calendar,
     "google_sheets": _load_google_sheets,
@@ -555,6 +560,7 @@ TOOL_LOADERS = {
     "send_bulk_whatsapp": _load_send_bulk_whatsapp,
     "http_request": _load_http_request,
     "dataset": _load_dataset,
+    "scheduled_events": _load_scheduled_events,
 }
 
 

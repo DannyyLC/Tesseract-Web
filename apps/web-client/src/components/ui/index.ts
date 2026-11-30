@@ -9,3 +9,5 @@ export * from './modal';
 export * from './page-size-select';
 export * from './two-factor-code-input';
 export * from './welcome-onboarding';
+export * from './tooltip-layer';
+export * from './segmented-control';

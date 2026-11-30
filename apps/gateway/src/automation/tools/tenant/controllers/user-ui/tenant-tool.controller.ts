@@ -33,6 +33,7 @@ import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { errorMessage } from '@/platform/common/utils/error-message';
 import { TenantTool } from '@tesseract/database';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 @Controller('tenant-tool')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -73,6 +74,7 @@ export class TenantToolController {
   }
 
   @Post('create')
+  @Audit('create', 'tenant-tools')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async createTenantTool(
     @CurrentUser() user: UserPayload,
@@ -94,6 +96,7 @@ export class TenantToolController {
   }
 
   @Put('update/:id')
+  @Audit('update', 'tenant-tools')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async updateTenantTool(
     @Param('id') id: string,
@@ -118,6 +121,7 @@ export class TenantToolController {
   }
 
   @Post('add-workflows/:id')
+  @Audit('link', 'tenant-tools/workflows')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async addWorkflowsToTenantTool(
     @Param('id') id: string,
@@ -145,6 +149,7 @@ export class TenantToolController {
   }
 
   @Post('remove-workflows/:id')
+  @Audit('unlink', 'tenant-tools/workflows')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async removeWorkflowsFromTenantTool(
     @Param('id') id: string,
@@ -184,6 +189,7 @@ export class TenantToolController {
   }
 
   @Post('whatsapp-outbound-link')
+  @Audit('link-whatsapp-outbound', 'tenant-tools')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async linkWhatsappOutboundWorkflows(
     @Body() body: WorkflowIdsDto,
@@ -235,6 +241,7 @@ export class TenantToolController {
   }
 
   @Delete('disconnect/:toolId')
+  @Audit('disconnect', 'tenant-tools', { resourceIdParam: 'toolId' })
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async disconnectTool(
     @Param('toolId') toolId: string,
@@ -253,6 +260,7 @@ export class TenantToolController {
   }
 
   @Delete(':toolId')
+  @Audit('delete', 'tenant-tools', { resourceIdParam: 'toolId' })
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async deleteTool(
     @Param('toolId') toolId: string,

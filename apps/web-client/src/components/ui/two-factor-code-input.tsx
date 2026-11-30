@@ -21,9 +21,9 @@ interface TwoFactorCodeInputProps {
 }
 
 const VARIANT_CLASSES = {
-  auth: 'w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3 text-center font-mono text-2xl tracking-widest text-text-primary outline-none focus:border-input-border-focus',
+  auth: 'w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3 text-center font-mono text-2xl tracking-widest text-text-primary outline-none transition-colors',
   modal:
-    'focus:ring-border-focus/5 w-full rounded-xl border border-input-border bg-input-bg px-4 py-3 text-center font-mono text-lg tracking-widest text-text-primary outline-none focus:border-input-border-focus focus:ring-4',
+    ' w-full rounded-xl border border-input-border bg-input-bg focus:bg-input-bg-hover px-4 py-3 text-center font-mono text-lg tracking-widest text-text-primary outline-none transition-colors',
 };
 
 /**

@@ -20,6 +20,7 @@ import { DatasetsModule } from '../datasets/datasets.module';
 import { CloudTasksModule } from '@/platform/tasks/cloud-tasks.module';
 import { EndUsersModule } from '@/identity/end-users/end-users.module';
 import { AnalyticsModule } from '@/billing/analytics/analytics.module';
+import { ScheduledEventsCoreModule } from '../scheduled-events/scheduled-events-core.module';
 
 /**
  * WorkflowsModule
@@ -42,6 +43,8 @@ import { AnalyticsModule } from '@/billing/analytics/analytics.module';
     EndUsersModule,
     // Segmentos de las tarjetas del listado del admin (con fallas, margen negativo, inactivos).
     AnalyticsModule,
+    // Bloque de eventos pendientes y token de la tool `scheduled_events` al armar el payload.
+    ScheduledEventsCoreModule,
   ],
   controllers: [
     WorkflowsController,

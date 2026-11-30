@@ -20,6 +20,7 @@ import {
   Database,
   Contact,
   Building2,
+  ScrollText,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -90,6 +91,12 @@ export default function Sidebar({ isCollapsed, onToggle, onNavigate }: SidebarPr
           href: '/billing',
           icon: <Coins size={20} />,
           permission: 'billing:read',
+        },
+        {
+          label: t('navAuditLog'),
+          href: '/audit-log',
+          icon: <ScrollText size={20} />,
+          permission: 'audit_logs:read',
         },
         {
           label: t('navSettings'),
@@ -170,7 +177,8 @@ export default function Sidebar({ isCollapsed, onToggle, onNavigate }: SidebarPr
           className={`flex-shrink-0 rounded-lg text-text-tertiary transition-all hover:bg-surface-secondary hover:text-text-primary ${
             isCollapsed ? 'p-1' : 'p-1.5'
           }`}
-          title={isCollapsed ? t('expand') : t('collapse')}
+          data-tooltip={isCollapsed ? t('expand') : t('collapse')}
+          data-tooltip-side="right"
           aria-label={isCollapsed ? t('expand') : t('collapse')}
         >
           <ChevronLeft size={isCollapsed ? 16 : 18} className={isCollapsed ? 'rotate-180' : ''} />
@@ -189,7 +197,9 @@ export default function Sidebar({ isCollapsed, onToggle, onNavigate }: SidebarPr
                     href={entry.href}
                     onClick={onNavigate}
                     className={rowClass(active)}
-                    title={isCollapsed ? entry.label : undefined}
+                    aria-label={isCollapsed ? entry.label : undefined}
+                    data-tooltip={isCollapsed ? entry.label : undefined}
+                    data-tooltip-side="right"
                   >
                     <span className="flex-shrink-0">{entry.icon}</span>
                     {!isCollapsed && (
@@ -220,7 +230,9 @@ export default function Sidebar({ isCollapsed, onToggle, onNavigate }: SidebarPr
                     }}
                     aria-expanded={open}
                     className={`w-full ${rowClass(hasActiveChild)}`}
-                    title={entry.label}
+                    aria-label={entry.label}
+                    data-tooltip={entry.label}
+                    data-tooltip-side="right"
                   >
                     <span className="flex-shrink-0">{entry.icon}</span>
                   </button>
@@ -309,7 +321,9 @@ export default function Sidebar({ isCollapsed, onToggle, onNavigate }: SidebarPr
           className={`flex items-center gap-3 rounded-xl px-3 py-2 text-text-secondary transition-all hover:bg-surface-secondary hover:text-text-primary ${
             isCollapsed ? 'justify-center' : ''
           }`}
-          title={isCollapsed ? t('navSupport') : undefined}
+          aria-label={isCollapsed ? t('navSupport') : undefined}
+          data-tooltip={isCollapsed ? t('navSupport') : undefined}
+          data-tooltip-side="right"
         >
           <HelpCircle size={20} />
           {!isCollapsed && <span className="font-medium">{t('navSupport')}</span>}

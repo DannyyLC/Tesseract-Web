@@ -150,7 +150,7 @@ export default function OverageCard({
         <button
           onClick={handleToggle}
           disabled={isToggling}
-          title={allowOverages ? t('deactivateTitle') : t('activateTitle')}
+          data-tooltip={allowOverages ? t('deactivateTitle') : t('activateTitle')}
           aria-label={allowOverages ? t('deactivateTitle') : t('activateTitle')}
           className={`focus:ring-border-focus/20 relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-surface disabled:opacity-50 ${
             allowOverages ? 'bg-accent' : 'bg-border-hover'

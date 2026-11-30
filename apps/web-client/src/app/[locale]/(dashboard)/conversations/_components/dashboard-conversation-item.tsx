@@ -9,6 +9,10 @@ import {
   BellRing,
   ShieldBan,
   Pencil,
+  Hand,
+  CircleCheck,
+  Circle,
+  type LucideIcon,
 } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 import { useState } from 'react';
@@ -49,37 +53,45 @@ export default function DashboardConversationItem({
     }
   };
 
-  const getStatusConfig = (status: string, isHITL: boolean) => {
-    if (isHITL)
-      return {
-        label: t('statusIntervened'),
-        color: 'bg-warning-500',
-        textColor: 'text-warning-500',
-        bg: 'bg-warning-500/10',
-      };
-
+  // Texto con color e ícono, sin píldora de fondo: en el listado las píldoras competían con
+  // el título y se leían como botones.
+  //
+  // El estado (Activo/Cerrado) se muestra siempre; "Intervenido" va aparte, como
+  // "Seguimiento", en vez de reemplazarlo. Lo único que cambia con la intervención es el
+  // tooltip de Activo: con alguien del equipo al mando, la IA no está atendiendo.
+  const getStatusConfig = (
+    status: string,
+    isHITL: boolean,
+  ): {
+    label: string;
+    tooltip?: string;
+    textColor: string;
+    icon: LucideIcon;
+    /** Rellena el ícono con el color del texto (Activo: círculo verde lleno). */
+    filled?: boolean;
+  } => {
     switch (status.toUpperCase()) {
       case 'CLOSED':
         return {
           label: t('statusClosedLabel'),
-          color: 'bg-neutral-400',
+          tooltip: t('statusClosedTitle'),
           textColor: 'text-neutral-400',
-          bg: 'bg-neutral-400/10',
+          icon: CircleCheck,
         };
       case 'ACTIVE':
       case 'OPEN':
         return {
           label: t('statusActiveLabel'),
-          color: 'bg-success-500',
+          tooltip: isHITL ? t('statusActiveIntervenedTitle') : t('statusActiveTitle'),
           textColor: 'text-success-500',
-          bg: 'bg-success-500/10',
+          icon: Circle,
+          filled: true,
         };
       default:
         return {
           label: status,
-          color: 'bg-info',
           textColor: 'text-info',
-          bg: 'bg-info/10',
+          icon: Circle,
         };
     }
   };
@@ -90,6 +102,17 @@ export default function DashboardConversationItem({
 
   const { updateConversation, deleteConversation } = useConversationMutations();
   const statusConfig = getStatusConfig(conversation.status, conversation.isHumanInTheLoop);
+  // Con dos o más indicadores además del estado (intervenido, seguimiento, bloqueado) el
+  // renglón se satura: el estado queda solo como ícono y su nombre pasa al tooltip.
+  const extraIndicators = [
+    conversation.isHumanInTheLoop,
+    conversation.needsFollowUp,
+    Boolean(conversation.endUserBlockedAt),
+  ].filter(Boolean).length;
+  const compactStatus = extraIndicators >= 2;
+  const statusTooltip = compactStatus
+    ? [statusConfig.label, statusConfig.tooltip].filter(Boolean).join(' — ')
+    : statusConfig.tooltip;
 
   const [isEditing, setIsEditing] = useState(false);
   const [renameValue, setRenameValue] = useState(conversation.title || '');
@@ -158,7 +181,7 @@ export default function DashboardConversationItem({
                           onBlur={handleRename}
                           autoFocus
                           onClick={(e) => e.stopPropagation()}
-                          className="-mx-2 w-[calc(100%+1rem)] rounded-lg border border-border-hover bg-surface-secondary px-2 py-1 text-base font-semibold text-text-primary shadow-[inset_0_1px_3px_var(--shadow-sm)] outline-none focus:border-border-focus focus:ring-0"
+                          className="-mx-2 w-[calc(100%+1rem)] rounded-lg border border-border-hover bg-surface-secondary px-2 py-1 text-base font-semibold text-text-primary shadow-[inset_0_1px_3px_var(--shadow-sm)] outline-none transition-colors focus:bg-surface-elevated"
                         />
                       </div>
                     ) : (
@@ -176,7 +199,7 @@ export default function DashboardConversationItem({
                             ? 'cursor-text transition-all duration-200 hover:border-border hover:bg-surface-secondary hover:shadow-[inset_0_1px_3px_var(--shadow-sm)]'
                             : ''
                         }`}
-                        title={canUpdate ? t('clickToEditName') : undefined}
+                        data-tooltip={canUpdate ? t('clickToEditName') : undefined}
                       >
                         <span className="truncate">
                           {conversation.title || t('untitledConversation')}
@@ -191,25 +214,41 @@ export default function DashboardConversationItem({
                     )}
                   </div>
 
-                  {/* Minimal Status Dot */}
-                  <div className="flex items-center gap-1.5 rounded-full bg-surface-secondary px-2 py-0.5">
-                    <div
-                      className={`h-1.5 w-1.5 rounded-full ${statusConfig.color.replace('text-', 'bg-')}`}
+                  <div
+                    className={`flex shrink-0 items-center gap-1 ${statusConfig.textColor}`}
+                    data-tooltip={statusTooltip}
+                    aria-label={compactStatus ? statusConfig.label : undefined}
+                  >
+                    <statusConfig.icon
+                      size={12}
+                      fill={statusConfig.filled ? 'currentColor' : 'none'}
                     />
-                    <span
-                      className={`text-[10px] font-medium uppercase tracking-wide ${statusConfig.textColor}`}
-                    >
-                      {statusConfig.label}
-                    </span>
+                    {!compactStatus && (
+                      <span className="text-[10px] font-medium uppercase tracking-wide">
+                        {statusConfig.label}
+                      </span>
+                    )}
                   </div>
+
+                  {conversation.isHumanInTheLoop && (
+                    <div
+                      className="flex shrink-0 items-center gap-1 text-warning-500"
+                      data-tooltip={t('statusIntervenedTitle')}
+                    >
+                      <Hand size={12} />
+                      <span className="text-[10px] font-medium uppercase tracking-wide">
+                        {t('statusIntervened')}
+                      </span>
+                    </div>
+                  )}
 
                   {conversation.needsFollowUp && (
                     <div
-                      className="bg-info/10 flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5"
-                      title={conversation.followUpReason || t('followUpBadgeTitle')}
+                      className="flex shrink-0 items-center gap-1 text-info-600"
+                      data-tooltip={conversation.followUpReason || t('followUpBadgeTitle')}
                     >
-                      <BellRing size={10} className="text-info-600" />
-                      <span className="text-[10px] font-medium uppercase tracking-wide text-info-600">
+                      <BellRing size={12} />
+                      <span className="text-[10px] font-medium uppercase tracking-wide">
                         {t('statusNeedsFollowUp')}
                       </span>
                     </div>
@@ -219,15 +258,12 @@ export default function DashboardConversationItem({
                       conversación —o irse a Contactos— para entender por qué está muerta. */}
                   {conversation.endUserBlockedAt && (
                     <div
-                      className="flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5"
-                      style={{ backgroundColor: 'var(--badge-danger-bg)' }}
-                      title={t('blockTitle')}
+                      className="flex shrink-0 items-center gap-1"
+                      style={{ color: 'var(--badge-danger-text)' }}
+                      data-tooltip={t('blockedStatusTitle')}
                     >
-                      <ShieldBan size={10} style={{ color: 'var(--badge-danger-text)' }} />
-                      <span
-                        className="text-[10px] font-medium uppercase tracking-wide"
-                        style={{ color: 'var(--badge-danger-text)' }}
-                      >
+                      <ShieldBan size={12} />
+                      <span className="text-[10px] font-medium uppercase tracking-wide">
                         {t('blockedBadge')}
                       </span>
                     </div>
@@ -260,7 +296,8 @@ export default function DashboardConversationItem({
                       setIsDeleteOpen(true);
                     }}
                     className="rounded-full p-2 text-text-tertiary opacity-0 transition-colors hover:bg-surface-secondary hover:text-danger group-hover:opacity-100"
-                    title={t('deleteButton')}
+                    data-tooltip={t('deleteButton')}
+                    aria-label={t('deleteButton')}
                   >
                     {deleteConversation.isPending ? (
                       <Loader2 size={14} className="animate-spin" />

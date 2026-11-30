@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, Eraser, FileUp, Loader2, Settings2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, Eraser, FileUp, Loader2, Settings2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DatasetField } from '@tesseract/types';
 import { ImportCsvModal } from '@/components/datasets/import-csv-modal';
@@ -76,6 +76,7 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
     updateRecord,
     deleteRecords,
     importCsv,
+    exportCsv,
   } = useAdminDatasetMutations();
 
   const selection = useRecordSelection(
@@ -210,9 +211,27 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
             className={btnGhost}
             onClick={() => setIsImporting(true)}
             disabled={atRowLimit}
-            title={atRowLimit ? t('writesBlocked') : undefined}
+            data-tooltip={atRowLimit ? t('writesBlocked') : undefined}
           >
             <FileUp size={14} /> {t('import')}
+          </button>
+          <button
+            className={btnGhost}
+            disabled={exportCsv.isPending}
+            data-tooltip={t('exportHint')}
+            onClick={() =>
+              exportCsv.mutate(
+                { organizationId, id: datasetId, name: dataset.name },
+                { onError: () => toast.error(t('exportError')) },
+              )
+            }
+          >
+            {exportCsv.isPending ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Download size={14} />
+            )}{' '}
+            {t('export')}
           </button>
           <button
             onClick={() => setIsClearing(true)}
@@ -370,7 +389,7 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
             <button
               onClick={handleDelete}
               disabled={!canDelete || deleteDataset.isPending}
-              className="flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-brand-white transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {deleteDataset.isPending && <Loader2 size={16} className="animate-spin" />}
               {deleteDataset.isPending ? t('deletingDataset') : t('delete')}
@@ -398,7 +417,7 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
             <button
               onClick={handleClear}
               disabled={!canClear || clearRecords.isPending}
-              className="flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-brand-white transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {clearRecords.isPending && <Loader2 size={16} className="animate-spin" />}
               {clearRecords.isPending ? t('clearingData') : t('clearData')}

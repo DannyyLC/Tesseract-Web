@@ -8,6 +8,7 @@ import { BaseWBPayloadConsumer } from './base-wb-payload-consumer';
 import {
   EBMessageType,
   WBEventTypes,
+  WBInboundFields,
   WBMediaSource,
 } from './wb-payload-consumer.interface';
 
@@ -113,6 +114,13 @@ export class YCloudPayloadConsumer extends BaseWBPayloadConsumer<WhatsAppInbound
 
   protected imageCaption(): string | undefined {
     return this.message?.image?.caption;
+  }
+
+  /** YCloud reenvía estos campos de la Cloud API tal cual. Un echo no los trae. */
+  protected inboundFields(): WBInboundFields | undefined {
+    return this.getWBEventType() === WBEventTypes.MsgEchoes
+      ? undefined
+      : this.payload?.whatsappInboundMessage;
   }
 
   /** YCloud ya entrega el `link` del audio, descargable sin credenciales. */

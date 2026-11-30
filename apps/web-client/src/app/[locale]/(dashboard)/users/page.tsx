@@ -361,7 +361,7 @@ export default function UsersPage() {
               placeholder={t('searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="focus:ring-border-focus/10 w-full rounded-full border-none bg-surface-secondary py-2 pl-10 pr-4 text-sm text-text-primary transition-all placeholder:text-input-placeholder focus:outline-none focus:ring-2"
+              className="w-full rounded-full bg-surface-secondary py-2 pl-10 pr-4 text-sm text-text-primary outline-none transition-colors duration-200 placeholder:text-text-tertiary hover:bg-surface-elevated focus:bg-surface-elevated"
             />
           </div>
         </div>
@@ -706,7 +706,7 @@ export default function UsersPage() {
                         key={role}
                         type="button"
                         onClick={() => setEditFormData({ ...editFormData, role })}
-                        title={t(role === UserRole.ADMIN ? 'roleDescAdmin' : 'roleDescViewer')}
+                        data-tooltip={t(role === UserRole.ADMIN ? 'roleDescAdmin' : 'roleDescViewer')}
                         aria-pressed={isSelected}
                         className={`rounded-xl border px-4 py-3 transition-all ${
                           isSelected
@@ -851,7 +851,7 @@ export default function UsersPage() {
                   value={confirmTransferName}
                   onChange={(e) => setConfirmTransferName(e.target.value)}
                   placeholder={t('transferConfirmPlaceholder')}
-                  className="focus:ring-border-focus/5 w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm text-text-primary outline-none focus:border-border-hover focus:ring-4"
+                  className=" w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-4 py-3 text-sm text-text-primary outline-none transition-colors"
                 />
               </div>
 
@@ -869,7 +869,7 @@ export default function UsersPage() {
                     confirmTransferName !== t('transferConfirmKeyword')
                   }
                   className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-warning-500 px-4 py-3 font-medium text-brand-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                  title={
+                  data-tooltip={
                     confirmTransferName !== t('transferConfirmKeyword') ? t('writeConfirmar') : ''
                   }
                 >

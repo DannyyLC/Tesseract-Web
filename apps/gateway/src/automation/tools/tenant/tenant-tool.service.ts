@@ -12,6 +12,8 @@ import {
   DashboardTenantToolDto,
   PaginatedResponse,
   WhatsappOutboundStatusDto,
+  toolRequiresCredentials,
+  withRequiredFunctions,
 } from '@tesseract/types';
 import { CursorPaginatedResponseUtils } from '../../../platform/common/responses/cursor-paginated-response';
 import { PrismaService } from '../../../platform/database/prisma.service';
@@ -266,7 +268,11 @@ export class TenantToolService {
       // Fetch tool catalog to check provider
       const catalog = await this.prismaService.toolCatalog.findUnique({
         where: { id: data.toolCatalogId },
-        select: { provider: true, toolName: true },
+        select: {
+          provider: true,
+          toolName: true,
+          functions: { select: { functionName: true, isRequired: true } },
+        },
       });
 
       if (!catalog) {
@@ -295,12 +301,9 @@ export class TenantToolService {
         await this.assertWorkflowsBelongToOrg([data.workflowId], organizationId);
       }
 
-      // Determine if it should be connected immediately
-      // If provider is 'none', 'custom' or empty, it doesn't need OAuth
-      const noAuthRequired =
-        !catalog.provider ||
-        catalog.provider.toLowerCase() === 'none' ||
-        catalog.provider.toLowerCase() === 'custom';
+      // Sin credenciales del cliente (none, custom, platform) nace conectada; las demás esperan
+      // al OAuth. Misma regla que el panel: `toolRequiresCredentials` (packages/types).
+      const noAuthRequired = !toolRequiresCredentials(catalog.provider);
 
       const tenantTool = await this.prismaService.tenantTool.create({
         data: {
@@ -308,8 +311,11 @@ export class TenantToolService {
           organizationId,
           toolCatalogId: data.toolCatalogId,
           // Json de Prisma: null no se acepta tal cual (sería Prisma.JsonNull); ausente o null
-          // significa "sin restricción de funciones" y se deja la columna en su default.
-          allowedFunctions: data.allowedFunctions ?? undefined,
+          // significa "sin restricción de funciones" y se deja la columna en su default. Una
+          // lista explícita siempre lleva las funciones obligatorias de la tool.
+          allowedFunctions: data.allowedFunctions
+            ? withRequiredFunctions(catalog.functions, data.allowedFunctions)
+            : undefined,
           config: data.config as Prisma.InputJsonObject | undefined,
           createdByUserId: userId,
           isConnected: noAuthRequired,

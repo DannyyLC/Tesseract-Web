@@ -140,4 +140,9 @@ export interface WorkflowConfig {
    * Resolución en `../presence-indicators`.
    */
   presenceIndicators?: boolean;
+  /**
+   * Si las opciones `[[opciones: …]]` del agente salen como botones/lista de WhatsApp.
+   * Ausente = `false`. Resolución en `../whatsapp-buttons`.
+   */
+  whatsappButtons?: boolean;
 }

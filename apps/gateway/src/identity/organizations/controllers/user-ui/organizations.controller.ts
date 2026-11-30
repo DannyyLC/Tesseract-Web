@@ -28,6 +28,7 @@ import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { Locale } from '@/platform/common/decorators/locale.decorator';
 import { SupportedLocale } from '@/platform/common/types/locale.type';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 @Controller('organizations')
 export class OrganizationsController {
@@ -59,6 +60,7 @@ export class OrganizationsController {
   }
 
   @Patch('update')
+  @Audit('update', 'organizations')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Update Organization', description: updateOrganizationSwaggerDesc })
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -83,6 +85,7 @@ export class OrganizationsController {
   }
 
   @Delete('delete')
+  @Audit('delete', 'organizations')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Delete Organization', description: deleteOrganizationSwaggerDesc })
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -112,6 +115,7 @@ export class OrganizationsController {
   }
 
   @Post('invite-user')
+  @Audit('invite-user', 'organizations')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Invite User to Organization', description: inviteUserSwaggerDesc })
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -166,6 +170,7 @@ export class OrganizationsController {
   }
 
   @Post('cancel-invitation')
+  @Audit('cancel-invitation', 'organizations')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Cancel Invitation', description: cancelInvitationSwaggerDesc })
   @UseGuards(JwtAuthGuard, RolesGuard)

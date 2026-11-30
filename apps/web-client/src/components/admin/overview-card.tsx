@@ -36,7 +36,7 @@ export function OverviewCard({
           textValue ? 'truncate text-xl leading-9' : 'text-3xl'
         } ${color ? '' : 'text-text-primary'}`}
         style={color ? { color } : undefined}
-        title={textValue ? value : undefined}
+        data-tooltip={textValue ? value : undefined}
       >
         {value}
       </span>

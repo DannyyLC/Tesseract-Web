@@ -21,6 +21,7 @@ import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '@/identity/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { UserPayload } from '@/platform/common/types/jwt-payload.type';
+import { sendCsvExport } from '../../core/csv-export.response';
 import { DatasetsService } from '../../core/datasets.service';
 import { DatasetFieldsDto } from '../../dto/dataset-field.dto';
 import {
@@ -33,6 +34,7 @@ import {
   UpsertDatasetRecordDto,
 } from '../../dto/dataset.dto';
 import { SearchDatasetDto } from '../../dto/search-dataset.dto';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 /**
  * Superficie de dashboard de los datasets.
@@ -62,6 +64,7 @@ export class DatasetsController {
   }
 
   @Post()
+  @Audit('create', 'datasets')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async create(
     @CurrentUser() user: UserPayload,
@@ -97,6 +100,7 @@ export class DatasetsController {
   }
 
   @Put(':id')
+  @Audit('update', 'datasets')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async update(
     @CurrentUser() user: UserPayload,
@@ -119,6 +123,7 @@ export class DatasetsController {
    * sus valores siguen en las filas, así que un borrado por error se deshace volviéndolo a mandar.
    */
   @Put(':id/fields')
+  @Audit('update', 'datasets/fields')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async updateFields(
     @CurrentUser() user: UserPayload,
@@ -141,6 +146,7 @@ export class DatasetsController {
   }
 
   @Delete(':id')
+  @Audit('delete', 'datasets')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async remove(@CurrentUser() user: UserPayload, @Param('id') id: string, @Res() res: Response) {
     await this.datasetsService.remove(user.organizationId, id);
@@ -163,6 +169,7 @@ export class DatasetsController {
    * `request-connection` (tomándolo como si fuera un `workflowId`) si quedara declarada primero.
    */
   @Post(':id/workflows/request-connection')
+  @Audit('request-connection', 'datasets/workflows')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   @Throttle({ default: { limit: 1, ttl: 60000 } })
   async requestWorkflowConnection(
@@ -194,6 +201,7 @@ export class DatasetsController {
    * agente consulta; el cliente solo ve que enlazó un catálogo.
    */
   @Post(':id/workflows/:workflowId')
+  @Audit('link', 'datasets/workflows')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async linkWorkflow(
     @CurrentUser() user: UserPayload,
@@ -211,6 +219,7 @@ export class DatasetsController {
   }
 
   @Delete(':id/workflows/:workflowId')
+  @Audit('unlink', 'datasets/workflows')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async unlinkWorkflow(
     @CurrentUser() user: UserPayload,
@@ -258,6 +267,7 @@ export class DatasetsController {
   }
 
   @Post(':id/records')
+  @Audit('create', 'datasets/records')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async createRecord(
     @CurrentUser() user: UserPayload,
@@ -277,6 +287,7 @@ export class DatasetsController {
   }
 
   @Put(':id/records/:recordId')
+  @Audit('update', 'datasets/records', { resourceIdParam: 'recordId' })
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async updateRecord(
     @CurrentUser() user: UserPayload,
@@ -301,6 +312,7 @@ export class DatasetsController {
   }
 
   @Delete(':id/records/:recordId')
+  @Audit('delete', 'datasets/records', { resourceIdParam: 'recordId' })
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async deleteRecord(
     @CurrentUser() user: UserPayload,
@@ -325,6 +337,7 @@ export class DatasetsController {
    * entraría por ahí con `recordId = 'bulk'`.
    */
   @Post(':id/records/bulk-delete')
+  @Audit('bulk-delete', 'datasets/records')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async deleteRecords(
     @CurrentUser() user: UserPayload,
@@ -348,6 +361,7 @@ export class DatasetsController {
 
   /** Borra todas las filas del dataset; el catálogo y sus columnas se conservan. */
   @Delete(':id/records')
+  @Audit('clear', 'datasets/records')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async clearRecords(
     @CurrentUser() user: UserPayload,
@@ -364,7 +378,28 @@ export class DatasetsController {
     return res.status(HttpStatusCode.Ok).json(apiResponse.build());
   }
 
+  /**
+   * Descarga el catálogo completo en CSV.
+   *
+   * Solo OWNER y ADMIN: VIEWER puede ver las filas, pero llevarse el catálogo entero es otra cosa.
+   * Queda en la bitácora igual que vaciar e importar, las otras acciones sensibles sobre las filas.
+   * El archivo se escribe por partes conforme sale de la base.
+   */
+  @Get(':id/export')
+  @Audit('export', 'datasets/records')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async exportCsv(
+    @CurrentUser() user: UserPayload,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const { name, chunks } = await this.datasetsService.exportCsv(user.organizationId, id);
+    await sendCsvExport(res, name, chunks);
+  }
+
   @Post(':id/import')
+  @Audit('import', 'datasets/records')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async importCsv(
     @CurrentUser() user: UserPayload,

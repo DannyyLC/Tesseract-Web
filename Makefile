@@ -37,13 +37,13 @@ proto:
 
 # ── Database (Docker) ─────────────────────────────────────────────────────────
 db-up:
-	docker-compose up -d
+	docker compose -f infrastructure/local/docker-compose.yml up -d
 
 db-down:
-	docker-compose down
+	docker compose -f infrastructure/local/docker-compose.yml down
 
 db-logs:
-	docker-compose logs -f
+	docker compose -f infrastructure/local/docker-compose.yml logs -f
 
 # ── Prisma ────────────────────────────────────────────────────────────────────
 prisma-generate:

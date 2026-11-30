@@ -25,7 +25,7 @@ import { Logger } from 'winston';
 import { EmailService } from '@/messaging/notifications/email/email.service';
 import { maskEmail } from '@/platform/common/utils/mask-email';
 import { PrismaService } from '../../../platform/database/prisma.service';
-import { looksLikeCsvText, matchCsvHeader, parseCsv } from './csv.util';
+import { fromCsvCell, looksLikeCsvText, matchCsvHeader, parseCsv, toCsvLine } from './csv.util';
 import { DatasetQueryService } from './dataset-query.service';
 import {
   ComputePlan,
@@ -40,6 +40,15 @@ import { evaluateFormula, formulaDependencies, parseFormula } from './formula';
 
 /** Techo por importación. Evita que un archivo enorme monopolice una petición. */
 const MAX_IMPORT_ROWS = 5000;
+
+/** Filas que la exportación lee por consulta: el catálogo nunca se carga entero en memoria. */
+const EXPORT_BATCH_SIZE = 1000;
+
+/**
+ * El BOM le dice a Excel que el archivo es UTF-8. Sin él, Excel en Windows lo abre como ANSI y
+ * los acentos y la ñ salen rotos. La importación lo quita al leer.
+ */
+const UTF8_BOM = '\uFEFF';
 
 /**
  * Filas por lote del recálculo de fórmulas.
@@ -1122,7 +1131,8 @@ export class DatasetsService {
 
       columns.forEach((field, columnIndex) => {
         if (field) {
-          raw[field.key] = cells[columnIndex] ?? '';
+          // `fromCsvCell`: deshace el apóstrofo con el que la exportación neutraliza fórmulas.
+          raw[field.key] = fromCsvCell(cells[columnIndex] ?? '');
         }
       });
 
@@ -1157,5 +1167,53 @@ export class DatasetsService {
       errors: errors.slice(0, 50),
       ignoredColumns: match.unknownHeaders,
     };
+  }
+
+  /**
+   * Exportación a CSV, para respaldo o para corregir en Excel y volver a importar.
+   *
+   * Encabezados con el nombre visible de cada columna, que es lo que reconoce la importación, así
+   * que el archivo vuelve a entrar tal cual (tras "Vaciar datos", si se quiere reemplazar). Las
+   * columnas calculadas salen con su valor y la importación las ignora y las recalcula.
+   *
+   * Devuelve un generador: el controlador escribe cada pedazo conforme sale de la base, así que un
+   * catálogo grande no se arma completo en memoria.
+   */
+  async exportCsv(
+    organizationId: string,
+    datasetId: string,
+  ): Promise<{ name: string; chunks: AsyncGenerator<string> }> {
+    const dataset = await this.loadOwned(organizationId, datasetId);
+    const fields = liveFields(dataset.fields as unknown as DatasetField[]);
+
+    return { name: dataset.name, chunks: this.exportChunks(datasetId, fields) };
+  }
+
+  private async *exportChunks(datasetId: string, fields: DatasetField[]): AsyncGenerator<string> {
+    yield UTF8_BOM + toCsvLine(fields.map((field) => field.label));
+
+    let cursor: string | undefined;
+    for (;;) {
+      // Más antiguas primero y desempate por id: el orden es estable aunque varias filas compartan
+      // `createdAt` (una importación las crea todas en la misma sentencia).
+      const records = await this.prismaService.datasetRecord.findMany({
+        where: { datasetId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: EXPORT_BATCH_SIZE,
+        ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+        select: { id: true, data: true },
+      });
+      if (records.length === 0) return;
+
+      yield records
+        .map((record) => {
+          const data = (record.data ?? {}) as Record<string, string | number | null>;
+          return toCsvLine(fields.map((field) => data[field.key]));
+        })
+        .join('');
+
+      if (records.length < EXPORT_BATCH_SIZE) return;
+      cursor = records[records.length - 1].id;
+    }
   }
 }

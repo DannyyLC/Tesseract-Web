@@ -13,6 +13,7 @@ export interface MessageMetadata {
 export const CONVERSATION_CHANNELS = [
   'WHATSAPP',
   'MESSENGER',
+  'TELEGRAM',
   'DASHBOARD',
   'WEB',
   'API',
@@ -33,6 +34,7 @@ export type ConversationChannelValue = (typeof CONVERSATION_CHANNELS)[number];
 export const CHANNEL_FILTER_GROUPS = {
   whatsapp: ['WHATSAPP'],
   messenger: ['MESSENGER'],
+  telegram: ['TELEGRAM'],
   appApi: ['DASHBOARD', 'WEB', 'API', 'CRON'],
 } as const satisfies Record<string, readonly ConversationChannelValue[]>;
 
@@ -125,6 +127,16 @@ export interface ConversationDetailDto {
   /** Con valor, el contacto está en la lista negra y sus mensajes ya no llegan. */
   endUserBlockedAt: Date | null;
   endUserBlockedReason: string | null;
+  /**
+   * Zona IANA del workflow (o de la organización si el workflow no la fija). Las fechas de los
+   * eventos programados se eligen y se muestran en esta zona, no en la del navegador.
+   */
+  timezone: string;
+  /**
+   * El workflow tiene la herramienta de eventos programados. Sin ella no se pueden programar
+   * (el gateway responde 409) y el panel esconde la opción.
+   */
+  scheduledEventsEnabled: boolean;
   messages: Message[];
 }
 

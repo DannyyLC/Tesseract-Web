@@ -82,7 +82,7 @@ export default function LeaveOrganizationModal({
             value={confirmationText}
             onChange={(e) => setConfirmationText(e.target.value)}
             placeholder={organizationName}
-            className="focus:ring-border-focus/5 w-full rounded-xl border border-input-border bg-input-bg px-4 py-3 text-sm text-text-primary outline-none focus:border-input-border-focus focus:ring-4"
+            className=" w-full rounded-xl border border-input-border bg-input-bg focus:bg-input-bg-hover px-4 py-3 text-sm text-text-primary outline-none transition-colors"
           />
         </div>
 
@@ -110,7 +110,7 @@ export default function LeaveOrganizationModal({
               (twoFactorEnabled && !isTwoFactorCodeComplete(code2FA))
             }
             className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-danger px-4 py-1 font-medium text-brand-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            title={
+            data-tooltip={
               confirmationText !== organizationName
                 ? t('enableButtonHint', { name: organizationName })
                 : twoFactorEnabled && !isTwoFactorCodeComplete(code2FA)

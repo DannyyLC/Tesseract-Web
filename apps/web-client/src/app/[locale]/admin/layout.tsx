@@ -8,14 +8,19 @@ import { Link, usePathname, useRouter } from '@/i18n/routing';
 import { useAuth, useLogout } from '@/hooks/identity/use-auth';
 import { LogoLoader } from '@/components/ui/logo-loader';
 import { LocaleSwitcher } from '@/components/locale';
+import { SecondFactorPrompt } from '@/components/admin/second-factor-prompt';
+import { SuperAdminTwoFactorGate } from '@/components/admin/super-admin-two-factor-gate';
 import {
   Blocks,
   Building2,
+  CalendarClock,
   ChevronLeft,
   Cpu,
   LayoutDashboard,
   Megaphone,
   MessageSquareText,
+  ScrollText,
+  UserCog,
   Settings,
   LogOut,
   Menu,
@@ -33,6 +38,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { label: t('nav.organizations'), href: '/admin/organizaciones', icon: Building2 },
     { label: t('nav.workflows'), href: '/admin/workflows', icon: Workflow },
     { label: t('nav.announcements'), href: '/admin/anuncios', icon: Megaphone },
+    { label: t('nav.auditLog'), href: '/admin/bitacora', icon: ScrollText },
+    { label: t('nav.platformEvents'), href: '/admin/eventos', icon: CalendarClock },
+    { label: t('nav.supportTeam'), href: '/admin/equipo', icon: UserCog },
     { label: t('nav.integrations'), href: '/admin/integraciones', icon: Blocks },
     { label: t('nav.whatsappTemplates'), href: '/admin/wb-templates', icon: MessageSquareText },
     { label: t('nav.llmModels'), href: '/admin/llm-models', icon: Cpu },
@@ -83,6 +91,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
+  // Sin segundo factor no hay panel: el backend rechaza todas las rutas de admin, así que se
+  // muestra directamente la pantalla para activarlo.
+  if (!user?.twoFactorEnabled) {
+    return <SuperAdminTwoFactorGate onLogout={() => logout.mutate()} />;
+  }
+
   const sidebar = (
     <div
       className={`flex h-full flex-col border-r border-border bg-surface transition-all duration-300 ${isCollapsed ? 'w-20' : 'w-[280px] lg:w-[260px]'}`}
@@ -122,15 +136,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           className={`flex-shrink-0 rounded-lg text-text-tertiary transition-all hover:bg-surface-secondary hover:text-text-primary ${
             isCollapsed ? 'p-1' : 'p-1.5'
           }`}
-          title={isCollapsed ? t('expandMenu') : t('collapseMenu')}
+          data-tooltip={isCollapsed ? t('expandMenu') : t('collapseMenu')}
           aria-label={isCollapsed ? t('expandMenu') : t('collapseMenu')}
         >
           <ChevronLeft size={isCollapsed ? 16 : 18} className={isCollapsed ? 'rotate-180' : ''} />
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4">
-        <ul className="space-y-1">
+      {/* Compacto a propósito: con tantas secciones, a tamaño normal el menú se vuelve difícil
+          de recorrer de un vistazo. */}
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3">
+        <ul className="space-y-0.5">
           {ADMIN_NAV.map((item) => {
             const active = pathname.startsWith(item.href);
             const Icon = item.icon;
@@ -138,14 +154,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  title={isCollapsed ? item.label : undefined}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-2 transition-all ${
+                  data-tooltip={isCollapsed ? item.label : undefined}
+                  className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition-all ${
                     active
                       ? 'bg-accent text-text-inverse'
                       : 'text-text-secondary hover:bg-surface-secondary hover:text-text-primary'
                   } ${isCollapsed ? 'justify-center' : ''}`}
                 >
-                  <Icon size={20} className="shrink-0" />
+                  <Icon size={16} className="shrink-0" />
                   {!isCollapsed && (
                     <span className="overflow-hidden whitespace-nowrap font-medium">
                       {item.label}
@@ -244,7 +260,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
           <span className="text-sm font-semibold text-text-primary">{t('brandName')}</span>
         </div>
-        <LocaleSwitcher />
+        {/* Sin selector de idioma aquí: ya está en el menú del perfil, al fondo del drawer. */}
       </header>
 
       {/* Drawer móvil */}
@@ -276,6 +292,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         className={`min-h-screen pt-14 transition-all duration-300 lg:pt-0 ${isCollapsed ? 'lg:pl-20' : 'lg:pl-[260px]'}`}
       >
         <div className="p-4 md:p-6 lg:p-8">{children}</div>
+        <SecondFactorPrompt />
       </main>
     </div>
   );

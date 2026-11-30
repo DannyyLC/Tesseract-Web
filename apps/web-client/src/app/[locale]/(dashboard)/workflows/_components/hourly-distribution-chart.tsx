@@ -67,7 +67,7 @@ export default function HourlyDistributionChart({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.1 }}
-      className="rounded-2xl border border-border bg-surface-primary p-6"
+      className="rounded-2xl border border-border p-6"
     >
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>

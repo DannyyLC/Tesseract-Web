@@ -81,7 +81,7 @@ export function TopExecutionsTable({
                   </td>
                   <td
                     className="py-2.5 font-mono text-xs text-text-tertiary"
-                    title={item.conversationId ?? ''}
+                    data-tooltip={item.conversationId ?? ''}
                   >
                     {item.conversationId ? `${item.conversationId.slice(0, 8)}…` : '—'}
                   </td>

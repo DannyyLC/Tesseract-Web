@@ -13,6 +13,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from core.context import TenantContext
 from core.llm_errors import LLMCallError
 from core.prompts import apply_system_prompt, build_time_context
+from tools.scheduled_events import context_block_for as scheduled_events_context_block
 from tools import registry
 from graphs.pipeline.conditions import evaluate_condition
 from graphs.pipeline.routing import extract_intents, normalize_intents
@@ -126,6 +127,15 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
 
         time_context = build_time_context(ctx)
         system_prompt = base_system_prompt + time_context if base_system_prompt else time_context
+
+        # Eventos programados de la conversación (solo si este agente tiene la tool y es agéntico):
+        # el historial no guarda las llamadas a tools de turnos anteriores, así que sin este bloque
+        # el agente no sabría qué seguimientos ya programó. Va al final, junto a la hora, para no
+        # romper la caché del prefijo.
+        if is_agentic:
+            events_block = scheduled_events_context_block(ctx.get_agent_tools(agent_name))
+            if events_block:
+                system_prompt = f"{system_prompt}\n\n{events_block}"
 
         # system_prompt_extra: texto adicional declarado en la config del nodo,
         # con templates. Si resuelve a vacío, no agrega nada.

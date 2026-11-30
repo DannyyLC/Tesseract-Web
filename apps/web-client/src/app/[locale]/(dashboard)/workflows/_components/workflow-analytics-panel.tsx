@@ -17,7 +17,9 @@ import {
 } from 'recharts';
 import { Activity } from 'lucide-react';
 import { formatDateByGranularity } from '@/utils/date-formatters';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { toIntlLocale } from '@/lib/intl-locale';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 
 interface WorkflowAnalyticsPanelProps {
   /** El detalle trae además `timezone` y `organization.timezone` (ver findOne). */
@@ -32,19 +34,12 @@ interface WorkflowAnalyticsPanelProps {
 }
 
 const PERIODS = [
-  { label: 'Today', value: '24h' },
-  { label: '7d', value: '7d' },
-  { label: '30d', value: '30d' },
-  { label: '90d', value: '90d' },
-  { label: 'All', value: 'all' },
-];
-
-const formatCompactNumber = (number: number) => {
-  return new Intl.NumberFormat('en-US', {
-    notation: 'compact',
-    compactDisplay: 'short',
-  }).format(number);
-};
+  { labelKey: 'periodToday', value: '24h' },
+  { labelKey: 'period7d', value: '7d' },
+  { labelKey: 'period30d', value: '30d' },
+  { labelKey: 'period90d', value: '90d' },
+  { labelKey: 'periodAll', value: 'all' },
+] as const;
 
 export default function WorkflowAnalyticsPanel({
   workflow,
@@ -55,6 +50,11 @@ export default function WorkflowAnalyticsPanel({
 }: WorkflowAnalyticsPanelProps) {
   const t = useTranslations('WorkflowDetail');
   const tHourly = useTranslations('HourlyDistribution');
+  const intlLocale = toIntlLocale(useLocale());
+  const formatCompactNumber = (number: number) =>
+    new Intl.NumberFormat(intlLocale, { notation: 'compact', compactDisplay: 'short' }).format(
+      number,
+    );
 
   const granularityLabels: Record<string, string> = {
     hour: t('granularityHour'),
@@ -215,7 +215,7 @@ export default function WorkflowAnalyticsPanel({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.5 }}
-          className="flex flex-col rounded-2xl border border-border bg-surface p-6 lg:col-span-2"
+          className="flex flex-col rounded-2xl border border-border p-6 lg:col-span-2"
         >
           <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <h3 className="flex items-center gap-2 font-semibold text-text-primary">
@@ -226,21 +226,11 @@ export default function WorkflowAnalyticsPanel({
                 </span>
               )}
             </h3>
-            <div className="flex items-center gap-1 rounded-lg bg-[var(--surface-tint)] p-1">
-              {PERIODS.map((p) => (
-                <button
-                  key={p.value}
-                  onClick={() => onPeriodChange(p.value)}
-                  className={`rounded-md px-3 py-1 text-xs font-medium transition-all ${
-                    period === p.value
-                      ? 'bg-surface text-text-primary shadow-sm'
-                      : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              options={PERIODS.map((p) => ({ value: p.value, label: t(p.labelKey) }))}
+              value={period}
+              onChange={onPeriodChange}
+            />
           </div>
 
           <div className="relative min-h-[300px] w-full min-w-0 flex-1">

@@ -238,7 +238,7 @@ export function ImportCsvModal({ isOpen, onClose, fields, onImport }: ImportCsvM
                     <button
                       type="button"
                       aria-label={t('importRemoveFile')}
-                      title={t('importRemoveFile')}
+                      data-tooltip={t('importRemoveFile')}
                       onClick={(event) => {
                         event.stopPropagation();
                         reset();
@@ -372,7 +372,7 @@ export function ImportCsvModal({ isOpen, onClose, fields, onImport }: ImportCsvM
             <button
               onClick={handleImport}
               disabled={!csv || !!problem || importing || reading}
-              title={disabledReason}
+              data-tooltip={disabledReason}
               className="rounded-xl bg-accent px-4 py-2 text-sm font-medium text-text-inverse disabled:opacity-50"
             >
               {importing ? t('importing') : t('import')}

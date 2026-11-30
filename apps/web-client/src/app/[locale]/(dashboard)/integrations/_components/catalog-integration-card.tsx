@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Zap, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
-import { GetToolsDto } from '@tesseract/types';
+import { GetToolsDto, userSelectableFunctions } from '@tesseract/types';
 import { DynamicIcon } from '@/components/ui/dynamic-icon';
 import { toolCategoryLabel } from '@/lib/tool-category';
 import PermissionGuard from '@/components/auth/permission-guard';
@@ -44,6 +44,8 @@ export function CatalogIntegrationCard({
   onPendingSetupClick,
 }: CatalogIntegrationCardProps) {
   const t = useTranslations('Integrations');
+  // Las funciones obligatorias (`isRequired`, p. ej. `responder_evento`) no se listan.
+  const functions = userSelectableFunctions(tool.functions);
   const [isExpanded, setIsExpanded] = useState(false);
   const isDisabled = !tool.isActive || forceDisabled;
 
@@ -107,9 +109,9 @@ export function CatalogIntegrationCard({
             <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${CATEGORY_STYLE}`}>
               {toolCategoryLabel(tool.category, t)}
             </span>
-            {tool.functions.length > 0 && (
+            {functions.length > 0 && (
               <span className="flex items-center gap-1 text-[10px] font-medium text-text-tertiary">
-                {t('functionCount', { count: tool.functions.length })}
+                {t('functionCount', { count: functions.length })}
                 {isExpanded ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
               </span>
             )}
@@ -119,7 +121,7 @@ export function CatalogIntegrationCard({
 
       {/* Expanded functions list */}
       <AnimatePresence>
-        {isExpanded && tool.functions.length > 0 && (
+        {isExpanded && functions.length > 0 && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
@@ -132,7 +134,7 @@ export function CatalogIntegrationCard({
                 {t('featuresAvailable')}
               </p>
               <div className="space-y-2">
-                {tool.functions.map((fn) => (
+                {functions.map((fn) => (
                   <div
                     key={fn.id}
                     className="group/fn rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2"

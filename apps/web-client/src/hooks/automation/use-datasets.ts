@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import RootApi from '@/lib/api/endpoints/root-api';
 import { DEFAULT_PAGE_SIZE, DatasetField, DatasetSearchRequest } from '@tesseract/types';
+import { downloadBlob, safeFileName } from '@/lib/download-file';
 
 const api = () => RootApi.getInstance().getDatasetsApi();
 
@@ -154,6 +155,15 @@ export function useDatasetMutations() {
     },
   });
 
+  /**
+   * Descarga el catálogo en CSV. Se baja con el cliente HTTP (lleva el token en la cabecera) y se
+   * entrega al navegador desde un blob temporal.
+   */
+  const exportCsv = useMutation({
+    mutationFn: async ({ id, name }: { id: string; name: string }) =>
+      downloadBlob(await api().exportCsv(id), safeFileName(name, 'csv')),
+  });
+
   const linkWorkflow = useMutation({
     mutationFn: async ({ id, workflowId }: { id: string; workflowId: string }) =>
       api().linkWorkflow(id, workflowId),
@@ -194,6 +204,7 @@ export function useDatasetMutations() {
     deleteRecord,
     deleteRecords,
     importCsv,
+    exportCsv,
     linkWorkflow,
     unlinkWorkflow,
     requestWorkflowConnection,

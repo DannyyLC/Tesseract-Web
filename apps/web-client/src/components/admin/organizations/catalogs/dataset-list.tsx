@@ -91,7 +91,7 @@ export function DatasetList({ organizationId, onSelect }: DatasetListProps) {
           className={btnPrimary}
           onClick={() => setIsCreating(true)}
           disabled={atDatasetLimit}
-          title={atDatasetLimit ? t('atLimitTitle') : undefined}
+          data-tooltip={atDatasetLimit ? t('atLimitTitle') : undefined}
         >
           <Plus size={16} /> {t('newDataset')}
         </button>

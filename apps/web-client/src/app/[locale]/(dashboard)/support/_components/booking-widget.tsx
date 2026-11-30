@@ -280,7 +280,7 @@ export function BookingWidget({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-xl border border-border bg-transparent px-4 py-2.5 text-sm outline-none transition-all focus:border-border-focus focus:ring-1 focus:ring-border-focus"
+              className="w-full rounded-xl border border-border bg-transparent focus:bg-surface-secondary px-4 py-2.5 text-sm outline-none transition-colors"
             />
           </div>
           <div className="space-y-1.5">
@@ -302,7 +302,7 @@ export function BookingWidget({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder={t('booking.notesPlaceholder')}
-              className="w-full resize-none rounded-xl border border-border bg-transparent px-4 py-2.5 text-sm outline-none transition-all placeholder:text-input-placeholder focus:border-border-focus focus:ring-1 focus:ring-border-focus"
+              className="w-full resize-none rounded-xl border border-border bg-transparent focus:bg-surface-secondary px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-input-placeholder"
             />
           </div>
         </div>

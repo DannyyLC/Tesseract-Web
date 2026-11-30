@@ -28,6 +28,8 @@ type Form = {
   isInternal: boolean;
   timeout: number;
   maxRetries: number;
+  /** Texto del input: vacío = usar el valor de la plataforma (se manda `null`). */
+  inactivityHours: string;
 };
 
 const toForm = (w: AdminWorkflowDetail): Form => ({
@@ -40,6 +42,7 @@ const toForm = (w: AdminWorkflowDetail): Form => ({
   isInternal: w.isInternal,
   timeout: w.timeout,
   maxRetries: w.maxRetries,
+  inactivityHours: w.inactivityHours == null ? '' : String(w.inactivityHours),
 });
 
 /**
@@ -94,11 +97,20 @@ export function SettingsTab({ workflow }: Props) {
 
   const handleSave = () => {
     if (form.name.trim().length < 3) return toast.error(t('nameTooShort'));
+    const inactivityText = form.inactivityHours.trim();
+    const inactivityHours = inactivityText === '' ? null : Number(inactivityText);
+    if (inactivityHours !== null && (!Number.isInteger(inactivityHours) || inactivityHours < 1)) {
+      return toast.error(t('inactivityInvalid'));
+    }
 
     updateMeta.mutate(
       {
         id: workflow.id,
-        data: { ...form, description: form.description.trim() || undefined },
+        data: {
+          ...form,
+          description: form.description.trim() || undefined,
+          inactivityHours,
+        },
       },
       {
         onSuccess: () => toast.success(t('settingsSaved')),
@@ -175,6 +187,24 @@ export function SettingsTab({ workflow }: Props) {
             value={form.maxRetries}
             onChange={(e) => set('maxRetries', Number(e.target.value))}
           />
+        </div>
+        {/* Lo usa el cierre obligatorio de conversaciones (evento de plataforma, cada hora).
+            Vacío = el valor de la organización o, si no tiene, el de la plataforma. */}
+        <div className="sm:col-span-2">
+          <label className={labelClass}>{t('inactivityLabel')}</label>
+          {/* Texto con teclado numérico y no `type="number"`: este último deja escribir
+              decimales, signos y exponentes (1.5, -3, 1e2). Solo se aceptan horas enteras. */}
+          <input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={3}
+            className={inputClass}
+            placeholder={t('inactivityPlaceholder')}
+            value={form.inactivityHours}
+            onChange={(e) => set('inactivityHours', e.target.value.replace(/\D/g, ''))}
+          />
+          <p className="mt-1 text-xs text-text-tertiary">{t('inactivityHint')}</p>
         </div>
       </div>
 

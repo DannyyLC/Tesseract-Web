@@ -17,7 +17,9 @@ import {
   Mic,
   ShieldBan,
   Pencil,
+  CalendarClock,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import Image from 'next/image';
 import { useWorkflow, useExecuteStream } from '@/hooks/automation/use-workflows';
 import { useDraftPersistence } from '@/hooks/shared/use-draft-persistence';
@@ -28,10 +30,13 @@ import remarkGfm from 'remark-gfm';
 import { Modal } from '@/components/ui/modal';
 import PermissionGuard from '@/components/auth/permission-guard';
 import { useAuth } from '@/hooks/identity/use-auth';
-import { ROLE_PERMISSIONS } from '@tesseract/types';
+import { DEFAULT_TIMEZONE, ROLE_PERMISSIONS } from '@tesseract/types';
 import { useTranslations } from 'next-intl';
 import RecordingBar from '@/components/ui/recording-bar';
 import ConversationChannelMeta from '../_components/conversation-channel-meta';
+import ConversationEventsModal from '../_components/conversation-events-modal';
+import { useConversationEvents } from '@/hooks/automation/use-scheduled-events';
+import { toApiError } from '@/lib/api/api-error';
 import { useDictation } from '@/hooks/use-dictation';
 import { useEndUserMutations } from '@/hooks/identity/use-end-users';
 import { BlockContactModal } from '@/components/contacts';
@@ -129,6 +134,18 @@ export default function WorkflowChatPage() {
   const { data: authUser } = useAuth();
   const userPermissions = authUser ? ROLE_PERMISSIONS[authUser.role] || [] : [];
   const canUpdate = userPermissions.includes('conversations:update');
+  const canReadEvents = userPermissions.includes('scheduled_events:read');
+  const canManageEvents = userPermissions.includes('scheduled_events:manage');
+  const tEvents = useTranslations('ScheduledEvents');
+  const [isEventsOpen, setIsEventsOpen] = useState(false);
+  // Solo el conteo de vivos para el botón de la cabecera; el modal trae el detalle.
+  const { data: conversationEvents = [] } = useConversationEvents(
+    conversationId,
+    canReadEvents && conversationId !== 'new',
+  );
+  const liveEventsCount = conversationEvents.filter((event) =>
+    ['PENDING', 'QUEUED', 'RUNNING'].includes(event.status),
+  ).length;
 
   const [isEditing, setIsEditing] = useState(false);
   const [renameValue, setRenameValue] = useState('');
@@ -505,17 +522,10 @@ export default function WorkflowChatPage() {
                     >
                       <ArrowLeft size={20} />
                     </button>
-                    <div>
-                      {/* Mismo tratamiento que la tarjeta del listado: etiqueta que
-                          nombra el campo y hueco con sombra interior al pasar por
-                          encima. Con la conversación vacía el encabezado muestra el
-                          nombre del workflow, no un asunto, así que ahí no va la
-                          etiqueta. */}
-                      {!isEmpty && (
-                        <span className="block text-[10px] font-medium uppercase tracking-wide text-text-tertiary">
-                          {t('topicLabel')}
-                        </span>
-                      )}
+                    <div className="min-w-0">
+                      {/* Sin etiqueta "Asunto": siempre es el mismo texto y solo agregaba
+                          altura. El hueco con sombra interior al pasar por encima basta
+                          para saber que el título se edita. */}
                       {isEditing ? (
                         <input
                           value={renameValue}
@@ -566,7 +576,7 @@ export default function WorkflowChatPage() {
                               ? 'cursor-text transition-all duration-200 hover:border-border hover:bg-surface-secondary hover:shadow-[inset_0_1px_3px_var(--shadow-sm)]'
                               : ''
                           }`}
-                          title={canUpdate ? t('editNameTitle') : undefined}
+                          data-tooltip={canUpdate ? t('editNameTitle') : undefined}
                         >
                           <span className="truncate">
                             {isEmpty
@@ -581,12 +591,14 @@ export default function WorkflowChatPage() {
                           )}
                         </h1>
                       )}
-                      <p className="max-w-[180px] truncate text-xs text-text-tertiary lg:max-w-md">
+                      {/* El motivo de seguimiento va en la misma línea que el canal, no en
+                          una propia: el encabezado no crece cuando la conversación lo tiene. */}
+                      <p className="max-w-[180px] truncate text-xs text-text-tertiary lg:max-w-2xl">
                         {isEmpty ? (
                           workflow?.description || t('interactiveTester')
                         ) : (
-                          <span className="flex items-center gap-2">
-                            <span className="font-medium text-text-secondary">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="shrink-0 font-medium text-text-secondary">
                               {workflow?.name}
                             </span>
                             {conversationData && (
@@ -599,14 +611,17 @@ export default function WorkflowChatPage() {
                                 showChannel={false}
                               />
                             )}
+                            {conversationData?.needsFollowUp && conversationData.followUpReason && (
+                              <span
+                                className="min-w-0 truncate text-[var(--info-text-adaptive)]"
+                                data-tooltip={conversationData.followUpReason}
+                              >
+                                · {conversationData.followUpReason}
+                              </span>
+                            )}
                           </span>
                         )}
                       </p>
-                      {conversationData?.needsFollowUp && conversationData.followUpReason && (
-                        <p className="mt-1 max-w-[180px] truncate text-xs text-info-600 lg:max-w-md">
-                          {conversationData.followUpReason}
-                        </p>
-                      )}
                     </div>
                   </div>
 
@@ -636,7 +651,7 @@ export default function WorkflowChatPage() {
                                   ? 'border border-warning-600 text-warning-600 hover:bg-[color-mix(in_srgb,var(--warning-500)_10%,transparent)]'
                                   : 'bg-surface-secondary text-text-tertiary hover:bg-surface-elevated'
                               }`}
-                              title={
+                              data-tooltip={
                                 conversationData.isHumanInTheLoop
                                   ? t('reactivateAITitle')
                                   : t('takeControlTitle')
@@ -648,6 +663,29 @@ export default function WorkflowChatPage() {
                                   ? t('manualMode')
                                   : t('takeControl')}
                               </span>
+                            </button>
+                          </PermissionGuard>
+                        )}
+
+                        {/* Eventos programados: seguimientos y recordatorios del agente o del
+                            equipo. VIEWER los ve; OWNER y ADMIN los gestionan. Sin la
+                            herramienta en el workflow no se ofrece, salvo que ya haya eventos
+                            que ver (de antes de quitarla). */}
+                        {(conversationData.scheduledEventsEnabled ||
+                          conversationEvents.length > 0) && (
+                          <PermissionGuard permissions="scheduled_events:read">
+                            <button
+                              onClick={() => setIsEventsOpen(true)}
+                              className={`flex items-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-medium transition-colors lg:px-3 ${
+                                liveEventsCount > 0
+                                  ? 'border border-accent text-accent hover:bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]'
+                                  : 'bg-surface-secondary text-text-tertiary hover:bg-surface-elevated'
+                              }`}
+                              data-tooltip={tEvents('headerButtonTitle')}
+                            >
+                              <CalendarClock size={13} className="shrink-0" />
+                              <span className="hidden lg:inline">{tEvents('headerButton')}</span>
+                              {liveEventsCount > 0 && <span>{liveEventsCount}</span>}
                             </button>
                           </PermissionGuard>
                         )}
@@ -669,7 +707,7 @@ export default function WorkflowChatPage() {
                                 ? 'border border-info-600 text-info-600 hover:bg-[color-mix(in_srgb,var(--info)_10%,transparent)]'
                                 : 'bg-surface-secondary text-text-tertiary hover:bg-surface-elevated'
                             }`}
-                            title={
+                            data-tooltip={
                               conversationData.needsFollowUp
                                 ? t('clearFollowUp')
                                 : t('markFollowUp')
@@ -696,7 +734,7 @@ export default function WorkflowChatPage() {
                                   ? 'border border-danger-600 text-danger hover:bg-[color-mix(in_srgb,var(--danger-500)_10%,transparent)]'
                                   : 'bg-surface-secondary text-text-tertiary hover:bg-surface-elevated'
                               }`}
-                              title={isContactBlocked ? t('unblockTitle') : t('blockTitle')}
+                              data-tooltip={isContactBlocked ? t('unblockTitle') : t('blockTitle')}
                             >
                               <ShieldBan size={13} className="shrink-0" />
                               <span className="hidden lg:inline">
@@ -721,6 +759,9 @@ export default function WorkflowChatPage() {
                               setIsCloseConfirmOpen(true);
                             }}
                             disabled={updateConversation.isPending}
+                            data-tooltip={
+                              conversationData.status === 'CLOSED' ? t('reopenTitle') : t('closeTitle')
+                            }
                             className={`flex items-center gap-1.5 rounded-full border px-2 py-1.5 text-xs font-medium shadow-sm transition-all lg:px-3 ${
                               conversationData.status === 'CLOSED'
                                 ? 'border-border bg-surface-secondary text-text-secondary hover:bg-surface-elevated'
@@ -751,7 +792,7 @@ export default function WorkflowChatPage() {
                             onClick={() => setIsDeleteOpen(true)}
                             disabled={deleteConversation.isPending}
                             className="hover:bg-danger-500/10 rounded-full p-2 text-text-tertiary transition-colors hover:text-danger"
-                            title={t('deleteTitle')}
+                            data-tooltip={t('deleteTitle')} aria-label={t('deleteTitle')}
                           >
                             {deleteConversation.isPending ? (
                               <Loader2 size={18} className="animate-spin" />
@@ -764,12 +805,12 @@ export default function WorkflowChatPage() {
                     )}
 
                     {isStreaming && !isExternalUser ? (
-                      <div className="bg-success-500/10 flex items-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-medium text-success-600 lg:px-3">
+                      <div className="flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-[var(--success-text-adaptive)]">
                         <Loader2 size={12} className="animate-spin" />
                         <span className="hidden lg:inline">{t('generating')}</span>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1.5 rounded-full bg-surface-secondary px-2 py-1.5 text-xs font-medium text-text-tertiary lg:px-3">
+                      <div className="flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-text-tertiary">
                         <div className="h-1.5 w-1.5 rounded-full bg-current" />
                         <span className="hidden lg:inline">{t('ready')}</span>
                       </div>
@@ -968,7 +1009,10 @@ export default function WorkflowChatPage() {
             <div className="pointer-events-auto relative mx-auto max-w-4xl">
               {/* Error Alert */}
               {error && (
-                <div className="border-danger-500/20 bg-danger-500/10 mb-4 flex items-start gap-3 rounded-xl border p-3">
+                // Los colores semánticos son `var(--danger-*)` y Tailwind 3 no genera los
+                // modificadores de opacidad (`border-danger-500/20` sale vacío y cae al borde
+                // por defecto, blanco en oscuro). color-mix da el mismo tinte en ambos temas.
+                <div className="mb-4 flex items-start gap-3 rounded-xl border border-[color-mix(in_srgb,var(--danger-500)_40%,transparent)] bg-[color-mix(in_srgb,var(--danger-500)_10%,transparent)] p-3">
                   <AlertCircle className="mt-0.5 flex-shrink-0 text-danger" size={18} />
                   <div className="text-sm text-danger-600">
                     <p className="font-medium">{t('sendError')}</p>
@@ -1062,7 +1106,7 @@ export default function WorkflowChatPage() {
                     <button
                       type="button"
                       onClick={dictation.start}
-                      title={tDictation('startTitle')}
+                      data-tooltip={tDictation('startTitle')}
                       aria-label={tDictation('startTitle')}
                       disabled={isStreaming || isInputLocked}
                       className="mb-1 flex-shrink-0 rounded-full p-2 text-text-secondary transition-colors hover:bg-surface-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-30"
@@ -1201,7 +1245,18 @@ export default function WorkflowChatPage() {
                   onClick={() =>
                     updateConversation.mutate(
                       { id: conversationId, data: { status: 'CLOSED' } },
-                      { onSuccess: () => setIsCloseConfirmOpen(false) },
+                      {
+                        onSuccess: () => setIsCloseConfirmOpen(false),
+                        // Con eventos programados vivos el gateway rechaza el cierre (409): se
+                        // explica y se abren los eventos para que puedan eliminarse.
+                        onError: (error: unknown) => {
+                          if (toApiError(error).response?.status === 409) {
+                            toast.error(tEvents('closeBlocked'));
+                            setIsCloseConfirmOpen(false);
+                            setIsEventsOpen(true);
+                          }
+                        },
+                      },
                     )
                   }
                   disabled={updateConversation.isPending}
@@ -1213,6 +1268,16 @@ export default function WorkflowChatPage() {
               </div>
             </div>
           </Modal>
+
+          <ConversationEventsModal
+            conversationId={conversationId}
+            isOpen={isEventsOpen}
+            onClose={() => setIsEventsOpen(false)}
+            canManage={canManageEvents}
+            isClosed={conversationData?.status === 'CLOSED'}
+            toolEnabled={conversationData?.scheduledEventsEnabled ?? false}
+            timezone={conversationData?.timezone ?? DEFAULT_TIMEZONE}
+          />
 
           <BlockContactModal
             endUserId={isBlockOpen ? (conversationData?.endUserId ?? null) : null}

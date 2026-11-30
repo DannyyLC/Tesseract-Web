@@ -12,7 +12,7 @@ import { toApiError } from '@/lib/api/api-error';
 
 /** Mismo estilo de campo que el resto de pantallas de canal. */
 const INPUT_CLASSES =
-  'w-full rounded-xl border border-transparent bg-[var(--surface-tint)] px-3 py-2 text-text-primary outline-none transition-all focus:border-border-focus focus:bg-surface';
+  'w-full rounded-xl border border-transparent bg-[var(--surface-tint)] focus:bg-[var(--surface-tint-md)] px-3 py-2 text-text-primary outline-none transition-colors';
 
 export default function WorkflowWhatsappEditPage() {
   const params = useParams();

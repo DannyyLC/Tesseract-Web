@@ -1,3 +1,4 @@
+import { PassThrough } from 'stream';
 import { Test, TestingModule } from '@nestjs/testing';
 import { WorkflowsService } from './workflows.service';
 import { WorkflowConfigValidator } from './workflow-config.validator';
@@ -5,6 +6,7 @@ import { DatasetTokenService } from '../datasets/core/dataset-token.service';
 import { InterventionTokenService } from '@/messaging/conversations/core/intervention-token.service';
 import { EndUsersService } from '@/identity/end-users/end-users.service';
 import { SecretFieldsCipher } from '@/automation/tools/core/secret-fields-cipher.service';
+import { ScheduledEventsContextService } from '../scheduled-events/core/scheduled-events-context.service';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { ExecutionsService } from '@/automation/executions/executions.service';
 import { OrganizationsService } from '@/identity/organizations/organizations.service';
@@ -22,6 +24,7 @@ import {
   WorkflowNotFoundException,
 } from '@/platform/common/exceptions';
 import { WorkflowCategory } from '@tesseract/types';
+import { TriggerType } from '@tesseract/database';
 
 describe('WorkflowsService', () => {
   let service: WorkflowsService;
@@ -117,6 +120,14 @@ describe('WorkflowsService', () => {
     sign: jest.fn().mockResolvedValue('intervention-token'),
   };
 
+  // Por defecto el workflow no tiene la tool de eventos, y sin ella esto no se llama.
+  const mockScheduledEventsContext = {
+    buildToolEnrichment: jest.fn().mockResolvedValue({
+      config: { api_base: 'https://gw/api', context_block: 'EVENTOS PROGRAMADOS ...' },
+      credentials: { access_token: 'events-token' },
+    }),
+  };
+
   // Por defecto nadie está bloqueado: la lista negra es la excepción, no el caso normal.
   const mockEndUsersService = {
     isBlockedById: jest.fn().mockResolvedValue(false),
@@ -139,6 +150,7 @@ describe('WorkflowsService', () => {
         { provide: DatasetTokenService, useValue: mockDatasetTokenService },
         { provide: InterventionTokenService, useValue: mockInterventionTokenService },
         { provide: EndUsersService, useValue: mockEndUsersService },
+        { provide: ScheduledEventsContextService, useValue: mockScheduledEventsContext },
         {
           provide: SecretFieldsCipher,
           useValue: { decryptFields: jest.fn(async (data: unknown) => data) },
@@ -216,41 +228,46 @@ describe('WorkflowsService', () => {
     const orgId = 'org1';
     const wfId = 'wf1';
 
-    it('should update workflow successfully', async () => {
+    it('actualiza solo los campos que el cliente puede tocar', async () => {
       prisma.workflow.findFirst = jest.fn().mockResolvedValue({ id: wfId, version: 1 });
       prisma.workflow.update = jest.fn().mockResolvedValue({ id: wfId, version: 2 });
 
-      const updateDto = {
+      const result = await service.update(orgId, wfId, {
         name: 'Updated',
-        config: {
-          type: 'agent',
-          graph: { type: 'react' },
-          agents: { agent1: { model: 'gpt-4o' } },
-          models: [{ name: 'gpt-4o' }],
-        },
-        tagIds: ['tag2'],
-      };
-      const result = await service.update(orgId, wfId, updateDto as any);
+        description: 'Nueva descripción',
+        isActive: false,
+        timezone: null,
+      });
 
-      expect(prisma.workflow.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: wfId },
-          data: expect.objectContaining({
-            name: 'Updated',
-            version: 2,
-            tags: { set: [], connect: [{ id: 'tag2' }] },
-          }),
-        }),
-      );
+      expect(prisma.workflow.update).toHaveBeenCalledWith({
+        where: { id: wfId },
+        data: {
+          name: 'Updated',
+          description: 'Nueva descripción',
+          isActive: false,
+          timezone: null,
+          version: 2,
+        },
+        include: { tags: true },
+      });
       expect(result.version).toBe(2);
     });
 
-    it('should throw Error if config validation fails during update', async () => {
+    it('ignora config y demás campos de super admin aunque lleguen por fuera del DTO', async () => {
       prisma.workflow.findFirst = jest.fn().mockResolvedValue({ id: wfId, version: 1 });
-      const updateDto = { config: { models: 'not-an-array' } };
-      await expect(service.update(orgId, wfId, updateDto as any)).rejects.toThrow(
-        InvalidWorkflowConfigException,
-      );
+      prisma.workflow.update = jest.fn().mockResolvedValue({ id: wfId, version: 2 });
+
+      await service.update(orgId, wfId, {
+        name: 'Updated',
+        config: { interactiveButtons: true },
+        category: 'ADVANCED',
+        tagIds: ['tag-de-otra-org'],
+      } as any);
+
+      const data = (prisma.workflow.update as jest.Mock).mock.calls[0][0].data;
+      expect(data).not.toHaveProperty('config');
+      expect(data).not.toHaveProperty('category');
+      expect(data).not.toHaveProperty('tags');
     });
   });
 
@@ -476,6 +493,88 @@ describe('WorkflowsService', () => {
         expect(result.id).toBe('exec1');
       });
 
+      describe('opciones [[opciones: …]] del agente', () => {
+        const raw = '¿Qué desea?\n[[opciones: Agendar || Precios]]';
+        const numbered = '¿Qué desea?\n\n1. Agendar\n2. Precios';
+        const whatsappData: any = {
+          getToNumber: () => '+525511111111',
+          getFromNumber: () => '+525522222222',
+          getMessageType: () => 'text',
+        };
+
+        const run = async (config: object, channel: 'WHATSAPP' | 'API') => {
+          prisma.workflow.findFirst = jest.fn().mockResolvedValue({ ...wfMock, config });
+          (mockCreditsService as any).canExecuteWorkflow = jest
+            .fn()
+            .mockResolvedValue({ allowed: true });
+          (mockExecutionsService as any).create = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).linkToConversation = jest.fn();
+          (mockExecutionsService as any).getByIdFull = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).updateStatus = jest.fn();
+          (mockExecutionsService as any).updateUsageStats = jest.fn();
+          const conversation = { id: 'conv1', isHumanInTheLoop: false };
+          (mockConversationsService as any).findOrCreateConversation = jest
+            .fn()
+            .mockResolvedValue(conversation);
+          (mockConversationsService as any).findOrCreateConversationFromWhatsAppMessage = jest
+            .fn()
+            .mockResolvedValue(conversation);
+          (mockConversationsService as any).getMessageHistory = jest.fn().mockResolvedValue([]);
+          (mockConversationsService as any).addMessage = jest.fn();
+          (mockAgentsService as any).execute = jest.fn().mockResolvedValue({
+            messages: [{ role: 'assistant', content: raw }],
+            metadata: {},
+          });
+
+          await service.execute(
+            orgId,
+            wfId,
+            { message: 'Hola' },
+            { channel, preProcessedAttachments: [] },
+            undefined,
+            channel === 'WHATSAPP' ? whatsappData : undefined,
+          );
+
+          const assistantSave = (mockConversationsService as any).addMessage.mock.calls.find(
+            (call: unknown[]) => call[1] === 'ASSISTANT',
+          );
+          const completed = (mockExecutionsService as any).updateStatus.mock.calls.find(
+            (call: unknown[]) => call[1] === 'COMPLETED',
+          );
+          return { assistantSave, result: completed?.[2]?.result };
+        };
+
+        it('WhatsApp con la bandera: guarda el texto numerado y deja los botones al worker', async () => {
+          const { assistantSave, result } = await run(
+            { ...wfMock.config, whatsappButtons: true },
+            'WHATSAPP',
+          );
+
+          expect(assistantSave[2]).toBe(numbered);
+          expect(assistantSave[3]).toEqual({ interactive: expect.objectContaining({ kind: 'buttons' }) });
+          expect(result.messages.at(-1).content).toBe(numbered);
+          expect(result.interactive).toMatchObject({ kind: 'buttons', body: '¿Qué desea?' });
+        });
+
+        it('WhatsApp sin la bandera: solo texto numerado, sin botones', async () => {
+          const { assistantSave, result } = await run(wfMock.config, 'WHATSAPP');
+
+          expect(assistantSave[2]).toBe(numbered);
+          expect(assistantSave[3]).toBeUndefined();
+          expect(result.interactive).toBeUndefined();
+        });
+
+        it('otro canal con la bandera: nunca botones, y la marca no queda cruda', async () => {
+          const { assistantSave, result } = await run(
+            { ...wfMock.config, whatsappButtons: true },
+            'API',
+          );
+
+          expect(assistantSave[2]).toBe(numbered);
+          expect(result.interactive).toBeUndefined();
+        });
+      });
+
       it('inyecta el token de intervención con alcance a la conversación en la tool human_handoff', async () => {
         prisma.workflow.findFirst = jest.fn().mockResolvedValue({
           ...wfMock,
@@ -534,6 +633,183 @@ describe('WorkflowsService', () => {
 
         expect(toolInstance.credentials.access_token).toBe('intervention-token');
         expect(toolInstance.config.api_base).toBeDefined();
+      });
+
+      describe('eventos programados', () => {
+        const eventsTool = {
+          id: 'tt-ev-1',
+          toolCatalog: {
+            toolName: 'scheduled_events',
+            functions: [
+              { functionName: 'crear_evento', isRequired: false },
+              { functionName: 'responder_evento', isRequired: true },
+            ],
+          },
+          config: { templates: {} },
+        };
+
+        const arrange = (conversation: Record<string, unknown>) => {
+          prisma.workflow.findFirst = jest.fn().mockResolvedValue({
+            ...wfMock,
+            timeout: 120,
+            tenantTools: [eventsTool],
+            config: {
+              ...wfMock.config,
+              agents: { agent1: { model: 'gpt-4o', tools: ['tt-ev-1'] } },
+            },
+          });
+          (mockCreditsService as any).canExecuteWorkflow = jest
+            .fn()
+            .mockResolvedValue({ allowed: true });
+          (mockCreditsService as any).deductCredits = jest.fn();
+          (mockExecutionsService as any).create = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).linkToConversation = jest.fn();
+          (mockExecutionsService as any).getByIdFull = jest
+            .fn()
+            .mockResolvedValue({ id: 'exec1', status: 'completed' });
+          (mockExecutionsService as any).updateStatus = jest.fn();
+          (mockConversationsService as any).findOrCreateConversation = jest
+            .fn()
+            .mockResolvedValue(conversation);
+          (mockConversationsService as any).getMessageHistory = jest.fn().mockResolvedValue([]);
+          (mockConversationsService as any).addMessage = jest.fn();
+          (mockConversationsService as any).update = jest.fn();
+          (prisma as any).conversation = {
+            ...((prisma as any).conversation ?? {}),
+            findFirst: jest.fn().mockResolvedValue(conversation),
+          };
+          (mockAgentsService as any).execute = jest.fn().mockResolvedValue({
+            messages: [{ role: 'assistant', content: 'texto final que no debe salir' }],
+            metadata: { total_tokens: 15, usage_by_model: { 'gpt-4o': 15 } },
+          });
+        };
+
+        it('enriquece la tool scheduled_events con token y bloque de eventos de la conversación', async () => {
+          arrange({ id: 'conv1', isHumanInTheLoop: false });
+
+          await service.execute(orgId, wfId, { message: 'Hola' });
+
+          expect(mockScheduledEventsContext.buildToolEnrichment).toHaveBeenCalledWith(
+            expect.objectContaining({
+              organizationId: orgId,
+              workflowId: wfId,
+              conversationId: 'conv1',
+              workflowTimeoutSeconds: 120,
+              eventTurn: undefined,
+            }),
+          );
+
+          const payload = (mockAgentsService as any).execute.mock.calls[0][0];
+          const tool = payload.agent_tool_instances.agent1['tt-ev-1'];
+          expect(tool.credentials.access_token).toBe('events-token');
+          expect(tool.config.context_block).toBe('EVENTOS PROGRAMADOS ...');
+        });
+
+        it('responder_evento va siempre, aunque la tool o el agente la hayan quitado', async () => {
+          arrange({ id: 'conv1', isHumanInTheLoop: false });
+          prisma.workflow.findFirst = jest.fn().mockResolvedValue({
+            ...wfMock,
+            timeout: 120,
+            tenantTools: [{ ...eventsTool, allowedFunctions: ['crear_evento'] }],
+            config: {
+              ...wfMock.config,
+              agents: {
+                agent1: { model: 'gpt-4o', tools: ['tt-ev-1'] },
+                agent2: {
+                  model: 'gpt-4o',
+                  tools: [{ id: 'tt-ev-1', functions: ['crear_evento'] }],
+                },
+              },
+            },
+          });
+
+          await service.execute(orgId, wfId, { message: 'Hola' });
+
+          const payload = (mockAgentsService as any).execute.mock.calls[0][0];
+          expect(payload.agent_tool_instances.agent1['tt-ev-1'].enabled_functions).toEqual([
+            'crear_evento',
+            'responder_evento',
+          ]);
+          expect(payload.agent_tool_instances.agent2['tt-ev-1'].enabled_functions).toEqual([
+            'crear_evento',
+            'responder_evento',
+          ]);
+        });
+
+        it('un turno de evento no guarda mensaje del cliente ni la respuesta del agente', async () => {
+          arrange({
+            id: 'conv-ev',
+            isHumanInTheLoop: false,
+            channel: 'WHATSAPP',
+            whatsappConfigId: 'wac-1',
+            phoneNumberSender: '5215511111111',
+          });
+          const eventTurn = {
+            conversationId: 'conv-ev',
+            eventId: 'evt-1',
+            version: 2,
+            mode: 'free',
+            notes: 'seguimiento 1',
+            dueAt: new Date(),
+            createdByType: 'AGENT',
+          };
+
+          await service.execute(
+            orgId,
+            wfId,
+            { message: '[EVENTO PROGRAMADO]' },
+            { channel: 'WHATSAPP', scheduledEventTurn: eventTurn },
+            undefined,
+            undefined,
+            undefined,
+            TriggerType.SCHEDULE,
+          );
+
+          // La conversación se toma por id: no se busca ni crea por número.
+          expect((mockConversationsService as any).findOrCreateConversation).not.toHaveBeenCalled();
+          expect((mockConversationsService as any).addMessage).not.toHaveBeenCalled();
+          expect(mockScheduledEventsContext.buildToolEnrichment).toHaveBeenCalledWith(
+            expect.objectContaining({ conversationId: 'conv-ev', eventTurn }),
+          );
+
+          const payload = (mockAgentsService as any).execute.mock.calls[0][0];
+          expect(payload.user_metadata.client_number).toBe('5215511111111');
+
+          // Ni contador de mensajes ni lastMessageAt: no se guardó ningún mensaje.
+          const update = (mockConversationsService as any).update.mock.calls[0][2];
+          expect(update.messageCount).toBeUndefined();
+          expect(update.lastMessageAt).toBeUndefined();
+        });
+
+        it('un turno de evento con la conversación intervenida no despierta al agente', async () => {
+          arrange({ id: 'conv-ev', isHumanInTheLoop: true, channel: 'WHATSAPP' });
+
+          await service.execute(
+            orgId,
+            wfId,
+            { message: '[EVENTO PROGRAMADO]' },
+            {
+              channel: 'WHATSAPP',
+              scheduledEventTurn: {
+                conversationId: 'conv-ev',
+                eventId: 'evt-1',
+                version: 1,
+                mode: 'free',
+                notes: null,
+                dueAt: new Date(),
+                createdByType: 'AGENT',
+              },
+            },
+          );
+
+          expect((mockAgentsService as any).execute).not.toHaveBeenCalled();
+          expect((mockConversationsService as any).addMessage).not.toHaveBeenCalled();
+          expect((mockExecutionsService as any).updateStatus).toHaveBeenCalledWith(
+            'exec1',
+            'COMPLETED',
+            expect.objectContaining({ result: expect.objectContaining({ skipped: 'hitl' }) }),
+          );
+        });
       });
 
       it('no persiste sourceUrl de los adjuntos en triggerData, aunque sí lo use para armar el mensaje', async () => {
@@ -680,10 +956,12 @@ describe('WorkflowsService', () => {
 
           await service.execute(orgId, wfId, { message: 'Hola' });
 
+          // Sin bloque de opciones no hay metadata de botones: el cuarto argumento va vacío.
           expect((mockConversationsService as any).addMessage).toHaveBeenCalledWith(
             'conv1',
             'ASSISTANT',
             'Respuesta del bot',
+            undefined,
           );
           const { result } = (mockExecutionsService as any).updateStatus.mock.calls[0][2];
           expect(result.skipped).toBeUndefined();
@@ -936,6 +1214,32 @@ describe('WorkflowsService', () => {
           undefined,
           true, // isInternalWorkflow congelado desde workflow.isInternal
         );
+      });
+
+      it('reenvía al cliente un evento `error` genérico cuando el agente falla a media ejecución', async () => {
+        // Antes el error del agente solo se registraba: el cliente veía el stream cerrarse
+        // sin tokens ni error (p. ej. "agents_config is required" con un workflow sin agentes).
+        const raw = new PassThrough({ objectMode: true });
+        const client = (service as any).handleStreamFilteringAndMonitoring(
+          raw,
+          { id: 'exec1' },
+          { id: 'conv1' },
+          wfMock,
+          orgId,
+        ) as PassThrough;
+
+        let output = '';
+        client.on('data', (chunk: Buffer) => (output += chunk.toString()));
+        const ended = new Promise((resolve) => client.on('end', resolve));
+
+        raw.write({ type: 'error', content: 'agents_config is required' });
+        raw.end();
+        await ended;
+
+        expect(output).toContain('event: error\n');
+        expect(output).toContain('"errorCode":"EXECUTION_3002"');
+        // El detalle interno se queda en la ejecución, no viaja al cliente.
+        expect(output).not.toContain('agents_config');
       });
     });
   });

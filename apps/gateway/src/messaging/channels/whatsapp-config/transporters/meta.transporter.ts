@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { Logger } from 'winston';
 import { BaseWBTransporter } from './base-wb-transporter';
 import { WBFile, WBSender, WBTemplate } from './wb-transporter.interface';
+import { InteractiveMessage } from '@/messaging/interactive-options/interactive-options';
 
 /**
  * Cloud API de Meta directa. No envía "desde un número" sino desde su `phone_number_id`,
@@ -23,6 +24,10 @@ export class MetaTransporter extends BaseWBTransporter {
 
   async sendTxtMessage(sender: WBSender, to: string, text: string): Promise<void> {
     await this.send(sender, to, { type: 'text', text: { body: text, preview_url: false } });
+  }
+
+  async sendInteractive(sender: WBSender, to: string, message: InteractiveMessage): Promise<void> {
+    await this.send(sender, to, { type: 'interactive', interactive: this.buildInteractive(message) });
   }
 
   async sendTemplate(sender: WBSender, to: string, template: WBTemplate): Promise<void> {

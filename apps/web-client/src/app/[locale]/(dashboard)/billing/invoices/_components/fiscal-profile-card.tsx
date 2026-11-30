@@ -89,7 +89,7 @@ export default function FiscalProfileCard() {
         </div>
 
         {isValidated && (
-          <span className="bg-success-500/10 flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-success-500">
+          <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-success-500">
             <CheckCircle2 size={14} />
             {t('fiscalValidated')}
           </span>

@@ -35,6 +35,21 @@ export async function streamErrorFrom(response: Response, fallback: string): Pro
   return err;
 }
 
+/** Arma el error a partir de un evento `event: error` emitido con el stream ya abierto. */
+export function streamErrorFromEvent(data: unknown): StreamError {
+  const body = (data && typeof data === 'object' ? data : {}) as {
+    message?: unknown;
+    errorCode?: unknown;
+  };
+  const err: StreamError = new Error(
+    typeof body.message === 'string' && body.message
+      ? body.message
+      : 'El agente no pudo generar una respuesta.',
+  );
+  if (typeof body.errorCode === 'string') err.errorCode = body.errorCode;
+  return err;
+}
+
 /** Payload de un evento SSE cuyo contrato es un string (`conversation_id`, `execution_id`). */
 export function eventString(data: unknown): string | undefined {
   return typeof data === 'string' ? data : undefined;

@@ -107,6 +107,8 @@ function TesseractWireframe() {
 function Scene() {
   return (
     <>
+      {/* WebGL no lee variables CSS: valor literal (= --brand-black). */}
+      {/* eslint-disable-next-line no-restricted-syntax */}
       <color attach="background" args={['#000000']} />
 
       {/* Luces (aunque para líneas emisivas no son estrictamente necesarias, ayudan si agregas sólidos) */}
@@ -174,7 +176,7 @@ export default function Home() {
             href="/login"
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
-            className={`relative inline-block border border-brand-white px-8 py-4 text-lg uppercase tracking-widest text-brand-white transition-all duration-500 ease-out ${hovered ? 'bg-brand-white text-brand-black shadow-[0_0_20px_rgba(255,255,255,0.8)]' : 'bg-brand-black'} `}
+            className={`relative inline-block border border-brand-white px-8 py-4 text-lg uppercase tracking-widest text-brand-white transition-all duration-500 ease-out ${hovered ? 'bg-brand-white text-brand-black shadow-[0_0_20px_var(--brand-glow)]' : 'bg-brand-black'} `}
           >
             {t('enterButton')}
           </Link>

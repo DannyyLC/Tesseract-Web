@@ -29,7 +29,7 @@ interface WhatsappNumberCardProps {
   /** Necesario para armar la ruta de edición, que cuelga del workflow. */
   workflowId: string;
   /**
-   * Solo se pinta el botón/insignia de "predeterminado" cuando el workflow tiene más de un
+   * Solo se pinta el botón/texto de "predeterminado" cuando el workflow tiene más de un
    * número — con uno solo no hay nada que elegir, ese es siempre el remitente.
    */
   showDefaultToggle?: boolean;
@@ -39,22 +39,22 @@ interface WhatsappNumberCardProps {
 const STATUS_STYLES: Record<string, { dot: string; label: string; textKey: string }> = {
   CONNECTED: {
     dot: 'bg-success-500',
-    label: 'bg-success-500/10 text-[var(--badge-success-text-strong)]',
+    label: 'text-[var(--success-text-adaptive)]',
     textKey: 'statusConfigured',
   },
   ERROR: {
     dot: 'bg-danger',
-    label: 'bg-danger/10 text-[var(--badge-danger-text-strong)]',
+    label: 'text-[var(--danger-text-adaptive)]',
     textKey: 'statusError',
   },
   DISCONNECTED: {
     dot: 'bg-warning-500',
-    label: 'bg-warning-500/10 text-[var(--badge-warning-text-strong)]',
+    label: 'text-[var(--warning-text-adaptive)]',
     textKey: 'statusNotConfigured',
   },
   PENDING: {
     dot: 'bg-neutral-400',
-    label: 'bg-neutral-500/10 text-[var(--badge-neutral-text-strong)]',
+    label: 'text-[var(--neutral-text-adaptive)]',
     textKey: 'statusPending',
   },
 };
@@ -77,8 +77,8 @@ export function WhatsappNumberCard({
   const status =
     STATUS_STYLES[number.connectionStatus ?? 'DISCONNECTED'] ?? STATUS_STYLES.DISCONNECTED;
   const connectionLabel = isActive
-    ? 'bg-success-500/10 text-[var(--badge-success-text-strong)]'
-    : 'bg-danger/10 text-[var(--badge-danger-text-strong)]';
+    ? 'text-[var(--success-text-adaptive)]'
+    : 'text-[var(--danger-text-adaptive)]';
   const connectionDot = isActive ? 'bg-success-500' : 'bg-danger';
   const connectionText = isActive ? t('connected') : t('disconnected');
   const createdDate = new Date(number.createdAt).toLocaleDateString(locale, {
@@ -92,10 +92,10 @@ export function WhatsappNumberCard({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.06 }}
-      className="group relative flex h-full w-full items-start gap-3 rounded-2xl border border-border bg-surface-elevated p-4 transition-shadow hover:shadow-md"
+      className="group relative flex h-full w-full items-start gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-hover"
     >
       {/* Icon */}
-      <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--surface-tint)] text-text-primary">
+      <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl border border-border text-text-primary">
         <WhatsappIcon className="h-6 w-6" />
       </div>
 
@@ -111,25 +111,25 @@ export function WhatsappNumberCard({
         </p>
         <p className="mt-0.5 text-xs text-text-tertiary">{t('addedOn', { date: createdDate })}</p>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
           {/* Mientras está pendiente, el estado de conexión no dice nada útil: el número no
               opera hasta que el equipo termine la integración y lo apruebe. */}
           {number.approvedAt === null ? (
-            <span className="bg-warning-500/10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-[var(--badge-warning-text-strong)]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--warning-text-adaptive)]">
               <span className="h-1.5 w-1.5 rounded-full bg-warning-500" />
               {t('pendingApproval')}
             </span>
           ) : (
             <>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${status.label}`}
+                className={`inline-flex items-center gap-1.5 text-xs font-medium ${status.label}`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
                 {t(status.textKey)}
               </span>
 
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${connectionLabel}`}
+                className={`inline-flex items-center gap-1.5 text-xs font-medium ${connectionLabel}`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${connectionDot}`} />
                 {connectionText}
@@ -140,11 +140,11 @@ export function WhatsappNumberCard({
 
         {/* Fila propia y siempre presente cuando aplica (mismo workflow, mismo estado para
             todas sus tarjetas): así una tarjeta nunca cambia de alto respecto a sus hermanas
-            solo porque esta pasó de botón a insignia. */}
+            solo porque esta pasó de botón a texto. */}
         {showDefaultToggle && (
           <div className="mt-2">
             {number.isDefaultForOutbound ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-tint)] px-2.5 py-1 text-xs font-medium text-text-secondary">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-text-secondary">
                 <Star size={11} className="fill-current" />
                 {t('defaultOutbound')}
               </span>

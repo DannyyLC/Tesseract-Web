@@ -113,7 +113,7 @@ function WorkflowPicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t('workflowSearchPlaceholder')}
-          className="w-full rounded-lg border border-border bg-surface py-2 pl-9 pr-3 text-sm text-text-primary outline-none focus:border-border-focus"
+          className="w-full rounded-lg border border-border bg-surface focus:bg-surface-secondary py-2 pl-9 pr-3 text-sm text-text-primary outline-none transition-colors"
         />
       </div>
 

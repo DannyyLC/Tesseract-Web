@@ -100,14 +100,14 @@ export default function AdminConfiguracionPage() {
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <button
-                    title={tt('editTitle')}
+                    data-tooltip={tt('editTitle')} aria-label={tt('editTitle')}
                     className={iconBtn}
                     onClick={() => setEditCategory(c)}
                   >
                     <Pencil size={16} />
                   </button>
                   <button
-                    title={tt('deleteTitle')}
+                    data-tooltip={tt('deleteTitle')} aria-label={tt('deleteTitle')}
                     disabled={deleteCategory.isPending}
                     className={iconBtnDanger}
                     onClick={() => setDeleteCategoryConfirm(c)}

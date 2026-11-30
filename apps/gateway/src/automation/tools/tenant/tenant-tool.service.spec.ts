@@ -193,7 +193,10 @@ describe('TenantToolService', () => {
     });
 
     it('throws ConflictException when active tool with same name exists', async () => {
-      mockPrismaService.toolCatalog.findUnique.mockResolvedValue({ provider: 'custom' });
+      mockPrismaService.toolCatalog.findUnique.mockResolvedValue({
+        provider: 'custom',
+        functions: [],
+      });
       mockPrismaService.tenantTool.findFirst.mockResolvedValue({ id: 'exists' });
       await expect(
         service.createTenantTool(
@@ -211,7 +214,10 @@ describe('TenantToolService', () => {
     });
 
     it('creates tool as connected when provider requires no auth', async () => {
-      mockPrismaService.toolCatalog.findUnique.mockResolvedValue({ provider: 'none' });
+      mockPrismaService.toolCatalog.findUnique.mockResolvedValue({
+        provider: 'none',
+        functions: [],
+      });
       mockPrismaService.tenantTool.findFirst.mockResolvedValue(null);
       const created = { id: 'new' };
       mockPrismaService.tenantTool.create.mockResolvedValue(created);
@@ -240,8 +246,71 @@ describe('TenantToolService', () => {
       expect(res).toEqual(created);
     });
 
+    it.each([
+      ['platform', true],
+      ['google', false],
+    ])('provider %s nace con isConnected=%s', async (provider, connected) => {
+      mockPrismaService.toolCatalog.findUnique.mockResolvedValue({
+        provider,
+        toolName: 'scheduled_events',
+        functions: [],
+      });
+      mockPrismaService.tenantTool.findFirst.mockResolvedValue(null);
+      mockPrismaService.tenantTool.create.mockResolvedValue({ id: 'new' });
+
+      await service.createTenantTool(
+        { displayName: 'Tool', toolCatalogId: 'c1', allowedFunctions: [], workflowId: null },
+        'org-1',
+        'user-1',
+      );
+
+      expect(mockPrismaService.tenantTool.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            isConnected: connected,
+            status: connected ? 'CONNECTED' : 'DISCONNECTED',
+          }),
+        }),
+      );
+    });
+
+    it('una lista de funciones siempre lleva las obligatorias del catálogo', async () => {
+      mockPrismaService.toolCatalog.findUnique.mockResolvedValue({
+        provider: 'platform',
+        toolName: 'scheduled_events',
+        functions: [
+          { functionName: 'crear_evento', isRequired: false },
+          { functionName: 'responder_evento', isRequired: true },
+        ],
+      });
+      mockPrismaService.tenantTool.findFirst.mockResolvedValue(null);
+      mockPrismaService.tenantTool.create.mockResolvedValue({ id: 'new' });
+
+      await service.createTenantTool(
+        {
+          displayName: 'Eventos',
+          toolCatalogId: 'c1',
+          allowedFunctions: ['crear_evento'],
+          workflowId: null,
+        },
+        'org-1',
+        'user-1',
+      );
+
+      expect(mockPrismaService.tenantTool.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            allowedFunctions: ['crear_evento', 'responder_evento'],
+          }),
+        }),
+      );
+    });
+
     it('re-throws ConflictException for P2002', async () => {
-      mockPrismaService.toolCatalog.findUnique.mockResolvedValue({ provider: 'none' });
+      mockPrismaService.toolCatalog.findUnique.mockResolvedValue({
+        provider: 'none',
+        functions: [],
+      });
       mockPrismaService.tenantTool.findFirst.mockResolvedValue(null);
       const err = new Prisma.PrismaClientKnownRequestError('unique', {
         code: 'P2002',
@@ -345,6 +414,7 @@ describe('TenantToolService', () => {
       mockPrismaService.toolCatalog.findUnique.mockResolvedValue({
         provider: 'none',
         toolName: 'http_request',
+        functions: [],
       });
       mockPrismaService.tenantTool.findFirst.mockResolvedValue(null);
       mockPrismaService.tenantTool.create.mockResolvedValue({ id: 'new' });
@@ -394,7 +464,10 @@ describe('TenantToolService', () => {
     });
 
     it('no crea la tool colgada de un workflow ajeno', async () => {
-      mockPrismaService.toolCatalog.findUnique.mockResolvedValue({ provider: 'none' });
+      mockPrismaService.toolCatalog.findUnique.mockResolvedValue({
+        provider: 'none',
+        functions: [],
+      });
       mockPrismaService.tenantTool.findFirst.mockResolvedValue(null);
 
       await expect(

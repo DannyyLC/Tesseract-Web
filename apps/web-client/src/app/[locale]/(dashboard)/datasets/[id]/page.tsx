@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Eraser, FileUp, Loader2, Settings2 } from 'lucide-react';
+import { Download, Eraser, FileUp, Loader2, Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DatasetField } from '@tesseract/types';
 import PermissionGuard from '@/components/auth/permission-guard';
@@ -57,8 +57,15 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
     filters,
     sortBy: filterState.sortBy,
   });
-  const { updateFields, clearRecords, createRecord, updateRecord, deleteRecords, importCsv } =
-    useDatasetMutations();
+  const {
+    updateFields,
+    clearRecords,
+    createRecord,
+    updateRecord,
+    deleteRecords,
+    importCsv,
+    exportCsv,
+  } = useDatasetMutations();
 
   // La selección abarca solo la página visible, así que se vacía al paginar o al buscar.
   const selection = useRecordSelection(
@@ -185,11 +192,31 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
               <button
                 onClick={() => setIsImporting(true)}
                 disabled={atRowLimit}
-                title={atRowLimit ? t('writesBlocked') : undefined}
+                data-tooltip={atRowLimit ? t('writesBlocked') : undefined}
                 className="flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-[var(--surface-tint)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FileUp size={16} />
                 {t('import')}
+              </button>
+              {/* Solo OWNER y ADMIN (este bloque ya lo exige): ver las filas no es lo mismo que
+                  llevarse el catálogo entero. El gateway lo registra en la bitácora. */}
+              <button
+                onClick={() =>
+                  exportCsv.mutate(
+                    { id, name: dataset.name },
+                    { onError: () => toast.error(t('exportError')) },
+                  )
+                }
+                disabled={exportCsv.isPending}
+                data-tooltip={t('exportHint')}
+                className="flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-[var(--surface-tint)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {exportCsv.isPending ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Download size={16} />
+                )}
+                {t('export')}
               </button>
               <button
                 onClick={() => setIsClearing(true)}
@@ -347,7 +374,7 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
               value={clearConfirmName}
               onChange={(event) => setClearConfirmName(event.target.value)}
               autoComplete="off"
-              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:border-accent"
+              className="w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors"
             />
           </div>
 
@@ -361,7 +388,7 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
             <button
               onClick={handleClear}
               disabled={!canClear || clearRecords.isPending}
-              className="flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="flex items-center gap-2 rounded-xl bg-danger-600 px-4 py-2 text-sm font-medium text-brand-white disabled:opacity-50"
             >
               {clearRecords.isPending && <Loader2 size={16} className="animate-spin" />}
               {clearRecords.isPending ? t('clearingData') : t('clearData')}

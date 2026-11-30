@@ -3,7 +3,7 @@ import { HttpService } from '@nestjs/axios';
 import { ConversationsService } from './conversations.service';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { CursorPaginatedResponseUtils } from '@/platform/common/responses/cursor-paginated-response';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { UtilityService } from '@/platform/utility/utility.service';
 import { KmsService } from '@/automation/tools/core/kms.service';
 import { ChatRole, ConversationChannel } from '@tesseract/database';
@@ -45,6 +45,9 @@ const mockPrismaService = {
   },
   subscription: {
     findFirst: jest.fn(),
+  },
+  scheduledEvent: {
+    count: jest.fn().mockResolvedValue(0),
   },
   $transaction: jest.fn(),
 };
@@ -268,7 +271,49 @@ describe('ConversationsService', () => {
         endUserBlockedAt: null,
         endUserBlockedReason: null,
         messengerPageName: null,
+        // Sin workflow cargado no hay zona propia ni de organización: cae al valor por defecto.
+        timezone: 'UTC',
+        scheduledEventsEnabled: false,
       });
+    });
+
+    it('expone la zona del workflow, o la de la organización si el workflow no la fija', async () => {
+      mockPrismaService.conversation.findFirst.mockResolvedValue({
+        id: 'c-1',
+        messages: [],
+        workflow: {
+          timezone: null,
+          organization: { timezone: 'America/Mexico_City' },
+          tenantTools: [],
+        },
+      });
+      expect((await service.findOne('org-1', 'c-1')).timezone).toBe('America/Mexico_City');
+
+      mockPrismaService.conversation.findFirst.mockResolvedValue({
+        id: 'c-1',
+        messages: [],
+        workflow: {
+          timezone: 'America/Bogota',
+          organization: { timezone: 'America/Mexico_City' },
+          tenantTools: [],
+        },
+      });
+      expect((await service.findOne('org-1', 'c-1')).timezone).toBe('America/Bogota');
+    });
+
+    it('indica si el workflow tiene la tool de eventos programados', async () => {
+      const withTools = (tenantTools: { id: string }[]) =>
+        mockPrismaService.conversation.findFirst.mockResolvedValue({
+          id: 'c-1',
+          messages: [],
+          workflow: { timezone: null, organization: { timezone: 'UTC' }, tenantTools },
+        });
+
+      withTools([{ id: 'tool-1' }]);
+      expect((await service.findOne('org-1', 'c-1')).scheduledEventsEnabled).toBe(true);
+
+      withTools([]);
+      expect((await service.findOne('org-1', 'c-1')).scheduledEventsEnabled).toBe(false);
     });
 
     it('should expose the end user phone number when present', async () => {
@@ -294,7 +339,6 @@ describe('ConversationsService', () => {
       mockPrismaService.conversation.findFirst.mockResolvedValue({
         id: 'c-1',
         workflow: { inactivityHours: null },
-        organization: { defaultInactivityHours: null },
         lastMessageAt: null,
       });
       mockPrismaService.conversation.findUnique.mockResolvedValue({ userId: null });
@@ -316,12 +360,29 @@ describe('ConversationsService', () => {
       });
     });
 
+    it('rechaza cerrar una conversación con eventos programados vivos', async () => {
+      mockPrismaService.conversation.findFirst.mockResolvedValue({
+        id: 'c-1',
+        workflow: { inactivityHours: null },
+        lastMessageAt: null,
+      });
+      mockPrismaService.scheduledEvent.count.mockResolvedValueOnce(2);
+      mockPrismaService.conversation.update.mockClear();
+
+      await expect(service.update('org-1', 'c-1', { status: 'closed' })).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockPrismaService.scheduledEvent.count).toHaveBeenCalledWith({
+        where: { conversationId: 'c-1', status: { in: ['PENDING', 'QUEUED', 'RUNNING'] } },
+      });
+      expect(mockPrismaService.conversation.update).not.toHaveBeenCalled();
+    });
+
     it('should throw ForbiddenException if internal user tries to toggle HITL', async () => {
       mockPrismaService.conversation.findFirst.mockResolvedValue({
         id: 'c-1',
         userId: 'u-1',
         workflow: { inactivityHours: null },
-        organization: { defaultInactivityHours: null },
         lastMessageAt: null,
       });
 
@@ -409,6 +470,46 @@ describe('ConversationsService', () => {
 
       const where = mockPrismaService.conversation.findMany.mock.calls.at(-1)?.[0].where;
       expect(where).not.toHaveProperty('channel');
+    });
+
+    it('la búsqueda se suma a los demás filtros sin soltar la organización', async () => {
+      mockPrismaService.conversation.findMany.mockResolvedValue([]);
+      mockBuild.mockReturnValue({ items: [], nextCursor: null });
+
+      await service.findAll({
+        paginationAction: 'next',
+        organizationId: 'org-1',
+        take: 10,
+        channels: [ConversationChannel.WHATSAPP],
+        search: ' 449 123 4567 ',
+      });
+
+      const where = mockPrismaService.conversation.findMany.mock.calls.at(-1)?.[0].where;
+      expect(where).toMatchObject({
+        organizationId: 'org-1',
+        deletedAt: null,
+        isInternalWorkflow: false,
+        channel: { in: [ConversationChannel.WHATSAPP] },
+      });
+      expect(where.OR).toContainEqual({ phoneNumberSender: { contains: '4491234567' } });
+    });
+
+    it.each([
+      ['sin la clave', undefined],
+      ['vacía', '   '],
+    ])('una búsqueda %s no añade filtro', async (_caso, search) => {
+      mockPrismaService.conversation.findMany.mockResolvedValue([]);
+      mockBuild.mockReturnValue({ items: [], nextCursor: null });
+
+      await service.findAll({
+        paginationAction: 'next',
+        organizationId: 'org-1',
+        take: 10,
+        search,
+      });
+
+      const where = mockPrismaService.conversation.findMany.mock.calls.at(-1)?.[0].where;
+      expect(where).not.toHaveProperty('OR');
     });
 
     it('expone el nombre del cliente y la página de Messenger', async () => {

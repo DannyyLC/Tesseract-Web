@@ -1,3 +1,5 @@
+import type { WBInboundFields } from '../payload-consumers/wb-payload-consumer.interface';
+
 /**
  * Payload del webhook de WhatsApp de la Cloud API de Meta. Solo se tipa lo que se lee.
  *
@@ -35,7 +37,7 @@ export interface MetaMedia {
   caption?: string;
 }
 
-export interface MetaMessage {
+export interface MetaMessage extends Omit<WBInboundFields, 'context'> {
   id: string;
   from?: string;
   /** Solo en echoes: el cliente al que escribió el negocio. */

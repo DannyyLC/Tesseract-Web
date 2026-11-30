@@ -47,6 +47,20 @@ def evaluate_condition(op: str, field_value: Any, compare_value: Any) -> bool:
     return False
 
 
+def _end_alias_to_langgraph(condition_fn):
+    """
+    En graph_config el fin del grafo se escribe "END" (igual que en las aristas, que
+    el builder ya traduce), pero LangGraph solo reconoce su constante END ("__end__").
+    Sin traducir, un destino "END" se escribe a un canal inexistente: LangGraph lo
+    ignora con un warning y el turno termina por falta de tareas, no por ruteo.
+    """
+    def condition(state):
+        destination = condition_fn(state)
+        return END if destination == "END" else destination
+
+    return condition
+
+
 def make_condition_function(node_id: str, config: Dict[str, Any], ctx: TenantContext):
     """
     Crea la función de condición para los conditional edges de un nodo condition.
@@ -93,7 +107,7 @@ def make_condition_function(node_id: str, config: Dict[str, Any], ctx: TenantCon
             )
             return destination
 
-        return switch_condition
+        return _end_alias_to_langgraph(switch_condition)
 
     elif mode == "rules":
         rules = config.get("rules", [])
@@ -120,10 +134,10 @@ def make_condition_function(node_id: str, config: Dict[str, Any], ctx: TenantCon
             )
             return default
 
-        return rules_condition
+        return _end_alias_to_langgraph(rules_condition)
 
     elif mode == "router":
-        return make_router_condition(node_id, config, ctx)
+        return _end_alias_to_langgraph(make_router_condition(node_id, config, ctx))
 
     else:
         raise ValueError(

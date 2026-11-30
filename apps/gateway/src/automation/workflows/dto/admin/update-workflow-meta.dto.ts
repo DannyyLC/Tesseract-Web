@@ -78,4 +78,15 @@ export class UpdateWorkflowMetaDto {
   @Min(0)
   @Max(10)
   maxRetries?: number;
+
+  /**
+   * Horas sin mensajes tras las que el cierre obligatorio cierra la conversación. `null` usa el
+   * valor de la organización o, si no tiene, el de la plataforma. El tope superior depende de
+   * `CONVERSATION_INACTIVITY_MAX_HOURS` y lo revisa el servicio.
+   */
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  inactivityHours?: number | null;
 }

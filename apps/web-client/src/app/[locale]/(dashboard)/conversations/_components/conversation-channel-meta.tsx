@@ -16,6 +16,8 @@ import {
 import { useTranslations } from 'next-intl';
 import type { LastMessageAuthor } from '@tesseract/types';
 import { MessengerIcon, WhatsappIcon } from '@/components/icons';
+// El mismo ícono de Telegram que usa la página del workflow (canales conectados).
+import { FaTelegram } from 'react-icons/fa6';
 
 /**
  * El chip del canal y, cuando el canal permite saberlo, quién está del otro lado.
@@ -85,6 +87,11 @@ const CHANNEL_STYLES: Record<
     chip: 'bg-[var(--brand-messenger)]/10 text-[var(--brand-messenger)]',
     icon: (size) => <MessengerIcon width={size} height={size} />,
   },
+  TELEGRAM: {
+    labelKey: 'channelTelegram',
+    chip: 'bg-brand-telegram/10 text-brand-telegram',
+    icon: (size) => <FaTelegram size={size} />,
+  },
   DASHBOARD: {
     labelKey: 'channelDashboard',
     chip: 'bg-info/10 text-info-600',
@@ -122,21 +129,21 @@ const FALLBACK = {
  */
 const AUTHOR_STYLES: Record<
   LastMessageAuthor,
-  { labelKey: string; chip: string; icon: (size: number) => React.ReactNode }
+  { labelKey: string; textColor: string; icon: (size: number) => React.ReactNode }
 > = {
   END_USER: {
     labelKey: 'lastMessageAuthorClient',
-    chip: 'bg-surface-secondary text-text-secondary',
+    textColor: 'text-text-secondary',
     icon: (size) => <User size={size} className="shrink-0" />,
   },
   AI: {
     labelKey: 'lastMessageAuthorAi',
-    chip: 'bg-info/10 text-info-600',
+    textColor: 'text-text-secondary',
     icon: (size) => <Bot size={size} className="shrink-0" />,
   },
   HUMAN_AGENT: {
     labelKey: 'lastMessageAuthorYou',
-    chip: 'bg-warning-500/10 text-warning-600',
+    textColor: 'text-warning-600',
     icon: (size) => <Headset size={size} className="shrink-0" />,
   },
 };
@@ -230,10 +237,10 @@ export default function ConversationChannelMeta({
       {authorStyle && (
         <span
           className="flex w-full min-w-0 basis-full items-center gap-2"
-          title={t('lastMessageTitle')}
+          data-tooltip={t('lastMessageTitle')}
         >
           <span
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${authorStyle.chip}`}
+            className={`inline-flex shrink-0 items-center gap-1 text-[10px] font-medium uppercase tracking-wide ${authorStyle.textColor}`}
           >
             {authorStyle.icon(iconSize - 1)}
             {t(authorStyle.labelKey)}
@@ -252,7 +259,7 @@ export default function ConversationChannelMeta({
           {lastMessageAtLabel && (
             <span
               className="ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-text-tertiary"
-              title={t('lastMessageAtTitle')}
+              data-tooltip={t('lastMessageAtTitle')}
             >
               <Clock size={iconSize - 1} className="shrink-0" />
               {lastMessageAtLabel}
@@ -277,7 +284,7 @@ export default function ConversationChannelMeta({
       )}
 
       {!authorStyle && lastMessageAtLabel && (
-        <span className="inline-flex items-center gap-1.5" title={t('lastMessageAtTitle')}>
+        <span className="inline-flex items-center gap-1.5" data-tooltip={t('lastMessageAtTitle')}>
           <span className="text-text-tertiary">•</span>
           <Clock size={iconSize} className="shrink-0" />
           <span className={`${textClass} tabular-nums`}>{lastMessageAtLabel}</span>
@@ -285,7 +292,7 @@ export default function ConversationChannelMeta({
       )}
 
       {identity.map((item) => (
-        <span key={item.key} className="inline-flex items-center gap-1.5" title={item.title}>
+        <span key={item.key} className="inline-flex items-center gap-1.5" data-tooltip={item.title}>
           <span className="text-text-tertiary">•</span>
           {item.variant === 'route' ? (
             <span className="inline-flex max-w-full items-start gap-1.5 text-text-secondary">

@@ -1,7 +1,8 @@
 module.exports = {
   displayName: 'gateway',
-  preset: '../../jest.preset.js',
   testEnvironment: 'node',
+  // Carga la variante CommonJS de los paquetes con "exports" (ts-jest compila a CJS).
+  testEnvironmentOptions: { customExportConditions: ['node', 'require', 'default'] },
   transform: {
     '^.+\\.[tj]s$': [
       'ts-jest',
@@ -12,6 +13,7 @@ module.exports = {
   },
   moduleFileExtensions: ['ts', 'js', 'html'],
   coverageDirectory: '../../coverage/apps/gateway',
+  coverageReporters: ['html'],
   testMatch: ['<rootDir>/src/**/*.spec.ts', '<rootDir>/test/**/*.e2e-spec.ts'],
   collectCoverageFrom: [
     'src/**/*.ts',

@@ -79,7 +79,7 @@ export function ConnectWorkflowModal({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('searchWorkflowPlaceholder')}
-              className="w-full rounded-xl border border-border bg-surface py-2 pl-9 pr-3 text-sm text-text-primary outline-none transition-colors focus:border-accent"
+              className="w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary py-2 pl-9 pr-3 text-sm text-text-primary outline-none transition-colors"
             />
           </div>
 

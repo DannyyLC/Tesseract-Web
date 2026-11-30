@@ -350,7 +350,7 @@ export default function AuthScreen({ mode }: AuthScreenProps) {
           className="z-5 absolute inset-0"
           style={{ opacity: 'var(--auth-branding-grid-opacity)' }}
         >
-          <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:50px_50px] [mask-image:radial-gradient(ellipse_80%_80%_at_50%_50%,black,transparent)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(var(--auth-branding-grid-line)_1px,transparent_1px),linear-gradient(90deg,var(--auth-branding-grid-line)_1px,transparent_1px)] bg-[size:50px_50px] [mask-image:radial-gradient(ellipse_80%_80%_at_50%_50%,black,transparent)]" />
         </div>
 
         {/* Floating Geometric Elements */}
@@ -407,7 +407,7 @@ export default function AuthScreen({ mode }: AuthScreenProps) {
         </div>
 
         {/* Glow Effect */}
-        <div className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.05),transparent_50%)]" />
+        <div className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(circle_at_50%_50%,var(--auth-branding-glow),transparent_50%)]" />
       </div>
 
       {/* SECCIÓN DERECHA - FORMULARIO */}
@@ -499,7 +499,7 @@ export default function AuthScreen({ mode }: AuthScreenProps) {
                         value={loginData.email}
                         onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
                         placeholder={t('emailPlaceholder')}
-                        className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                        className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 text-text-primary outline-none transition-colors"
                         required
                       />
                     </div>
@@ -514,7 +514,7 @@ export default function AuthScreen({ mode }: AuthScreenProps) {
                           value={loginData.password}
                           onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
                           placeholder={t('passwordPlaceholder')}
-                          className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 pr-12 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                          className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 pr-12 text-text-primary outline-none transition-colors"
                           required
                         />
                         <button
@@ -621,7 +621,7 @@ export default function AuthScreen({ mode }: AuthScreenProps) {
                               setSignupData({ ...signupData, fullName: e.target.value })
                             }
                             placeholder={t('fullNamePlaceholder')}
-                            className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                            className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 text-text-primary outline-none transition-colors"
                             required
                           />
                         </div>
@@ -637,7 +637,7 @@ export default function AuthScreen({ mode }: AuthScreenProps) {
                               setSignupData({ ...signupData, email: e.target.value })
                             }
                             placeholder={t('emailPlaceholder')}
-                            className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                            className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 text-text-primary outline-none transition-colors"
                             required
                           />
                         </div>
@@ -657,7 +657,7 @@ export default function AuthScreen({ mode }: AuthScreenProps) {
                                 setSignupData({ ...signupData, organizationName: e.target.value })
                               }
                               placeholder={t('orgNamePlaceholder')}
-                              className="w-full rounded-xl border-2 border-transparent bg-input-bg py-3.5 pl-12 pr-4 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                              className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover py-3.5 pl-12 pr-4 text-text-primary outline-none transition-colors"
                               required
                             />
                           </div>
@@ -777,7 +777,7 @@ export default function AuthScreen({ mode }: AuthScreenProps) {
                               setVerificationError('');
                             }}
                             placeholder={t('verificationCodePlaceholder')}
-                            className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 text-center font-mono text-2xl tracking-widest text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                            className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 text-center font-mono text-2xl tracking-widest text-text-primary outline-none transition-colors"
                             required
                             maxLength={6}
                             autoFocus
@@ -913,7 +913,7 @@ export default function AuthScreen({ mode }: AuthScreenProps) {
                               value={password}
                               onChange={(e) => setPassword(e.target.value)}
                               placeholder={t('passwordPlaceholder')}
-                              className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 pr-12 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                              className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 pr-12 text-text-primary outline-none transition-colors"
                               required
                               minLength={8}
                               autoComplete="new-password"
@@ -940,7 +940,7 @@ export default function AuthScreen({ mode }: AuthScreenProps) {
                               value={confirmPassword}
                               onChange={(e) => setConfirmPassword(e.target.value)}
                               placeholder={t('passwordPlaceholder')}
-                              className="w-full rounded-xl border-2 border-transparent bg-input-bg px-4 py-3.5 pr-12 text-text-primary outline-none transition-all focus:border-input-border-focus focus:bg-input-bg-hover"
+                              className="w-full rounded-xl border-2 border-transparent bg-input-bg focus:bg-input-bg-hover px-4 py-3.5 pr-12 text-text-primary outline-none transition-colors"
                               required
                               autoComplete="new-password"
                               id="confirm-password"

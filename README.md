@@ -69,7 +69,10 @@ Tesseract/
 │   ├── @tesseract/database  -> Schema de Prisma y migraciones
 │   └── @tesseract/types     -> DTOs e interfaces TypeScript compartidas
 ├── docs/               -> Documentacion completa (Mintlify)
-├── docker-compose.yml  -> PostgreSQL local para desarrollo
+├── infrastructure/
+│   ├── gcp/            -> Cloud Build y variables de Cloud Run
+│   └── local/          -> docker-compose con el PostgreSQL de desarrollo
+├── scripts/            -> Utilidades (diff de .env, catálogo de Stripe)
 └── package.json        -> Orquestador del monorepo (pnpm workspaces)
 ```
 

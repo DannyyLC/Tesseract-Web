@@ -28,6 +28,19 @@ export class KmsService implements OnModuleInit {
   }
 
   /**
+   * Inicializa el cliente de forma explícita, dentro del `try` de quien llama.
+   *
+   * Sin esto, la primera llamada inicializa el cliente por dentro: si fallan las credenciales (o
+   * KMS no responde), google-gax rechaza la llamada —que sí se atrapa— y además una promesa
+   * interna que nadie espera. Ese `unhandledRejection` tumbaba el proceso entero del gateway.
+   * `initialize()` es idempotente: tras un éxito no vuelve a hacer nada; tras un fallo, reintenta
+   * en la siguiente llamada.
+   */
+  private async ensureInitialized(): Promise<void> {
+    await this.kmsClient.initialize();
+  }
+
+  /**
    * Encrypts a plaintext string (e.g. Access Token).
    *
    * `aad` (additional authenticated data) is not stored in the ciphertext but KMS requires the
@@ -36,6 +49,7 @@ export class KmsService implements OnModuleInit {
   async encrypt(plaintext: string, aad?: string): Promise<string> {
     if (!plaintext) return plaintext;
     try {
+      await this.ensureInitialized();
       // NOTE: Using direct KMS encryption for MVP. Envelope encryption with Tink
       // can be swapped in here transparently as it scales.
       const buffer = Buffer.from(plaintext, 'utf8');
@@ -57,6 +71,7 @@ export class KmsService implements OnModuleInit {
   async decrypt(ciphertextBase64: string, aad?: string): Promise<string> {
     if (!ciphertextBase64) return ciphertextBase64;
     try {
+      await this.ensureInitialized();
       const buffer = Buffer.from(ciphertextBase64, 'base64');
       const [result] = await this.kmsClient.decrypt({
         name: this.keyName,

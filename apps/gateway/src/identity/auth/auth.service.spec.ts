@@ -98,6 +98,11 @@ describe('AuthService', () => {
     generateBackupCodes: jest.fn(),
     countRemainingBackupCodes: jest.fn().mockResolvedValue(0),
     deleteBackupCodes: jest.fn(),
+    // Cifrado simulado: deja ver en las aserciones qué se guarda cifrado y qué se descifra.
+    sealSecret: jest.fn((_userId: string, secret: string) => Promise.resolve(`sealed(${secret})`)),
+    openSecret: jest.fn((_userId: string, stored: string) =>
+      Promise.resolve(stored.replace(/^sealed\((.*)\)$/, '$1')),
+    ),
   };
 
   beforeEach(async () => {
@@ -426,6 +431,33 @@ describe('AuthService', () => {
       expect(result).toHaveProperty('refreshToken');
     });
 
+    it('un super admin no se recuerda: su sesión dura 8 horas aunque pida "recordarme"', async () => {
+      mockUtilityService.hashPassword.mockResolvedValue('hashed-refresh-token');
+      mockJwtService.sign.mockClear();
+
+      await service.generateTokens('sa', 'sa@x.mx', 'SA', UserRole.SUPER_ADMIN, 'platform', true);
+
+      const [refreshPayload, refreshOptions] = mockJwtService.sign.mock.calls[1] as [
+        { rememberMe?: boolean },
+        { expiresIn: string },
+      ];
+      expect(refreshPayload.rememberMe).toBe(false);
+      expect(refreshOptions.expiresIn).toBe('8h');
+      const { data } = (prisma.refreshToken.create as jest.Mock).mock.calls.at(-1)[0] as {
+        data: { expiresAt: Date };
+      };
+      const hours = (data.expiresAt.getTime() - Date.now()) / 3_600_000;
+      expect(hours).toBeGreaterThan(7.9);
+      expect(hours).toBeLessThanOrEqual(8);
+    });
+
+    it('un usuario normal con "recordarme" sigue con 30 días', async () => {
+      mockJwtService.sign.mockClear();
+      await service.generateTokens('u1', 'a@x.mx', 'A', UserRole.ADMIN, 'org1', true);
+      const [, refreshOptions] = mockJwtService.sign.mock.calls[1] as [unknown, { expiresIn: string }];
+      expect(refreshOptions.expiresIn).toBe('30d');
+    });
+
     describe('refreshTokens', () => {
       it('should refresh tokens if token is valid and found', async () => {
         const mockPayload = {
@@ -504,10 +536,11 @@ describe('AuthService', () => {
 
       // La etiqueta del QR se construye con el email, no con el userId
       expect(mockTwoFactorService.generateSetup).toHaveBeenCalledWith('test@test.com');
-      // El secreto queda en pruebas: no toca el 2FA vigente hasta que se confirme
+      // El secreto queda en pruebas, y cifrado: no toca el 2FA vigente hasta que se confirme
+      expect(mockTwoFactorService.sealSecret).toHaveBeenCalledWith('u1', 'secret32');
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'u1' },
-        data: { twoFactorPendingSecret: 'secret32' },
+        data: { twoFactorPendingSecret: 'sealed(secret32)' },
       });
       // El secreto vuelve al front para quien no pueda escanear el QR
       expect(result).toEqual({ qr: 'mock-qr-code-url', secret: 'secret32' });
@@ -530,24 +563,40 @@ describe('AuthService', () => {
     });
 
     it('should enable 2FA promoting the pending secret and return backup codes', async () => {
-      prisma.user.findUnique = jest.fn().mockResolvedValue({ twoFactorPendingSecret: 'pending32' });
+      prisma.user.findUnique = jest
+        .fn()
+        .mockResolvedValue({ twoFactorPendingSecret: 'sealed(pending32)' });
       mockTwoFactorService.verifyTotp.mockReturnValue(0);
       mockTwoFactorService.generateBackupCodes.mockResolvedValue(['AAAAA-BBBBB', 'CCCCC-DDDDD']);
 
       const result = await service.enable2FA('u1', '123456');
 
-      // Se valida contra el secreto en pruebas, no contra el activo
+      // Se valida contra el secreto en pruebas ya descifrado, no contra el activo
       expect(mockTwoFactorService.verifyTotp).toHaveBeenCalledWith('pending32', '123456');
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'u1' },
         data: {
-          twoFactorSecret: 'pending32',
+          twoFactorSecret: 'sealed(pending32)',
           twoFactorEnabled: true,
           twoFactorPendingSecret: null,
           twoFactorLastUsedStep: expect.any(Number),
         },
       });
       expect(result).toEqual({ backupCodes: ['AAAAA-BBBBB', 'CCCCC-DDDDD'] });
+    });
+
+    it('un alta iniciada antes del cifrado (secreto en pruebas en claro) se activa cifrada', async () => {
+      prisma.user.findUnique = jest.fn().mockResolvedValue({ twoFactorPendingSecret: 'legacy32' });
+      mockTwoFactorService.verifyTotp.mockReturnValue(0);
+      mockTwoFactorService.generateBackupCodes.mockResolvedValue([]);
+
+      await service.enable2FA('u1', '123456');
+
+      expect(prisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ twoFactorSecret: 'sealed(legacy32)' }),
+        }),
+      );
     });
 
     it('should fail to enable 2FA if code is invalid', async () => {

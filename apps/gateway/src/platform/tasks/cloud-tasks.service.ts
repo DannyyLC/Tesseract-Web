@@ -10,6 +10,16 @@ export interface EnqueueTaskInput {
   /** Retraso antes de despachar. Se usa para la ventana de agregación. */
   delaySeconds?: number;
   /**
+   * Hora exacta de despacho. Tiene prioridad sobre `delaySeconds`. La usan los eventos
+   * programados: el despachador reparte cada hora, pero cada evento sale a su hora exacta.
+   */
+  scheduleTime?: Date;
+  /**
+   * Cola distinta de la configurada por defecto (`GCP_TASKS_QUEUE`). Los eventos programados
+   * usan la suya (`tesseract-events`) para no competir con los mensajes de WhatsApp.
+   */
+  queue?: string;
+  /**
    * Identificador estable de la tarea. Cloud Tasks rechaza nombres repetidos, así
    * que sirve de deduplicación sin necesidad de un lock propio. Debe limitarse a
    * `[A-Za-z0-9_-]` y no pasar de 500 caracteres.
@@ -86,7 +96,9 @@ export class CloudTasksService {
       );
     }
 
-    const queuePath = `projects/${this.projectId}/locations/${this.location}/queues/${this.queue}`;
+    const queuePath = `projects/${this.projectId}/locations/${this.location}/queues/${
+      input.queue || this.queue
+    }`;
     const url = `${this.workerBaseUrl}${input.path}`;
 
     const task: Record<string, unknown> = {
@@ -109,7 +121,9 @@ export class CloudTasksService {
       task.name = `${queuePath}/tasks/${input.taskId}`;
     }
 
-    if (input.delaySeconds && input.delaySeconds > 0) {
+    if (input.scheduleTime) {
+      task.scheduleTime = input.scheduleTime.toISOString();
+    } else if (input.delaySeconds && input.delaySeconds > 0) {
       task.scheduleTime = new Date(Date.now() + input.delaySeconds * 1000).toISOString();
     }
 

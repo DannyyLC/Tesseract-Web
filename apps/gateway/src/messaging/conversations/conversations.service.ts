@@ -1,4 +1,15 @@
-import { Injectable, Logger, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  boundInactivityHours,
+  readScheduledEventsSettings,
+} from '@/automation/scheduled-events/core/scheduled-events.settings';
 import { HttpService } from '@nestjs/axios';
 import { PrismaService } from '@/platform/database/prisma.service';
 import {
@@ -17,12 +28,17 @@ import {
   CompactionStatus,
   ExecutionStatus,
   Prisma,
+  ScheduledEventStatus,
 } from '@tesseract/database';
 import { UtilityService } from '@/platform/utility/utility.service';
 import { buildConversationTitle } from './conversation-title';
 import { buildLastMessagePreview, resolveLastMessageAuthor } from './last-message';
+import { buildConversationSearchWhere, normalizeConversationSearch } from './conversation-search';
 import { messengerExternalId } from '@/platform/common/utils/messenger-external-id';
+import { telegramExternalId } from '@/platform/common/utils/telegram-external-id';
 import { normalizePhone } from '@/platform/common/utils/normalize-phone';
+import { resolveTimezone } from '@/platform/common/utils/resolve-timezone';
+import { SCHEDULED_EVENTS_TOOL_NAME } from '@/automation/scheduled-events/core/scheduled-events.constants';
 import { KmsService } from '@/automation/tools/core/kms.service';
 import { firstValueFrom } from 'rxjs';
 
@@ -84,14 +100,44 @@ export class ConversationsService {
       API: ConversationChannel.API,
       CRON: ConversationChannel.CRON,
       MESSENGER: ConversationChannel.MESSENGER,
+      TELEGRAM: ConversationChannel.TELEGRAM,
     };
     return map[channel?.toUpperCase()] ?? ConversationChannel.API;
   }
 
-  private resolveInactivityHours(workflowHours?: number | null, orgHours?: number | null) {
-    if (workflowHours != null) return workflowHours;
-    if (orgHours != null) return orgHours;
-    return null;
+  private resolveInactivityHours(workflowHours?: number | null) {
+    // El cierre es obligatorio y acotado por la plataforma: `null` ya no significa "nunca"
+    // (docs/plans/eventos-programados.md, fase 2). Lo ejecuta el evento obligatorio por organización.
+    return boundInactivityHours(workflowHours, this.inactivitySettings);
+  }
+
+  private readonly inactivitySettings = readScheduledEventsSettings({
+    get: (key: string) => process.env[key],
+  } as unknown as ConfigService);
+
+  /**
+   * Una conversación con eventos programados vivos no se cierra: cerrarla los perdería (un
+   * recordatorio de cita, un seguimiento). Primero hay que eliminar los eventos.
+   */
+  private async assertNoLiveEvents(conversationId: string): Promise<void> {
+    const live = await this.prisma.scheduledEvent.count({
+      where: {
+        conversationId,
+        status: {
+          in: [
+            ScheduledEventStatus.PENDING,
+            ScheduledEventStatus.QUEUED,
+            ScheduledEventStatus.RUNNING,
+          ],
+        },
+      },
+    });
+
+    if (live > 0) {
+      throw new ConflictException(
+        `La conversación tiene ${live} evento(s) programado(s). Elimínalos antes de cerrarla.`,
+      );
+    }
   }
 
   private calculateAutoCloseAt(baseDate: Date, inactivityHours: number | null) {
@@ -119,11 +165,6 @@ export class ConversationsService {
         workflow: {
           select: {
             inactivityHours: true,
-          },
-        },
-        organization: {
-          select: {
-            defaultInactivityHours: true,
           },
         },
       },
@@ -568,6 +609,118 @@ export class ConversationsService {
   }
 
   /**
+   * Conversación activa de un chat de Telegram, sin crearla si no existe.
+   *
+   * Gemela de `findActiveMessengerConversation`/`findActiveWhatsappConversation`: mismo
+   * predicado que usa `findOrCreateConversationFromTelegramMessage`, para que el webhook
+   * y el worker nunca decidan sobre conversaciones distintas. `deletedAt: null` es
+   * obligatorio por la misma razón que ahí: sin él se reutiliza una conversación
+   * borrada desde la UI.
+   */
+  async findActiveTelegramConversation(telegramConfigId: string, chatId: string) {
+    return this.prisma.conversation.findFirst({
+      where: {
+        channel: ConversationChannel.TELEGRAM,
+        telegramConfigId,
+        telegramChatId: chatId,
+        status: ConversationStatus.ACTIVE,
+        deletedAt: null,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /**
+   * Busca o crea la conversación de un usuario de Telegram.
+   *
+   * Gemela de `findOrCreateConversationFromMessengerMessage`: la pareja (bot, chat id)
+   * hace el papel de (página, PSID). A diferencia de Messenger, `telegramConfigId` ya
+   * es nuestro id interno (no un identificador público que haya que resolver contra la
+   * organización) — Telegram no manda ninguno en el webhook, así que la cuenta siempre
+   * se resuelve antes, por la URL del webhook (ver `TelegramConfig` en schema.prisma).
+   *
+   * `displayName` es best-effort: a diferencia del PSID de Messenger (que exige una
+   * llamada a la Graph API para resolver un nombre), Telegram lo manda en el propio
+   * mensaje, así que quien llama ya lo tiene en mano y no hace falta resolverlo aparte.
+   */
+  async findOrCreateConversationFromTelegramMessage(
+    workflowId: string,
+    telegramConfigId: string,
+    chatId: string,
+    displayName?: string,
+    isInternalWorkflow = false,
+  ) {
+    const workflow = await this.prisma.workflow.findUnique({
+      where: { id: workflowId },
+      select: { organizationId: true },
+    });
+
+    if (!workflow) {
+      throw new Error(`Workflow no encontrado: ${workflowId}`);
+    }
+
+    // El telegramConfigId es nuestro, pero igual se confirma que es de la misma
+    // organización que el workflow: mismo criterio que Messenger con el pageId, para
+    // que un dato que viaje por la metadata del execute() no pueda operar con la
+    // config (y las credenciales) de otro tenant.
+    const telegramConfig = await this.prisma.telegramConfig.findFirst({
+      where: { id: telegramConfigId, organizationId: workflow.organizationId },
+    });
+    if (!telegramConfig) {
+      throw new Error(`Telegram config no encontrada: ${telegramConfigId}`);
+    }
+
+    const existing = await this.findActiveTelegramConversation(telegramConfig.id, chatId);
+
+    if (existing) {
+      this.logger.debug(
+        `Usando conversación existente para Telegram ${chatId} -> bot ${telegramConfig.id}`,
+      );
+      return existing;
+    }
+
+    const externalId = telegramExternalId(telegramConfig.id, chatId);
+
+    const endUser = await this.prisma.endUser.upsert({
+      where: {
+        organizationId_externalId: {
+          organizationId: workflow.organizationId,
+          externalId,
+        },
+      },
+      create: {
+        organizationId: workflow.organizationId,
+        externalId,
+        name: displayName,
+        lastSeenAt: new Date(),
+      },
+      update: {
+        lastSeenAt: new Date(),
+        ...(displayName && { name: displayName }),
+      },
+    });
+
+    const newConversation = await this.prisma.conversation.create({
+      data: {
+        workflowId,
+        organizationId: workflow.organizationId,
+        channel: ConversationChannel.TELEGRAM,
+        telegramConfigId: telegramConfig.id,
+        telegramChatId: chatId,
+        endUserId: endUser.id, // Requerido por constraint conversations_user_xor_enduser
+        status: ConversationStatus.ACTIVE,
+        messageCount: 0,
+        totalTokens: 0,
+        totalCost: 0,
+        lastMessageAt: new Date(),
+        isInternalWorkflow,
+      },
+    });
+
+    return newConversation;
+  }
+
+  /**
    * Obtiene una conversación por ID con todos sus detalles (incluyendo mensajes)
    *
    * @param organizationId - ID de la organización
@@ -600,6 +753,19 @@ export class ConversationsService {
           select: { phoneNumber: true, name: true, blockedAt: true, blockedReason: true },
         },
         messengerConfig: { select: { pageName: true } },
+        workflow: {
+          select: {
+            timezone: true,
+            organization: { select: { timezone: true } },
+            // Solo para saber si el workflow puede programar eventos: el panel esconde
+            // "Programar evento" si no tiene la herramienta (el gateway lo rechaza con 409).
+            tenantTools: {
+              where: { deletedAt: null, toolCatalog: { toolName: SCHEDULED_EVENTS_TOOL_NAME } },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        },
       },
     });
 
@@ -609,6 +775,11 @@ export class ConversationsService {
 
     return {
       ...conversation,
+      timezone: resolveTimezone(
+        conversation.workflow?.organization?.timezone,
+        conversation.workflow?.timezone,
+      ),
+      scheduledEventsEnabled: (conversation.workflow?.tenantTools.length ?? 0) > 0,
       endUserPhoneNumber: conversation.endUser?.phoneNumber ?? null,
       endUserName: conversation.endUser?.name ?? null,
       endUserBlockedAt: conversation.endUser?.blockedAt ?? null,
@@ -652,6 +823,7 @@ export class ConversationsService {
       const normalizedStatus = updateData.status.toUpperCase();
 
       if (normalizedStatus === ConversationStatus.CLOSED) {
+        await this.assertNoLiveEvents(id);
         updateData.status = ConversationStatus.CLOSED;
         updateData.closedAt = updateData.closedAt ?? new Date();
         updateData.autoCloseAt = null;
@@ -660,7 +832,6 @@ export class ConversationsService {
       if (normalizedStatus === ConversationStatus.ACTIVE) {
         const inactivityHours = this.resolveInactivityHours(
           currentConversation.workflow?.inactivityHours,
-          currentConversation.organization?.defaultInactivityHours,
         );
 
         updateData.status = ConversationStatus.ACTIVE;
@@ -843,6 +1014,8 @@ export class ConversationsService {
     userId?: string;
     /** Lista ya validada contra el enum. Vacía o ausente = todos los canales. */
     channels?: ConversationChannel[];
+    /** Teléfono, nombre, email o id del interlocutor. Ver `buildConversationSearchWhere`. */
+    search?: string;
   }): Promise<PaginatedResponse<DashboardConversationDto>> {
     const {
       cursor,
@@ -857,6 +1030,7 @@ export class ConversationsService {
       userId,
       channels,
     } = params;
+    const search = normalizeConversationSearch(params.search);
 
     // Recencia real de la conversacion: manda el ultimo mensaje, no cuando se creo.
     // Los NULL van explicitamente al final porque Postgres los pondria primero en un
@@ -894,6 +1068,7 @@ export class ConversationsService {
         // Una lista vacía en un `in` no devolveria nada, asi que ausente y vacia tienen
         // que significar lo mismo: sin filtro de canal.
         ...(channels?.length && { channel: { in: channels } }),
+        ...(search && buildConversationSearchWhere(search)),
         organizationId,
         workflowId,
         userId,
@@ -1143,11 +1318,6 @@ export class ConversationsService {
                 inactivityHours: true,
               },
             },
-            organization: {
-              select: {
-                defaultInactivityHours: true,
-              },
-            },
           },
         });
 
@@ -1178,10 +1348,7 @@ export class ConversationsService {
         });
 
         const messageTimestamp = new Date();
-        const inactivityHours = this.resolveInactivityHours(
-          conversation.workflow?.inactivityHours,
-          conversation.organization?.defaultInactivityHours,
-        );
+        const inactivityHours = this.resolveInactivityHours(conversation.workflow?.inactivityHours);
 
         // Título automático con el primer mensaje del usuario. Aquí y no en cada canal
         // porque `addMessage` es por donde pasan todos: mientras esto vivió en el
@@ -1197,6 +1364,8 @@ export class ConversationsService {
             ...(generatedTitle && { title: generatedTitle }),
             lastMessageAt: messageTimestamp,
             lastMessageRole: role === ChatRole.USER ? ChatRole.USER : role, // Normalize 'human' to 'user' if needed by schema enum, or keep string
+            // La ventana de 24 h de WhatsApp/Messenger se mide contra el último mensaje del cliente.
+            ...(role === ChatRole.USER && { lastInboundAt: messageTimestamp }),
             autoCloseAt: this.calculateAutoCloseAt(messageTimestamp, inactivityHours),
             // messageCount increment removed to avoid double counting with batchUpdate
           },

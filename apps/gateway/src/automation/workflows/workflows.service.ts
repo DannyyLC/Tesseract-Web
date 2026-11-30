@@ -19,6 +19,7 @@ import { ConversationsService } from '@/messaging/conversations/conversations.se
 import { InterventionTokenService } from '@/messaging/conversations/core/intervention-token.service';
 import {
   AgentLlmFailedException,
+  ErrorCode,
   InvalidWorkflowConfigException,
   WorkflowNotFoundException,
   WorkflowPausedException,
@@ -62,7 +63,8 @@ import {
   WorkflowCategory as SharedWorkflowCategory,
   WorkflowMetricsDto,
   WorkflowStatsDto,
-  getWorkflowCreditCost
+  getWorkflowCreditCost,
+  withRequiredFunctions,
 } from '@tesseract/types';
 import { PassThrough, Readable } from 'stream';
 import { AgentsService } from '../agents/agents.service';
@@ -73,17 +75,26 @@ import {
 } from '../agents/dto/agent-execution-request.dto';
 import { ExecutionMetadataDto } from '../agents/dto/agent-execution-response.dto';
 import { DatasetTokenService } from '../datasets/core/dataset-token.service';
+import { SCHEDULED_EVENTS_TOOL_NAME } from '../scheduled-events/core/scheduled-events.constants';
+import {
+  EventTurnContext,
+  ScheduledEventsContextService,
+} from '../scheduled-events/core/scheduled-events-context.service';
 import { TokenUsage } from '../llm-models/dto/types';
 import { ToolsService } from '../tools/core/tools.service';
 import {
   assertMaxTokensWithinCategory,
-  touchesCategoryCeiling,
 } from './category-token-ceiling';
 import { selectMessagesToArchive } from './compaction-window';
 import { collectConfiguredModels, resolveContextWindowBudget } from './context-window-budget';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { UpdateWorkflowDto } from './dto/update-workflow.dto';
 import { resolvePresenceIndicators } from './presence-indicators';
+import { resolveWhatsappButtons } from './whatsapp-buttons';
+import {
+  InteractiveMessage,
+  resolveAssistantOutput,
+} from '@/messaging/interactive-options/interactive-options';
 import { WorkflowConfigValidator } from './workflow-config.validator';
 
 /**
@@ -178,6 +189,7 @@ export class WorkflowsService {
     private readonly interventionTokenService: InterventionTokenService,
     private readonly endUsersService: EndUsersService,
     private readonly secretFieldsCipher: SecretFieldsCipher,
+    private readonly scheduledEventsContext: ScheduledEventsContextService,
   ) {
     this.compactionApiBaseUrl = this.configService
       .get<string>('COMPACTION_API_BASE_URL', 'https://api.openai.com/v1')
@@ -710,50 +722,16 @@ export class WorkflowsService {
     // 1. Verificar que existe y pertenece a la organización
     const existing = await this.findOne(organizationId, workflowId);
 
-    // 2. Validar config si se está actualizando
-    if (dto.config) {
-      await this.validateConfig(dto.config);
-    }
-
-    // El par se resuelve contra lo guardado: si la edición manda solo uno de los dos
-    // campos, el otro sigue siendo el que ya tenía el workflow. `findOne` no trae el
-    // tope guardado (es un método de UI), así que se lee aparte y solo cuando hace falta.
-    if (touchesCategoryCeiling(dto)) {
-      const stored = await this.prisma.workflow.findUniqueOrThrow({
-        where: { id: workflowId },
-        select: { category: true, maxHistoryTokens: true },
-      });
-
-      assertMaxTokensWithinCategory({
-        category: this.mapDbWorkflowCategoryToShared(dto.category ?? stored.category),
-        maxHistoryTokens: dto.maxHistoryTokens ?? stored.maxHistoryTokens,
-      });
-    }
-
-    // 3. Actualizar (incrementando versión)
+    // 2. Actualizar (incrementando versión). Solo los campos que el cliente puede tocar;
+    // ver `UpdateWorkflowDto`.
     const workflow = await this.prisma.workflow.update({
       where: { id: workflowId },
       data: {
         name: dto.name,
         description: dto.description,
-        category: dto.category,
-        maxHistoryTokens: dto.maxHistoryTokens,
-        config: dto.config as unknown as Prisma.InputJsonObject,
         isActive: dto.isActive,
-        isPaused: dto.isPaused,
-        schedule: dto.schedule,
         timezone: dto.timezone,
-        timeout: dto.timeout,
-        maxRetries: dto.maxRetries,
-        triggerType: dto.triggerType ? [dto.triggerType.toUpperCase() as TriggerType] : undefined,
-        version: existing.version + 1, // Incrementar versión
-        // Actualizar tags si se proporcionaron
-        ...(dto.tagIds && {
-          tags: {
-            set: [], // Limpiar tags actuales
-            connect: dto.tagIds.map((id) => ({ id })), // Conectar nuevos
-          },
-        }),
+        version: existing.version + 1,
       },
       include: {
         tags: true,
@@ -977,6 +955,12 @@ export class WorkflowsService {
 
     // 4. GESTIONAR CONVERSACIÓN
     const channel = metadataString(metadata, 'channel') ?? 'API';
+    // Turno que despertó un evento programado (ver ScheduledEventAgentTurnService). La
+    // conversación ya existe y se toma por id; no hay mensaje del cliente que guardar, y la
+    // respuesta del agente no se guarda ni se envía aquí: la decide `responder_evento`.
+    const eventTurn = metadata?.scheduledEventTurn as
+      | (EventTurnContext & { conversationId: string })
+      | undefined;
     const conversationId = metadataString(metadata, 'conversationId');
     const endUserId = metadataString(metadata, 'endUserId');
     // El worker de WhatsApp procesa los adjuntos antes de llamar aquí, porque necesita
@@ -984,6 +968,11 @@ export class WorkflowsService {
     // vuelve a procesar nada.
     const preProcessedAttachments = metadata?.preProcessedAttachments as
       | ProcessedAttachment[]
+      | undefined;
+    // Metadata del mensaje del cliente que solo conoce el canal (p. ej. qué botón tocó en
+    // WhatsApp). Se guarda tal cual; el agente no la ve.
+    const userMessageMetadata = metadata?.userMessageMetadata as
+      | Prisma.InputJsonObject
       | undefined;
     let attachments:
       | {
@@ -997,7 +986,20 @@ export class WorkflowsService {
     let userMessage = '';
 
     let conversation;
-    if (channel === 'WHATSAPP') {
+    if (eventTurn) {
+      conversation = await this.prisma.conversation.findFirst({
+        where: {
+          id: eventTurn.conversationId,
+          organizationId,
+          workflowId,
+          deletedAt: null,
+        },
+      });
+
+      if (!conversation) {
+        throw new NotFoundException('La conversación del evento ya no existe');
+      }
+    } else if (channel === 'WHATSAPP') {
       if (whatsappData) {
         conversation = await this.conversationsService.findOrCreateConversationFromWhatsAppMessage(
           workflowId,
@@ -1072,6 +1074,30 @@ export class WorkflowsService {
         messengerData.senderId,
         workflow.isInternal,
       );
+    } else if (channel === 'TELEGRAM') {
+      // Mismo criterio que Messenger: el worker de Telegram ya resolvió el texto, así
+      // que lo único que hace falta aquí es identificar la conversación (bot + chat id).
+      const telegramData = metadata?.telegramData as
+        | { telegramConfigId?: string; chatId?: string }
+        | undefined;
+
+      if (!telegramData?.telegramConfigId || !telegramData?.chatId) {
+        this.logger.error(
+          `Telegram channel requires telegramData for conversation management. Workflow: ${workflowId}, Execution: ${execution.id}`,
+        );
+        throw new InvalidWorkflowConfigException(
+          'Telegram channel requires telegramData for conversation management',
+          { workflowId, executionId: execution.id },
+        );
+      }
+
+      conversation = await this.conversationsService.findOrCreateConversationFromTelegramMessage(
+        workflowId,
+        telegramData.telegramConfigId,
+        telegramData.chatId,
+        undefined,
+        workflow.isInternal,
+      );
     } else {
       conversation = await this.conversationsService.findOrCreateConversation(
         workflowId,
@@ -1084,7 +1110,10 @@ export class WorkflowsService {
     }
     userMessage = messageFromInput(input);
 
-    if (preProcessedAttachments) {
+    if (eventTurn) {
+      // Un turno de evento no trae adjuntos.
+      attachments = undefined;
+    } else if (preProcessedAttachments) {
       attachments = preProcessedAttachments.map(toAttachmentInput);
     } else {
       const ocrPrompt = (workflow.config as { mediaProcessing?: { ocrPrompt?: string } } | null)
@@ -1149,6 +1178,17 @@ export class WorkflowsService {
       return this.executionsService.getByIdFull(execution.id, organizationId);
     }
 
+    // 4.1.4 TURNO DE EVENTO con la conversación intervenida: el humano manda y el agente no se
+    // despierta. No se guarda nada (no hubo mensaje del cliente).
+    if (eventTurn && conversation.isHumanInTheLoop) {
+      await this.executionsService.updateStatus(execution.id, ExecutionStatus.COMPLETED, {
+        result: { messages: [], skipped: 'hitl', conversationId: conversation.id },
+        cost: 0,
+        tokensUsed: 0,
+      });
+      return this.executionsService.getByIdFull(execution.id, organizationId);
+    }
+
     // 4.1.5 LISTA NEGRA (External conversation): última guardia antes de gastar el LLM.
     //
     // El corte de verdad está en el webhook de cada canal, que descarta el mensaje sin gastar
@@ -1188,7 +1228,7 @@ export class WorkflowsService {
         conversation.id,
         ChatRole.USER,
         userMessage,
-        undefined,
+        userMessageMetadata,
         attachments,
       );
 
@@ -1216,14 +1256,16 @@ export class WorkflowsService {
     // Esto evita duplicados en el message_history que enviamos al agente
     const messageHistory = await this.conversationsService.getMessageHistory(conversation.id);
 
-    // GUARDAR MENSAJE DEL USUARIO INMEDIATAMENTE
-    await this.conversationsService.addMessage(
-      conversation.id,
-      ChatRole.USER,
-      userMessage,
-      undefined,
-      attachments,
-    );
+    // GUARDAR MENSAJE DEL USUARIO INMEDIATAMENTE (un turno de evento no tiene mensaje del cliente)
+    if (!eventTurn) {
+      await this.conversationsService.addMessage(
+        conversation.id,
+        ChatRole.USER,
+        userMessage,
+        userMessageMetadata,
+        attachments,
+      );
+    }
 
     // 5. EJECUTAR WORKFLOW CON EL SERVICIO DE AGENTS
     try {
@@ -1244,10 +1286,13 @@ export class WorkflowsService {
         channel,
         historyForPayload,
         compactionContext.activeSummary,
-        metadataString(metadata, 'whatsAppConfigId'),
+        metadataString(metadata, 'whatsAppConfigId') ?? conversation.whatsappConfigId ?? undefined,
         {
-          client_number: whatsappData?.getFromNumber()
-        }
+          client_number:
+            whatsappData?.getFromNumber() ??
+            (eventTurn ? (conversation.phoneNumberSender ?? undefined) : undefined),
+        },
+        eventTurn,
       );
 
       // Llamar al servicio de agents (Python)
@@ -1258,6 +1303,7 @@ export class WorkflowsService {
       const messages = agentResponse.messages || [];
       const lastMessage = messages[messages.length - 1]; // Último mensaje = respuesta del asistente
       let assistantMessageSaved = false;
+      let interactive: InteractiveMessage | undefined;
 
       // Alguien pudo intervenir la conversación mientras el agente generaba (p.ej. un echo de
       // la app de WhatsApp Business en coexistencia). La bandera se leyó al inicio y la
@@ -1272,15 +1318,33 @@ export class WorkflowsService {
           `Conversación ${conversation.id} intervenida durante la ejecución ${execution.id}: ` +
             `la respuesta del asistente se descarta.`,
         );
+      } else if (eventTurn) {
+        // La respuesta de un turno de evento no se guarda ni se envía aquí: el agente la entregó
+        // con `responder_evento` y el ejecutor de eventos decide qué sale.
+        this.logger.debug(
+          `Turno de evento ${eventTurn.eventId} en conversación ${conversation.id}: ` +
+            `el texto final del agente se descarta`,
+        );
       } else if (lastMessage?.role?.toUpperCase() === ChatRole.ASSISTANT) {
         // El `?.` del rol no es decorativo: si el servicio de agentes no devuelve ningún
         // mensaje, `lastMessage` es undefined y la versión anterior reventaba con TypeError.
         // La ejecución quedaba FAILED, Cloud Tasks reintentaba la ventana completa y se
         // volvía a pagar el LLM en cada intento, en vez de caer en el `else` de abajo.
+        // El bloque `[[opciones: …]]` se resuelve aquí, antes de guardar: lo que queda en el
+        // historial, lo que ve el panel y lo que mandan los workers sale de un solo lugar.
+        // Botones solo con WhatsApp y la bandera del super admin; si no, lista numerada.
+        const output = resolveAssistantOutput(lastMessage.content ?? '', {
+          interactiveAllowed:
+            channel === ConversationChannel.WHATSAPP && resolveWhatsappButtons(workflow.config),
+        });
+        lastMessage.content = output.content;
+        interactive = output.interactive;
+
         await this.conversationsService.addMessage(
           conversation.id,
           lastMessage.role.toUpperCase() as ChatRole,
-          lastMessage.content,
+          output.content,
+          interactive ? { interactive: interactive as unknown as Prisma.InputJsonObject } : undefined,
         );
         assistantMessageSaved = true;
 
@@ -1372,7 +1436,8 @@ export class WorkflowsService {
       }
 
       // 8. ACTUALIZAR EXECUTION Y CONVERSATION EN PARALELO
-      const messageIncrement = assistantMessageSaved ? 2 : 1; // user + assistant (o solo user)
+      // user + assistant (o solo user). En un turno de evento no se guardó ninguno de los dos.
+      const messageIncrement = eventTurn ? 0 : assistantMessageSaved ? 2 : 1;
 
       // Execution y Conversation son tablas DIFERENTES → Seguro paralelizar. La
       // conversación de un workflow interno se crea con `isInternalWorkflow: true`
@@ -1394,6 +1459,8 @@ export class WorkflowsService {
               skipped: 'hitl',
               suppressedMessages: agentResponse.messages ?? [],
             }),
+            // Lo lee el worker de WhatsApp para mandar botones/lista en vez del texto.
+            ...(interactive && { interactive }),
             conversationId: conversation.id,
           },
           cost: costUSD,
@@ -1406,8 +1473,10 @@ export class WorkflowsService {
         // Batch update de conversation (tabla diferente, sin conflicto)
         updates.push(
           this.conversationsService.update(organizationId, conversation.id, {
-            messageCount: { increment: messageIncrement },
-            lastMessageAt: new Date(),
+            ...(!eventTurn && {
+              messageCount: { increment: messageIncrement },
+              lastMessageAt: new Date(),
+            }),
             ...(totalTokens > 0 ? { totalTokens: { increment: totalTokens } } : {}),
             ...(costUSD > 0 ? { totalCost: { increment: Number(costUSD.toFixed(9)) } } : {}),
           }),
@@ -1811,6 +1880,16 @@ export class WorkflowsService {
         agentErrorContent =
           typeof event.content === 'string' ? event.content : JSON.stringify(event.content);
         this.logger.error(`[${execution.id}] Agent stream error: ${toText(event.content)}`);
+        // Sin este evento el cliente solo ve el stream cerrarse sin tokens: ni respuesta
+        // ni error. El detalle (puede traer nombres de nodos, modelos o el mensaje del
+        // proveedor) se queda en la ejecución; este stream también lo consumen clientes
+        // externos por API key, así que al cliente le llega un mensaje genérico.
+        clientStream.write(
+          `event: error\ndata: ${JSON.stringify({
+            message: 'El agente no pudo generar una respuesta.',
+            errorCode: ErrorCode.EXECUTION_FAILED,
+          })}\n\n`,
+        );
       }
       // tool_start, tool_end, end: consumed silently
     });
@@ -1898,10 +1977,13 @@ export class WorkflowsService {
 
           // 4. Guardar mensaje asistente
           if (assistantMessageBuilder) {
+            // El stream es del panel: nunca hay botones, pero el bloque `[[opciones: …]]`
+            // tampoco debe quedar crudo en el historial.
             await this.conversationsService.addMessage(
               conversation.id,
               ChatRole.ASSISTANT,
-              assistantMessageBuilder,
+              resolveAssistantOutput(assistantMessageBuilder, { interactiveAllowed: false })
+                .content,
             );
           }
 
@@ -2053,6 +2135,8 @@ export class WorkflowsService {
     // Datos del canal para este turno (p.ej. {client_number}). Se exponen en
     // user_metadata (→ {{context.user_metadata.*}} en el motor).
     channelContext?: Record<string, unknown>,
+    // Solo cuando el turno lo despertó un evento programado.
+    eventTurn?: EventTurnContext,
   ) {
     // 1. Extraer nueva estructura unificada de config
     // JSON libre del workflow; el validador ya comprobó graph y agents al guardarlo.
@@ -2074,6 +2158,12 @@ export class WorkflowsService {
       workflow.tenantTools,
     );
 
+    // Funciones del catálogo por tool, para respetar las obligatorias (`isRequired`) también
+    // cuando un agente define su propia lista de funciones.
+    const catalogFunctionsByTool = new Map(
+      workflow.tenantTools.map((tenantTool) => [tenantTool.id, tenantTool.toolCatalog.functions]),
+    );
+
     for (const tenantTool of workflow.tenantTools) {
       const toolId = tenantTool.id; // UUID del TenantTool
       const toolName = tenantTool.toolCatalog.toolName;
@@ -2084,10 +2174,13 @@ export class WorkflowsService {
         display_name: tenantTool.displayName,
         // Json de Prisma: la config de una tool siempre se guarda como objeto.
         config: (tenantTool.config ?? {}) as Record<string, unknown>,
-        // Priorizar el RBAC a nivel de auth (allowedFunctions)
-        enabled_functions:
+        // Priorizar el RBAC a nivel de auth (allowedFunctions). Las obligatorias van siempre,
+        // también en tools creadas antes de la regla (ver REQUIRED_TOOL_FUNCTIONS).
+        enabled_functions: withRequiredFunctions(
+          tenantTool.toolCatalog.functions,
           (tenantTool.allowedFunctions as string[] | null) ??
-          tenantTool.toolCatalog.functions.map((fn) => fn.functionName),
+            tenantTool.toolCatalog.functions.map((fn) => fn.functionName),
+        ),
         credentials: credentialsMap[toolId] ?? undefined,
       };
 
@@ -2275,6 +2368,30 @@ export class WorkflowsService {
       }
     }
 
+    // Enriquecer la tool de eventos programados: token con alcance a ESTA conversación, URL del
+    // gateway y el bloque de eventos pendientes que el motor pega al system prompt (el historial no
+    // guarda las llamadas a tools, así que sin él el agente no sabría qué programó).
+    for (const tenantTool of workflow.tenantTools) {
+      if (tenantTool.toolCatalog.toolName !== SCHEDULED_EVENTS_TOOL_NAME) continue;
+
+      const enrichment = await this.scheduledEventsContext.buildToolEnrichment({
+        organizationId: workflow.organizationId,
+        workflowId: workflow.id,
+        conversationId: conversation.id,
+        timezone: resolveTimezone(workflow.organization?.timezone, workflow.timezone),
+        workflowTimeoutSeconds: workflow.timeout ?? 300,
+        eventTurn,
+      });
+
+      if (enrichment) {
+        toolInstances[tenantTool.id].config = {
+          ...toolInstances[tenantTool.id].config,
+          ...enrichment.config,
+        };
+        toolInstances[tenantTool.id].credentials = enrichment.credentials;
+      }
+    }
+
     // 3. Filtrar tool_instances por agente según su configuración
     const agentToolInstances: Record<string, Record<string, AgentToolInstance>> = {};
 
@@ -2294,7 +2411,10 @@ export class WorkflowsService {
           if (toolInstances[tool.id]) {
             filtered[tool.id] = {
               ...toolInstances[tool.id],
-              enabled_functions: tool.functions, // Override con restricciones específicas
+              // Override con restricciones específicas del agente, sin quitar las obligatorias.
+              enabled_functions: tool.functions
+                ? withRequiredFunctions(catalogFunctionsByTool.get(tool.id) ?? [], tool.functions)
+                : tool.functions,
             };
           }
         }

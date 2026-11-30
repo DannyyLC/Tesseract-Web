@@ -27,12 +27,13 @@ import { useRouter, Link } from '@/i18n/routing';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import MessengerPageCard from '../_components/messenger-page-card';
+import { TelegramBotsSection } from '../_components/telegram-bots-section';
 import WhatsappNumberCard from '../_components/whatsapp-number-card';
 import WorkflowAnalyticsPanel from '../_components/workflow-analytics-panel';
 import WorkflowApiKeysSection from '../_components/workflow-api-keys-section';
 import WorkflowExecutionsTable from '../_components/workflow-executions-table';
 import { useTranslations } from 'next-intl';
-import { FaFacebookMessenger } from 'react-icons/fa6';
+import { FaFacebookMessenger, FaTelegram } from 'react-icons/fa6';
 import {
   DEFAULT_TIMEZONE,
   SUPPORTED_TIMEZONES,
@@ -377,7 +378,13 @@ export default function WorkflowDetailPage() {
                   <ExpandingActionButton
                     href={`/workflows/${workflow.id}/messenger`}
                     label={t('linkMessenger')}
-                    icon={<FaFacebookMessenger className="h-4 w-4 text-[#0084FF]" />}
+                    icon={<FaFacebookMessenger className="h-4 w-4 text-brand-messenger" />}
+                  />
+
+                  <ExpandingActionButton
+                    href={`/workflows/${workflow.id}/telegram`}
+                    label={t('linkTelegram')}
+                    icon={<FaTelegram className="h-4 w-4 text-brand-telegram" />}
                   />
 
                   <ExpandingActionButton
@@ -425,13 +432,13 @@ export default function WorkflowDetailPage() {
         </div>
 
         <div className="border-t border-[var(--border-subtle)] px-8 py-8">
-          <div className="mb-8 rounded-2xl border border-border bg-[var(--surface-subtle)] p-4">
+          <div className="mb-8 rounded-2xl border border-border bg-surface p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="ml-1 text-sm font-semibold text-text-primary">
                 {t('connectedIntegrations')}
               </h3>
               {brokenToolCount > 0 && (
-                <span className="flex items-center gap-1.5 rounded-full bg-[var(--badge-danger-bg-solid)] px-2.5 py-1 text-xs font-medium text-[var(--badge-danger-text-solid)]">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--danger-text-adaptive)]">
                   <AlertTriangle size={12} />
                   {t('toolsWithoutAccess', { count: brokenToolCount })}
                 </span>
@@ -442,7 +449,7 @@ export default function WorkflowDetailPage() {
                 workflow.tenantTools.map((tool) => (
                   <div
                     key={tool.id}
-                    className={`flex min-w-[250px] flex-1 items-center gap-3 rounded-xl border bg-surface-elevated p-4 shadow-sm transition-all hover:shadow-md ${
+                    className={`flex min-w-[250px] flex-1 items-center gap-3 rounded-xl border bg-surface p-4 transition-colors ${
                       isToolBroken(tool)
                         ? 'border-[var(--danger-banner-border)]'
                         : 'border-border hover:border-border-hover'
@@ -455,7 +462,7 @@ export default function WorkflowDetailPage() {
                         className="shrink-0 text-text-primary"
                       />
                     ) : (
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-secondary">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border">
                         <span className="text-xs font-bold text-text-secondary">
                           {tool.toolCatalog?.displayName?.charAt(0) ||
                             tool.displayName?.charAt(0) ||
@@ -485,13 +492,13 @@ export default function WorkflowDetailPage() {
             </div>
           </div>
 
-          <div className="mb-8 rounded-2xl border border-border bg-[var(--surface-subtle)] p-4">
+          <div className="mb-8 rounded-2xl border border-border bg-surface p-4">
             <h3 className="ml-1 text-sm font-semibold text-text-primary">
               {t('messengerPagesTitle')}
             </h3>
             <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
               {isMessengerPagesLoading ? (
-                <div className="flex min-h-28 items-center justify-center rounded-2xl border border-border bg-surface-elevated">
+                <div className="flex min-h-28 items-center justify-center rounded-xl border border-border bg-surface">
                   <Loader2 size={20} className="animate-spin text-text-secondary" />
                 </div>
               ) : messengerPages && messengerPages.length > 0 ? (
@@ -526,13 +533,15 @@ export default function WorkflowDetailPage() {
             </div>
           </div>
 
-          <div className="mb-8 rounded-2xl border border-border bg-[var(--surface-subtle)] p-4">
+          <TelegramBotsSection workflowId={id} />
+
+          <div className="mb-8 rounded-2xl border border-border bg-surface p-4">
             <h3 className="ml-1 text-sm font-semibold text-text-primary">
               {t('whatsappNumbersTitle')}
             </h3>
             <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
               {isWhatsappNumbersLoading ? (
-                <div className="flex min-h-28 items-center justify-center rounded-2xl border border-border bg-surface-elevated">
+                <div className="flex min-h-28 items-center justify-center rounded-xl border border-border bg-surface">
                   <Loader2 size={20} className="animate-spin text-text-secondary" />
                 </div>
               ) : whatsappNumbers && whatsappNumbers.length > 0 ? (

@@ -127,7 +127,7 @@ export function CompareSection({
           <h3 className="text-lg font-semibold text-text-primary">{t('title')}</h3>
           <p className="mt-0.5 text-xs text-text-tertiary">{t('subtitle')}</p>
         </div>
-        <button className={iconBtn} onClick={onClose} aria-label={t('close')} title={t('close')}>
+        <button className={iconBtn} onClick={onClose} aria-label={t('close')} data-tooltip={t('close')}>
           <X size={16} />
         </button>
       </div>

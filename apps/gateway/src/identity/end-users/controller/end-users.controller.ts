@@ -29,6 +29,7 @@ import { QueryEndUsersDto } from '../dto/query-end-users.dto';
 import { BlockEndUserDto } from '../dto/block-end-user.dto';
 import { CreateEndUserDto } from '../dto/create-end-user.dto';
 import { UpdateEndUserDto } from '../dto/update-end-user.dto';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 @Controller('end-users')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -83,6 +84,7 @@ export class EndUsersController {
    * un cliente real, que es una decisión de operación, no de consulta.
    */
   @Post(':id/block')
+  @Audit('block', 'end-users')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async block(
     @CurrentUser() user: UserPayload,
@@ -97,6 +99,7 @@ export class EndUsersController {
   }
 
   @Post(':id/unblock')
+  @Audit('unblock', 'end-users')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async unblock(
     @CurrentUser() user: UserPayload,
@@ -114,6 +117,7 @@ export class EndUsersController {
    * controller: es una decisión de operación, no de consulta.
    */
   @Patch(':id')
+  @Audit('update', 'end-users')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async update(
     @CurrentUser() user: UserPayload,
@@ -132,6 +136,7 @@ export class EndUsersController {
    * Quien solo quiera dejar de atenderlo debe bloquearlo (`/:id/block`), no borrarlo.
    */
   @Delete(':id')
+  @Audit('delete', 'end-users')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async remove(
     @CurrentUser() user: UserPayload,

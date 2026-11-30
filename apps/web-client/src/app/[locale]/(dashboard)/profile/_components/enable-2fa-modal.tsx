@@ -142,7 +142,7 @@ export default function Enable2FAModal({ isOpen, onClose }: Enable2FAModalProps)
           <div className="space-y-3">
             <p className="text-sm font-medium text-text-primary">{t('step1Title')}</p>
             {qrCode && (
-              <div className="flex justify-center rounded-xl bg-white p-4">
+              <div className="flex justify-center rounded-xl bg-brand-white p-4">
                 <div className="relative h-48 w-48">
                   <Image
                     src={qrCode}

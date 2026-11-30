@@ -30,6 +30,7 @@ import {
   UpdateWorkflowMetaDto,
   ValidateWorkflowConfigDto,
 } from '../../dto/admin';
+import { RequireSecondFactor } from '@/identity/two-factor/second-factor.guard';
 
 /**
  * Edición de workflows de cualquier cliente, para el super admin.
@@ -232,6 +233,7 @@ export class WorkflowsAdminController {
   }
 
   @Delete(':id')
+  @RequireSecondFactor()
   @ApiOperation({ summary: 'Eliminar un workflow (soft delete)' })
   async remove(@Param('id') id: string): Promise<ApiResponse> {
     const workflow = await this.workflowsAdminService.remove(id);

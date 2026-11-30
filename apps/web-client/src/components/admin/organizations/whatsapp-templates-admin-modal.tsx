@@ -29,6 +29,8 @@ interface FormState {
   language: string;
   /** Variables del cuerpo, separadas por coma — es lo que de verdad se usa al mandar. */
   bodyVariables: string;
+  /** Texto aprobado en Meta. Lo necesitan los eventos programados (el agente lo lee). */
+  body: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -37,6 +39,7 @@ const EMPTY_FORM: FormState = {
   displayName: '',
   language: 'es_MX',
   bodyVariables: '',
+  body: '',
 };
 
 /**
@@ -82,6 +85,7 @@ export function WhatsappTemplatesAdminModal({
       displayName: template.displayName ?? '',
       language: template.language,
       bodyVariables: (template.variables?.body ?? []).join(', '),
+      body: template.body ?? '',
     });
     setIsFormOpen(true);
   };
@@ -100,6 +104,7 @@ export function WhatsappTemplatesAdminModal({
       displayName: form.displayName.trim() || undefined,
       language: form.language.trim() || 'es_MX',
       variables: { body },
+      body: form.body.trim() || undefined,
     };
 
     const mutation = form.id
@@ -171,7 +176,7 @@ export function WhatsappTemplatesAdminModal({
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     onClick={() => handleToggleActive(template)}
-                    title={template.isActive ? t('deactivateTitle') : t('activateTitle')}
+                    data-tooltip={template.isActive ? t('deactivateTitle') : t('activateTitle')} aria-label={template.isActive ? t('deactivateTitle') : t('activateTitle')}
                     className={`rounded-xl p-1.5 transition-colors hover:bg-[var(--surface-tint)] ${
                       template.isActive
                         ? 'text-[var(--success-text-adaptive)]'
@@ -182,14 +187,14 @@ export function WhatsappTemplatesAdminModal({
                   </button>
                   <button
                     onClick={() => startEdit(template)}
-                    title={t('editTitle')}
+                    data-tooltip={t('editTitle')} aria-label={t('editTitle')}
                     className="rounded-xl p-1.5 text-text-secondary transition-colors hover:bg-[var(--surface-tint)]"
                   >
                     <Pencil size={14} />
                   </button>
                   <button
                     onClick={() => handleDelete(template)}
-                    title={t('deleteTitle')}
+                    data-tooltip={t('deleteTitle')} aria-label={t('deleteTitle')}
                     className="rounded-xl p-1.5 text-danger transition-colors hover:bg-[var(--danger-tint-hover)]"
                   >
                     <Trash2 size={14} />
@@ -254,6 +259,17 @@ export function WhatsappTemplatesAdminModal({
                 placeholder={t('bodyVariablesPlaceholder')}
               />
               <p className="mt-1 text-[11px] text-text-tertiary">{t('bodyVariablesHint')}</p>
+            </div>
+
+            <div>
+              <label className={labelClass}>{t('bodyLabel')}</label>
+              <textarea
+                className={`${inputClass} min-h-[80px] resize-y`}
+                value={form.body}
+                onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
+                placeholder={t('bodyPlaceholder')}
+              />
+              <p className="mt-1 text-[11px] text-text-tertiary">{t('bodyHint')}</p>
             </div>
 
             <button

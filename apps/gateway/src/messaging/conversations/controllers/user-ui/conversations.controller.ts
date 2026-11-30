@@ -65,6 +65,7 @@ import { CurrentUser } from '@/identity/auth/decorators/current-user.decorator';
 import { UserPayload } from '@/platform/common/types/jwt-payload.type';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
+import { Audit } from '@/platform/audit/audit.decorator';
 
 @Controller('conversations')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -146,6 +147,7 @@ export class ConversationsController {
     @Query('userId') userId: string | undefined,
     @Query('prioritizeHitl', new DefaultValuePipe('true')) prioritizeHitl: string,
     @Query('channels') channels: string | undefined,
+    @Query('search') search: string | undefined,
     @Res() res: Response,
   ): Promise<Response<ApiResponse<PaginatedResponse<DashboardConversationDto>>>> {
     const apiResponse = new ApiResponseBuilder<PaginatedResponse<DashboardConversationDto>>();
@@ -164,6 +166,8 @@ export class ConversationsController {
       userId,
       prioritizeHitl: prioritizeHitl !== 'false',
       channels: parseChannels(channels),
+      // Un `?search=a&search=b` llega como arreglo; se ignora en vez de tronar el `trim`.
+      search: typeof search === 'string' ? search : undefined,
     });
 
     const items: DashboardConversationDto[] = paginatedResponse.items.map((c) => ({
@@ -217,6 +221,7 @@ export class ConversationsController {
   }
 
   @Get(':id')
+  @Audit('view', 'conversations', { dedupeMinutes: 10 })
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.VIEWER)
   async getById(
     @CurrentUser() user: UserPayload,
@@ -250,6 +255,8 @@ export class ConversationsController {
       endUserId: conversation.endUserId,
       endUserBlockedAt: conversation.endUserBlockedAt ?? null,
       endUserBlockedReason: conversation.endUserBlockedReason ?? null,
+      timezone: conversation.timezone,
+      scheduledEventsEnabled: conversation.scheduledEventsEnabled,
       messages: conversation.messages.map((msg) => ({
         id: msg.id,
         role: msg.role,
@@ -268,6 +275,7 @@ export class ConversationsController {
   }
 
   @Patch(':id')
+  @Audit('update', 'conversations')
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.VIEWER)
   async update(
     @CurrentUser() user: UserPayload,
@@ -288,6 +296,7 @@ export class ConversationsController {
   }
 
   @Delete(':id')
+  @Audit('delete', 'conversations')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async remove(
     @CurrentUser() user: UserPayload,

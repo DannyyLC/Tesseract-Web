@@ -32,7 +32,6 @@ import {
   UpdateCustomLimitsDto,
   UpdateOrganizationDto,
   UpdateOverageSettingsDto,
-  UpdateSettingsDto,
   QueryOrganizationsAdminDto,
 } from './dto';
 import { maskEmail } from '@/platform/common/utils/mask-email';
@@ -441,35 +440,6 @@ export class OrganizationsService {
     );
   }
 
-  // ============================================
-  // CONFIGURACIÓN DE ORGANIZACIÓN
-  // ============================================
-  /**
-   * Actualiza la configuración general de la organización
-   */
-  async updateSettings(organizationId: string, dto: UpdateSettingsDto) {
-    const organization = await this.prisma.organization.findUnique({
-      where: { id: organizationId },
-    });
-
-    if (!organization) {
-      throw new NotFoundException('Organización no encontrada');
-    }
-
-    const updated = await this.prisma.organization.update({
-      where: { id: organizationId },
-      data: {
-        defaultMaxMessages: dto.defaultMaxMessages,
-        defaultInactivityHours: dto.defaultInactivityHours,
-        defaultMaxCostPerConv: dto.defaultMaxCostPerConv,
-      },
-    });
-
-    this.logger.info(`Configuración de organización ${organizationId} actualizada`);
-
-    return updated;
-  }
-
   /**
    * Actualiza los límites custom de una organización (solo super admins)
    */
@@ -490,6 +460,8 @@ export class OrganizationsService {
         customMaxApiKeys: dto.customMaxApiKeys,
         customMaxDatasets: dto.customMaxDatasets,
         customMaxDatasetRows: dto.customMaxDatasetRows,
+        customMaxPendingEventsPerConversation: dto.customMaxPendingEventsPerConversation,
+        customMaxEventHorizonDays: dto.customMaxEventHorizonDays,
       },
     });
 
@@ -902,7 +874,10 @@ export class OrganizationsService {
       | 'customMaxDatasetRows'
       | 'overageLimit'
       | 'allowOverages'
-    >,
+    > &
+      Partial<
+        Pick<Organization, 'customMaxPendingEventsPerConversation' | 'customMaxEventHorizonDays'>
+      >,
   ) {
     const planDefaults = PLANS[organization.plan as SubscriptionPlan].limits;
 
@@ -912,6 +887,11 @@ export class OrganizationsService {
       maxApiKeys: organization.customMaxApiKeys ?? planDefaults.maxApiKeys,
       maxDatasets: organization.customMaxDatasets ?? planDefaults.maxDatasets,
       maxDatasetRows: organization.customMaxDatasetRows ?? planDefaults.maxDatasetRows,
+      maxPendingEventsPerConversation:
+        organization.customMaxPendingEventsPerConversation ??
+        planDefaults.maxPendingEventsPerConversation,
+      maxEventHorizonDays:
+        organization.customMaxEventHorizonDays ?? planDefaults.maxEventHorizonDays,
       monthlyCredits: planDefaults.monthlyCredits,
       overageLimit: organization.overageLimit ?? planDefaults.overageLimit,
       allowOverages: organization.allowOverages ?? planDefaults.allowOverages,

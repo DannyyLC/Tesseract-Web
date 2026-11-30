@@ -183,8 +183,8 @@ function SupportContent() {
                 <button
                   type="button"
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                  className={`flex w-full items-center justify-between rounded-xl border border-border bg-transparent px-4 py-2.5 text-sm transition-all hover:bg-surface-secondary focus:border-border-focus focus:ring-1 focus:ring-border-focus ${
-                    isDropdownOpen ? 'border-border-focus ring-1 ring-border-focus' : ''
+                  className={`flex w-full items-center justify-between rounded-xl border border-border bg-transparent focus:bg-surface-secondary px-4 py-2.5 text-sm transition-colors hover:bg-surface-secondary ${
+                    isDropdownOpen ? 'bg-surface-secondary' : ''
                   }`}
                 >
                   <span className={selectedSubject ? 'text-text-primary' : 'text-text-tertiary'}>
@@ -235,7 +235,7 @@ function SupportContent() {
                   value={customSubject}
                   onChange={(e) => setCustomSubject(e.target.value)}
                   placeholder={t('customSubjectPlaceholder')}
-                  className="w-full rounded-xl border border-border bg-transparent px-4 py-2.5 text-sm outline-none transition-all placeholder:text-input-placeholder focus:border-border-focus focus:ring-1 focus:ring-border-focus"
+                  className="w-full rounded-xl border border-border bg-transparent focus:bg-surface-secondary px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-input-placeholder"
                 />
               </div>
             )}
@@ -251,7 +251,7 @@ function SupportContent() {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder={t('messagePlaceholder')}
-                className="w-full resize-none rounded-xl border border-border bg-transparent px-4 py-2.5 text-sm outline-none transition-all placeholder:text-input-placeholder focus:border-border-focus focus:ring-1 focus:ring-border-focus"
+                className="w-full resize-none rounded-xl border border-border bg-transparent focus:bg-surface-secondary px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-input-placeholder"
               />
             </div>
 

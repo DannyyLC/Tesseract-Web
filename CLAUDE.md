@@ -1,6 +1,6 @@
 # Tesseract
 
-Monorepo pnpm + Nx. `apps/gateway` (NestJS), `apps/web-client` (Next.js),
+Monorepo pnpm (workspaces). `apps/gateway` (NestJS), `apps/web-client` (Next.js),
 `packages/{database,types,contracts}`.
 
 ## Builds
@@ -13,7 +13,7 @@ pnpm run build:gateway    # gateway
 pnpm run build:all        # database -> types -> gateway -> web
 ```
 
-**No construyas el front con `next build` ni con `nx build web-client`.** El `.env` del
+**No construyas el front con `next build` ni con `pnpm --filter @tesseract/web-client build`.** El `.env` del
 proyecto define `NODE_ENV=development` para desarrollo local, y `build:web` lo neutraliza
 anteponiendo `NODE_ENV=production`. Sin ese prefijo, `next build` genera un bundle de
 servidor que mezcla los runtimes de desarrollo y producción de React, y muere al
@@ -26,8 +26,8 @@ sobrevive a limpiar `.next`. No es un bug de Next. Detalle completo en el commit
 ## Tests
 
 ```bash
-pnpm exec nx test gateway                          # suite completa
-pnpm exec nx test gateway --testPathPattern=identity
+pnpm --filter @tesseract/gateway test                            # suite completa
+pnpm --filter @tesseract/gateway test -- --testPathPattern=identity
 ```
 
 ## Base de datos
@@ -41,7 +41,7 @@ pnpm exec prisma migrate dev                                 # aplícalo
 pnpm exec prisma generate
 ```
 
-El Postgres local se levanta con `docker compose up -d postgres`.
+El Postgres local se levanta con `make db-up` (el compose vive en `infrastructure/local/`).
 
 ### Antes de cualquier deploy
 

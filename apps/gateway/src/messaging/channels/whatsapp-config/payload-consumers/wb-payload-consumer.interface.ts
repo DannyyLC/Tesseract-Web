@@ -33,6 +33,44 @@ export interface WBInterpretedMessage {
    * no llega como texto. Ver `media-placeholders.ts`.
    */
   placeholder?: string;
+  /** Presente si el mensaje fue un toque en un botón o una fila de lista. */
+  selection?: WBSelection;
+}
+
+/**
+ * Campos de un mensaje entrante que Meta y YCloud mandan con la misma forma (YCloud reenvía
+ * los de la Cloud API dentro de `whatsappInboundMessage`). Solo lo que se lee.
+ */
+export interface WBInboundFields {
+  /** Toque en un botón de respuesta o en una fila de lista que mandamos nosotros. */
+  interactive?: {
+    type?: string;
+    button_reply?: { id?: string; title?: string };
+    list_reply?: { id?: string; title?: string; description?: string };
+  };
+  /** Toque en un botón de respuesta rápida de una plantilla (campañas, recordatorios). */
+  button?: { payload?: string; text?: string };
+  /** Llegó desde un anuncio de Facebook/Instagram (Click-to-WhatsApp) o una publicación. */
+  referral?: {
+    source_url?: string;
+    source_type?: string;
+    source_id?: string;
+    headline?: string;
+    body?: string;
+    media_type?: string;
+    ctwa_clid?: string;
+  };
+  /** A qué mensaje nuestro responde (el que traía los botones). */
+  context?: { id?: string; message_id?: string };
+}
+
+/** Qué opción eligió el cliente: se guarda en la metadata de su mensaje. */
+export interface WBSelection {
+  source: 'button_reply' | 'list_reply' | 'template_button';
+  id?: string;
+  title: string;
+  /** `wamid` del mensaje con los botones: permite saber si respondió a uno viejo. */
+  contextMessageId?: string;
 }
 
 /** De dónde bajar un audio: cada proveedor lo expone distinto. */

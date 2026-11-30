@@ -19,6 +19,86 @@ describe('WhatsApp transporters', () => {
     mockHttpService.post.mockReturnValue(of({ data: {} }));
   });
 
+  describe('sendInteractive', () => {
+    const buttons = {
+      kind: 'buttons' as const,
+      body: '¿Qué desea?',
+      options: [
+        { id: 'opt_1', title: 'Agendar' },
+        { id: 'opt_2', title: 'Precios' },
+      ],
+    };
+    const list = {
+      kind: 'list' as const,
+      body: '¿Qué servicio?',
+      options: [
+        { id: 'opt_1', title: 'Afinación', description: 'Bujías y filtros' },
+        { id: 'opt_2', title: 'Alineación' },
+      ],
+    };
+    const expectedButtons = {
+      type: 'button',
+      body: { text: '¿Qué desea?' },
+      action: {
+        buttons: [
+          { type: 'reply', reply: { id: 'opt_1', title: 'Agendar' } },
+          { type: 'reply', reply: { id: 'opt_2', title: 'Precios' } },
+        ],
+      },
+    };
+
+    it('YCloud manda botones por sendDirectly', async () => {
+      await new YCloudTransporter(mockHttpService, mockLogger).sendInteractive(
+        sender,
+        '+525522222222',
+        buttons,
+      );
+      const [url, body] = mockHttpService.post.mock.calls[0];
+      expect(url).toBe(`${YCloudTransporter.api_base_url}/whatsapp/messages/sendDirectly`);
+      expect(body).toEqual({
+        from: '+525511111111',
+        to: '+525522222222',
+        type: 'interactive',
+        interactive: expectedButtons,
+      });
+    });
+
+    it('Meta manda el mismo objeto interactive desde su phone_number_id', async () => {
+      await new MetaTransporter(mockHttpService, mockLogger).sendInteractive(
+        sender,
+        '525522222222',
+        buttons,
+      );
+      const [url, body] = mockHttpService.post.mock.calls[0];
+      expect(url).toBe(`${MetaTransporter.api_base_url}/1234567890/messages`);
+      expect(body).toMatchObject({ type: 'interactive', interactive: expectedButtons });
+    });
+
+    it('la lista lleva el botón "Ver opciones" y la descripción solo donde existe', async () => {
+      await new YCloudTransporter(mockHttpService, mockLogger).sendInteractive(
+        sender,
+        '+525522222222',
+        list,
+      );
+      const [, body] = mockHttpService.post.mock.calls[0];
+      expect(body.interactive).toEqual({
+        type: 'list',
+        body: { text: '¿Qué servicio?' },
+        action: {
+          button: 'Ver opciones',
+          sections: [
+            {
+              rows: [
+                { id: 'opt_1', title: 'Afinación', description: 'Bujías y filtros' },
+                { id: 'opt_2', title: 'Alineación' },
+              ],
+            },
+          ],
+        },
+      });
+    });
+  });
+
   describe('YCloudTransporter', () => {
     const transporter = new YCloudTransporter(mockHttpService, mockLogger);
 

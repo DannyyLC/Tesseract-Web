@@ -107,7 +107,7 @@ export function ColumnFilter({ field, state }: ColumnFilterProps) {
 
   const label = t('filterColumn', { column: field.label });
   const inputClassName =
-    'w-full rounded-lg border border-border bg-surface px-2 py-1 text-sm text-text-primary outline-none focus:border-accent';
+    'w-full rounded-lg border border-border bg-surface focus:bg-surface-secondary px-2 py-1 text-sm text-text-primary outline-none transition-colors';
 
   const renderBody = () => {
     if (field.type === 'select') {
@@ -186,7 +186,7 @@ export function ColumnFilter({ field, state }: ColumnFilterProps) {
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-label={label}
-        title={label}
+        data-tooltip={label}
         onClick={() => (isOpen ? close() : open())}
         className={`rounded-md p-1 transition-colors hover:bg-surface-secondary ${
           active ? 'text-accent' : 'text-text-tertiary'
