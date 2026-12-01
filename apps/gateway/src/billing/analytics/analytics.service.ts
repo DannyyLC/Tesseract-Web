@@ -1028,7 +1028,8 @@ export class AdminAnalyticsService {
       // `cost_breakdown` trae una entrada por modelo con su costo; los tokens de ese modelo salen
       // de `usage_by_model`. Si `usage_by_model` viene vacío, el motor no reportó modelos y el
       // gateway costeó todo con el modelo por defecto: esa fila usa los tokens totales y se marca
-      // como estimada.
+      // como estimada. La entrada es la total: en `usage_by_model` la caché leída y la escrita
+      // van aparte (cada una con su precio), así que se suman; un motor anterior no las manda.
       this.prisma.$queryRaw<WorkflowModelRawRow[]>`
         SELECT cb->>'model' AS model,
                COUNT(DISTINCT ct.id)::int AS executions,
@@ -1036,6 +1037,8 @@ export class AdminAnalyticsService {
                COALESCE(SUM(CASE
                  WHEN ct.metadata->'usage_by_model'->(cb->>'model') IS NOT NULL
                    THEN (ct.metadata->'usage_by_model'->(cb->>'model')->>'input_tokens')::float
+                      + COALESCE((ct.metadata->'usage_by_model'->(cb->>'model')->>'cache_read_tokens')::float, 0)
+                      + COALESCE((ct.metadata->'usage_by_model'->(cb->>'model')->>'cache_write_tokens')::float, 0)
                  WHEN COALESCE(ct.metadata->'usage_by_model', '{}'::jsonb) = '{}'::jsonb
                    THEN (ct.metadata->>'input_tokens')::float
                  ELSE 0 END), 0)::float AS "inputTokens",

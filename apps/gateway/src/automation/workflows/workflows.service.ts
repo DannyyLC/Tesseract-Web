@@ -81,7 +81,11 @@ import {
   EventTurnContext,
   ScheduledEventsContextService,
 } from '../scheduled-events/core/scheduled-events-context.service';
-import { TokenUsage } from '../llm-models/dto/types';
+import {
+  costBreakdownEntry,
+  toTokenUsageByModel,
+  type CostBreakdownEntry,
+} from '../llm-models/dto/types';
 import { ToolsService } from '../tools/core/tools.service';
 import { assertMaxTokensWithinCategory } from './category-token-ceiling';
 import { selectMessagesToArchive } from './compaction-window';
@@ -1371,28 +1375,19 @@ export class WorkflowsService {
       const usageByModel = responseMetadata.usage_by_model ?? {};
 
       let costUSD = 0;
-      const costBreakdown: { model: string; cost: number }[] = [];
+      const costBreakdown: CostBreakdownEntry[] = [];
 
       // Si hay usage_by_model, usar batch query (1 query para todos los modelos)
       if (Object.keys(usageByModel).length > 0) {
         try {
-          // Convertir formato para batch query
-          const usageForBatch: Record<string, TokenUsage> = {};
-          for (const [modelName, usage] of Object.entries(usageByModel)) {
-            usageForBatch[modelName] = {
-              inputTokens: (usage as { input_tokens?: number })?.input_tokens ?? 0,
-              outputTokens: (usage as { output_tokens?: number })?.output_tokens ?? 0,
-              totalTokens: (usage as { total_tokens?: number })?.total_tokens ?? 0,
-            };
-          }
+          // BATCH QUERY: costos de todos los modelos en 1 query, con su caché.
+          const calculations = await this.llmModelsService.calculateCostBatch(
+            toTokenUsageByModel(usageByModel),
+          );
 
-          // BATCH QUERY: Obtener costos de todos los modelos en 1 query
-          const calculations = await this.llmModelsService.calculateCostBatch(usageForBatch);
-
-          // Sumar costos
           for (const calc of calculations) {
             costUSD += calc.totalCost;
-            costBreakdown.push({ model: calc.model, cost: calc.totalCost });
+            costBreakdown.push(costBreakdownEntry(calc));
           }
         } catch (error) {
           this.logger.error(`Error en batch calculation de costos: ${(error as Error).message}`);
@@ -1413,7 +1408,7 @@ export class WorkflowsService {
               totalTokens,
             });
             costUSD = costCalculation.totalCost;
-            costBreakdown.push({ model: modelUsed, cost: costUSD });
+            costBreakdown.push(costBreakdownEntry(costCalculation));
           } catch (error) {
             this.logger.error(
               `Error calculando costo para modelo ${modelUsed}: ${(error as Error).message}`,
@@ -1926,23 +1921,17 @@ export class WorkflowsService {
           const usageByModel = metadataEvent?.usage_by_model ?? {};
           const totalTokens = metadataEvent?.total_tokens ?? 0;
           let costUSD = 0;
-          const costBreakdown: { model: string; cost: number }[] = [];
+          const costBreakdown: CostBreakdownEntry[] = [];
 
           // 3. Calcular Costos
           if (Object.keys(usageByModel).length > 0) {
-            const usageForBatch: Record<string, TokenUsage> = {};
-            for (const [modelName, usage] of Object.entries(usageByModel)) {
-              usageForBatch[modelName] = {
-                inputTokens: (usage as { input_tokens?: number })?.input_tokens ?? 0,
-                outputTokens: (usage as { output_tokens?: number })?.output_tokens ?? 0,
-                totalTokens: (usage as { total_tokens?: number })?.total_tokens ?? 0,
-              };
-            }
             try {
-              const calculations = await this.llmModelsService.calculateCostBatch(usageForBatch);
+              const calculations = await this.llmModelsService.calculateCostBatch(
+                toTokenUsageByModel(usageByModel),
+              );
               for (const calc of calculations) {
                 costUSD += calc.totalCost;
-                costBreakdown.push({ model: calc.model, cost: calc.totalCost });
+                costBreakdown.push(costBreakdownEntry(calc));
               }
             } catch (e) {
               this.logger.error(`Error calculando costos stream: ${(e as Error).message}`);
@@ -1963,7 +1952,7 @@ export class WorkflowsService {
                   totalTokens,
                 });
                 costUSD = costCalculation.totalCost;
-                costBreakdown.push({ model: modelUsed, cost: costUSD });
+                costBreakdown.push(costBreakdownEntry(costCalculation));
               } catch (error) {
                 this.logger.error(
                   `Error calculando costo stream para modelo ${modelUsed}: ${(error as Error).message}`,

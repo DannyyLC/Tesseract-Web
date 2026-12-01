@@ -135,6 +135,12 @@ class TestModelUsageCache:
         usage = self._usage(metadata)
         assert usage.cache_read_tokens == 900
         assert usage.cache_write_tokens == 100
+        # Los totales de la ejecución cuentan toda la entrada, con la caché.
+        assert (metadata.input_tokens, metadata.output_tokens, metadata.total_tokens) == (
+            1100,
+            20,
+            1120,
+        )
 
     def test_sin_datos_de_cache_van_en_cero(self):
         metadata = _build_execution_metadata(

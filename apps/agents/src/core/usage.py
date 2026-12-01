@@ -82,3 +82,18 @@ class UsageAccumulator:
                 + data["output_tokens"]
             )
         return self._usage
+
+
+def execution_totals(usage_by_model: dict[str, dict]) -> tuple[int, int]:
+    """(entrada, salida) de toda la ejecución para `ExecutionMetadata`.
+
+    La entrada es la TOTAL (incluye la caché leída y la escrita): es lo que siempre significó
+    `input_tokens` de la ejecución y lo que miden `tokensUsed` y las analíticas. El desglose
+    por precio vive en `usage_by_model`.
+    """
+    total_input = sum(
+        v["input_tokens"] + v.get("cache_read_tokens", 0) + v.get("cache_write_tokens", 0)
+        for v in usage_by_model.values()
+    )
+    total_output = sum(v["output_tokens"] for v in usage_by_model.values())
+    return total_input, total_output

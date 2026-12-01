@@ -543,8 +543,81 @@ describe('LlmModelsService', () => {
         model: 'gpt-4o',
         provider: 'openai',
         inputCost: 5, // (1M / 1M) * 5
+        cacheReadCost: 0,
+        cacheWriteCost: 0,
         outputCost: 30, // (2M / 1M) * 15
         totalCost: 35,
+      });
+    });
+
+    describe('con caché', () => {
+      const usage = {
+        inputTokens: 100_000,
+        cacheReadTokens: 800_000,
+        cacheWriteTokens: 100_000,
+        outputTokens: 50_000,
+        totalTokens: 1_050_000,
+      };
+
+      it('cobra cada término a su precio', async () => {
+        mockPrismaService.llmModel.findFirst.mockResolvedValue({
+          modelName: 'claude-haiku-5-5',
+          provider: 'anthropic',
+          inputPricePer1m: new Prisma.Decimal(1),
+          outputPricePer1m: new Prisma.Decimal(5),
+          supportsPromptCache: true,
+          cacheReadPricePer1m: new Prisma.Decimal(0.1),
+          cacheWritePricePer1m: new Prisma.Decimal(1.25),
+        });
+
+        const result = await service.calculateCost('claude-haiku-5-5', usage);
+
+        expect(result).toMatchObject({
+          inputCost: 0.1, // 0.1M × 1
+          cacheReadCost: 0.08, // 0.8M × 0.1
+          cacheWriteCost: 0.125, // 0.1M × 1.25
+          outputCost: 0.25, // 0.05M × 5
+          totalCost: 0.555,
+        });
+      });
+
+      it('sin precios de caché en el catálogo, la caché se cobra como entrada normal', async () => {
+        // Nunca baja el costo en silencio por un precio que falta: es el techo de antes.
+        mockPrismaService.llmModel.findFirst.mockResolvedValue({
+          modelName: 'gpt-6-luna',
+          provider: 'openai',
+          inputPricePer1m: new Prisma.Decimal(1),
+          outputPricePer1m: new Prisma.Decimal(5),
+          supportsPromptCache: false,
+          cacheReadPricePer1m: null,
+          cacheWritePricePer1m: null,
+        });
+
+        const result = await service.calculateCost('gpt-6-luna', usage);
+
+        expect(result).toMatchObject({ cacheReadCost: 0.8, cacheWriteCost: 0.1, totalCost: 1.25 });
+      });
+
+      it('con caché pero sin precio de escritura, la escritura va a precio de entrada', async () => {
+        mockPrismaService.llmModel.findFirst.mockResolvedValue({
+          modelName: 'gpt-5.4-mini',
+          provider: 'openai',
+          inputPricePer1m: new Prisma.Decimal(1),
+          outputPricePer1m: new Prisma.Decimal(5),
+          supportsPromptCache: true,
+          cacheReadPricePer1m: new Prisma.Decimal(0.1),
+          cacheWritePricePer1m: null,
+        });
+
+        const result = await service.calculateCost('gpt-5.4-mini', usage);
+
+        expect(result).toMatchObject({ cacheReadCost: 0.08, cacheWriteCost: 0.1 });
+      });
+
+      it('rechaza contadores de caché negativos', async () => {
+        await expect(service.calculateCost('x', { ...usage, cacheReadTokens: -1 })).rejects.toThrow(
+          'negative',
+        );
       });
     });
 
@@ -569,6 +642,31 @@ describe('LlmModelsService', () => {
   });
 
   describe('calculateCostBatch', () => {
+    it('usa la fila de precio vigente aunque haya versiones anteriores en rango', async () => {
+      // findMany llega por effectiveFrom desc: la primera fila de cada modelo es la vigente.
+      // Antes ganaba la última (la más vieja) y un cambio de precio no se aplicaba.
+      mockPrismaService.llmModel.findMany.mockResolvedValue([
+        {
+          modelName: 'gpt-6-luna',
+          provider: 'openai',
+          inputPricePer1m: new Prisma.Decimal(2),
+          outputPricePer1m: new Prisma.Decimal(4),
+        },
+        {
+          modelName: 'gpt-6-luna',
+          provider: 'openai',
+          inputPricePer1m: new Prisma.Decimal(1),
+          outputPricePer1m: new Prisma.Decimal(1),
+        },
+      ]);
+
+      const [result] = await service.calculateCostBatch({
+        'gpt-6-luna': { inputTokens: 1_000_000, outputTokens: 0, totalTokens: 1_000_000 },
+      });
+
+      expect(result.inputCost).toBe(2);
+    });
+
     it('should correctly calculate costs for a batch of models', async () => {
       mockPrismaService.llmModel.findMany.mockResolvedValue([
         {

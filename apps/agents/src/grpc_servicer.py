@@ -20,7 +20,7 @@ from core.message_utils import (
     extract_human_handoff_from_messages,
 )
 from core.llm_errors import LLMCallError
-from core.usage import UsageAccumulator
+from core.usage import UsageAccumulator, execution_totals
 from graphs.pipeline import NO_STREAM_TAG, get_node_catalog
 
 logger = logging.getLogger(__name__)
@@ -166,8 +166,7 @@ def _build_execution_metadata(
     human_handoff: dict | None,
     variables_json: str = "{}",
 ) -> agents_pb2.ExecutionMetadata:
-    total_input = sum(v["input_tokens"] for v in usage_by_model.values())
-    total_output = sum(v["output_tokens"] for v in usage_by_model.values())
+    total_input, total_output = execution_totals(usage_by_model)
 
     model_usage_proto = {
         name: agents_pb2.ModelUsage(
@@ -424,8 +423,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
             usage_by_model = accumulator.totals()
 
             execution_time_ms = int((time.time() - start_time) * 1000)
-            total_input = sum(v["input_tokens"] for v in usage_by_model.values())
-            total_output = sum(v["output_tokens"] for v in usage_by_model.values())
+            total_input, total_output = execution_totals(usage_by_model)
 
             yield agents_pb2.AgentStreamEvent(
                 type="metadata",

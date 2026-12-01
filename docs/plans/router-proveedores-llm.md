@@ -41,7 +41,8 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [x] Fase 5 (conector OpenAI) implementada en la rama.
 - [x] Fase 6 (conector Anthropic) implementada en la rama; falta probarla en vivo.
 - [x] Fase 7 (conector Gemini) implementada en la rama; sin modelos en el catálogo para probarla en vivo.
-- [ ] Fase 8 en adelante.
+- [x] Fase 8 (costo con caché en el gateway) implementada en la rama.
+- [ ] Fase 9 en adelante.
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -379,10 +380,23 @@ parámetros comunes con sus pruebas y la prueba de un fallback entre proveedores
 
 ## Fase 8 — Costo en el gateway
 
-- [ ] `calculateCost` / `calculateCostBatch` con la fórmula de cuatro términos.
-- [ ] Guardar el desglose (caché leída y escrita) donde hoy se guardan los tokens de la ejecución,
-      para auditar y recalcular.
-- [ ] Analíticas: el costo cambia de techo a valor exacto; revisar que nada asuma la fórmula vieja.
+- [x] `calculateCost` / `calculateCostBatch` con cuatro términos (entrada, caché leída, caché
+      escrita, salida), cada uno a su precio. Un modelo sin precio de caché cobra esos tokens a
+      precio de entrada: el costo nunca baja en silencio por un precio que falta (es el techo de
+      antes). Sin precio de escritura, la escritura va a precio de entrada (sin sobreprecio).
+- [x] `toTokenUsageByModel` (dto/types.ts) convierte el `usage_by_model` del motor en un solo lugar;
+      antes `execute` y `executeStream` lo duplicaban.
+- [x] Desglose guardado: `cost_breakdown` de la transacción de créditos lleva por modelo
+      `cost` (lo leen las analíticas) más `input_cost`, `cache_read_cost`, `cache_write_cost` y
+      `output_cost`. Los tokens por contador ya viajan en `usage_by_model`, que se guarda tal cual.
+- [x] Totales de la ejecución: el motor vuelve a reportar `input_tokens` como entrada TOTAL (con
+      caché) para que `tokensUsed` y las analíticas no se queden cortos (`execution_totals` en
+      `core/usage.py`). Por modelo los contadores siguen separados.
+- [x] Analíticas por modelo: la entrada suma la caché de `usage_by_model`.
+- [x] Error previo corregido: `calculateCostBatch` armaba el mapa con la última fila (la más vieja)
+      y, tras un cambio de precio, cobraba con el precio anterior mientras siguiera en rango.
+      Ahora gana la vigente, como en `calculateCost`.
+- [ ] Nada que migrar: los costos anteriores se calcularon sin caché (techo) y así se quedan.
 
 ## Fase 9 — Bloqueos de contenido
 
