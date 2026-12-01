@@ -13,18 +13,21 @@ describe('WorkflowConfigValidator — capacidades del modelo', () => {
   const catalog = [
     {
       modelName: 'gpt-5.6-luna',
+      provider: 'openai',
       effectiveTo: null,
       supportsTemperature: true,
       allowedParams: { reasoning_effort: [] },
     },
     {
       modelName: 'gpt-6-luna',
+      provider: 'openai',
       effectiveTo: null,
       supportsTemperature: true,
       allowedParams: { reasoning_effort: ['none', 'low', 'medium', 'high'] },
     },
     {
       modelName: 'claude-sonnet-5-5',
+      provider: 'anthropic',
       effectiveTo: null,
       supportsTemperature: false,
       allowedParams: {},
@@ -79,7 +82,9 @@ describe('WorkflowConfigValidator — capacidades del modelo', () => {
 
   it('rechaza una llave de model_params que el modelo no declara', async () => {
     const result = await build().collect(
-      config({ default: { model: 'claude-sonnet-5-5', model_params: { reasoning_effort: 'none' } } }),
+      config({
+        default: { model: 'claude-sonnet-5-5', model_params: { reasoning_effort: 'none' } },
+      }),
     );
 
     expect(result.errors).toEqual([
@@ -119,6 +124,66 @@ describe('WorkflowConfigValidator — capacidades del modelo', () => {
     ]);
   });
 
+  describe('contrato del proveedor', () => {
+    const withHaiku = (supportsPromptCache: boolean) => [
+      ...catalog,
+      {
+        modelName: 'claude-haiku-5-5',
+        provider: 'anthropic',
+        effectiveTo: null,
+        supportsTemperature: false,
+        supportsPromptCache,
+        allowedParams: {},
+      },
+    ];
+
+    it('acepta prompt_cache en un modelo de Anthropic con caché', async () => {
+      const result = await build(withHaiku(true)).collect(
+        config({ default: { model: 'claude-haiku-5-5', model_params: { prompt_cache: true } } }),
+      );
+
+      expect(result).toEqual({ valid: true, errors: [] });
+    });
+
+    it('rechaza prompt_cache si el modelo no tiene caché en el catálogo', async () => {
+      const result = await build(withHaiku(false)).collect(
+        config({ default: { model: 'claude-haiku-5-5', model_params: { prompt_cache: true } } }),
+      );
+
+      expect(result.errors).toEqual([
+        expect.stringContaining('claude-haiku-5-5 does not accept model_params.prompt_cache'),
+      ]);
+    });
+
+    it('rechaza un tipo distinto al del contrato', async () => {
+      const result = await build(withHaiku(true)).collect(
+        config({ default: { model: 'claude-haiku-5-5', model_params: { prompt_cache: 'true' } } }),
+      );
+
+      expect(result.errors).toEqual([
+        expect.stringContaining('model_params.prompt_cache must be a boolean'),
+      ]);
+    });
+
+    it('rechaza un parámetro habilitado en el catálogo que el contrato no declara', async () => {
+      // Un allowedParams viejo (anterior a la regla del catálogo) no habilita nada que el
+      // conector no sepa mandar.
+      const result = await build([
+        {
+          modelName: 'gpt-6-luna',
+          provider: 'openai',
+          effectiveTo: null,
+          supportsTemperature: true,
+          allowedParams: { top_k: [] },
+        },
+      ]).collect(config({ default: { model: 'gpt-6-luna', model_params: { top_k: '5' } } }));
+
+      expect(result.errors).toEqual([
+        expect.stringContaining('gpt-6-luna does not accept model_params.top_k'),
+      ]);
+    });
+  });
+
   it('rechaza model_params que no sea objeto', async () => {
     const result = await build().collect(
       config({ default: { model: 'gpt-6-luna', model_params: ['reasoning_effort'] } }),
@@ -132,12 +197,14 @@ describe('WorkflowConfigValidator — capacidades del modelo', () => {
       // findMany llega ordenado por effectiveFrom desc: la vigente primero.
       {
         modelName: 'gpt-6-luna',
+        provider: 'openai',
         effectiveTo: null,
         supportsTemperature: false,
         allowedParams: {},
       },
       {
         modelName: 'gpt-6-luna',
+        provider: 'openai',
         effectiveTo: new Date('2026-01-01'),
         supportsTemperature: true,
         allowedParams: {},

@@ -20,6 +20,7 @@ import {
   TokenUsage,
   CostCalculation,
 } from './dto';
+import { toAllowedParams } from './model-capabilities';
 
 @Injectable()
 export class LlmModelsService {
@@ -41,6 +42,7 @@ export class LlmModelsService {
       supportsPromptCache: createLlmModelDto.supportsPromptCache ?? false,
       cacheReadPricePer1m: createLlmModelDto.cacheReadPricePer1m ?? null,
       cacheWritePricePer1m: createLlmModelDto.cacheWritePricePer1m ?? null,
+      allowedParams: createLlmModelDto.allowedParams ?? {},
     });
 
     // Verificar si ya existe un modelo activo en el mismo rango de fechas
@@ -243,6 +245,7 @@ export class LlmModelsService {
         updateLlmModelDto.cacheWritePricePer1m,
         current.cacheWritePricePer1m?.toNumber() ?? null,
       ),
+      allowedParams: pick(updateLlmModelDto.allowedParams, toAllowedParams(current.allowedParams)),
     });
 
     return this.prisma.llmModel.update({
@@ -280,6 +283,7 @@ export class LlmModelsService {
       provider: current.provider,
       contextWindow: current.contextWindow,
       maxOutputTokens: current.maxOutputTokens,
+      allowedParams: toAllowedParams(current.allowedParams),
       ...cache,
     });
     const now = new Date();

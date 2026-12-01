@@ -15,6 +15,7 @@ import { AgentExecutionRequestDto, AgentExecutionResponseDto } from './dto';
 import { Readable } from 'stream';
 import { errorMessage } from '@/platform/common/utils/error-message';
 import { AgentLlmFailedException } from '@/platform/common/exceptions';
+import { isLlmProvider, toProviderParams } from '@tesseract/types';
 
 /** Respuesta de Execute tal como la decodifica proto-loader (con `keepCase`). */
 interface WireExecutionResponse {
@@ -56,7 +57,12 @@ function grpcCodeOf(err: unknown): number | undefined {
 
 /** Texto que mandó el motor en el abort (`details`), sin el prefijo "9 FAILED_PRECONDITION:". */
 function grpcDetailsOf(err: unknown): string {
-  if (typeof err === 'object' && err !== null && 'details' in err && typeof err.details === 'string') {
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'details' in err &&
+    typeof err.details === 'string'
+  ) {
     return err.details;
   }
   return errorMessage(err);
@@ -164,15 +170,20 @@ export class AgentsService implements OnModuleInit {
       agentToolInstances[agentName] = { tools: wrappedTools };
     }
 
-    // El proto AgentConfig no tiene campos para model_params ni signal_tools:
-    // viajan como JSON string (model_params_json / signal_tools_json). temperature
-    // se deja tal cual — si el agente no la trae, el campo `optional` queda ausente.
+    // model_params y signal_tools viajan como JSON string (model_params_json /
+    // signal_tools_json). temperature se deja tal cual — si el agente no la trae, el campo
+    // `optional` queda ausente.
+    //
+    // model_params además viaja tipado en el oneof `provider_params`, bajo el proveedor del
+    // modelo (`provider`, que puso `withProviders`): solo lo que el contrato del proveedor
+    // declara. model_params_json se sigue mandando para el motor anterior.
     const agentsConfig: Record<string, unknown> = {};
     for (const [agentName, cfg] of Object.entries(request.agents_config ?? {})) {
       const { model_params, signal_tools, tools, ...rest } = (cfg ?? {}) as Record<string, unknown>;
       void tools; // `tools` no viaja en AgentConfig (se resuelve vía agent_tool_instances)
       agentsConfig[agentName] = {
         ...rest,
+        ...this.providerParamsOneof(rest.provider, model_params),
         model_params_json: toJson(model_params),
         signal_tools_json: toJson(signal_tools),
       };
@@ -185,6 +196,23 @@ export class AgentsService implements OnModuleInit {
       agent_tool_instances: agentToolInstances,
       agents_config: agentsConfig,
     };
+  }
+
+  /**
+   * El oneof `provider_params` como lo espera proto-loader: `{ openai: {...} }`. Vacío si el
+   * proveedor no tiene conector o no hay parámetros que mandar (el motor lee la ausencia como
+   * "usar los defaults del proveedor").
+   */
+  private providerParamsOneof(
+    provider: unknown,
+    modelParams: unknown,
+  ): Record<string, Record<string, string | boolean>> {
+    if (!isLlmProvider(provider)) return {};
+    if (typeof modelParams !== 'object' || modelParams === null || Array.isArray(modelParams)) {
+      return {};
+    }
+    const params = toProviderParams(provider, modelParams as Record<string, unknown>);
+    return Object.keys(params).length > 0 ? { [provider]: params } : {};
   }
 
   private isRetryableGrpcError(err: unknown): boolean {

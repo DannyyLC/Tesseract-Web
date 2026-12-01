@@ -134,6 +134,20 @@ describe('LlmModelsService', () => {
         );
       });
 
+      it('rechaza allowedParams que el contrato del proveedor no declara', async () => {
+        await expect(
+          service.create({
+            ...createDto,
+            provider: 'anthropic',
+            modelName: 'claude-haiku-5-5',
+            allowedParams: { reasoning_effort: [] },
+          }),
+        ).rejects.toThrow(BadRequestException);
+        await expect(
+          service.create({ ...createDto, allowedParams: { reasoning_effort: ['none', 'low'] } }),
+        ).resolves.toEqual({ id: 'model-1' });
+      });
+
       it('rechaza un tope de salida mayor que la ventana de contexto', async () => {
         await expect(service.create({ ...createDto, maxOutputTokens: 200000 })).rejects.toThrow(
           BadRequestException,
@@ -389,8 +403,8 @@ describe('LlmModelsService', () => {
       // Las capacidades son del modelo: un cambio de precio no debe regresarlas al default.
       mockPrismaService.llmModel.findUnique.mockResolvedValue(
         catalogRow({
-          provider: 'anthropic',
-          modelName: 'claude-sonnet-5-5',
+          provider: 'openai',
+          modelName: 'gpt-6.1-sol',
           llmCategoryId: null,
           contextWindow: 1000000,
           notes: null,

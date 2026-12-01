@@ -125,7 +125,9 @@ describe('WorkflowsAdminService', () => {
           provider: 'anthropic',
           tier: 'STANDARD',
           supportsTemperature: false,
+          supportsPromptCache: false,
           allowedParams: {},
+          params: [],
         },
         {
           id: 'luna-nuevo',
@@ -133,7 +135,10 @@ describe('WorkflowsAdminService', () => {
           provider: 'openai',
           tier: 'BASIC',
           supportsTemperature: true,
+          supportsPromptCache: false,
           allowedParams: { reasoning_effort: ['none', 'low'] },
+          // Lo que el editor ofrece: el contrato de OpenAI filtrado por el catálogo.
+          params: [{ name: 'reasoning_effort', type: 'string', values: ['none', 'low'] }],
         },
       ]);
     });

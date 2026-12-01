@@ -15,7 +15,9 @@ const models: EditorContext['models'] = [
     provider: 'anthropic',
     tier: 'STANDARD',
     supportsTemperature: false,
+    supportsPromptCache: false,
     allowedParams: {},
+    params: [],
   },
   {
     id: '2',
@@ -23,7 +25,11 @@ const models: EditorContext['models'] = [
     provider: 'openai',
     tier: 'STANDARD',
     supportsTemperature: true,
+    supportsPromptCache: false,
     allowedParams: { reasoning_effort: ['low', 'medium', 'high', 'xhigh'] },
+    params: [
+      { name: 'reasoning_effort', type: 'string', values: ['low', 'medium', 'high', 'xhigh'] },
+    ],
   },
   {
     id: '3',
@@ -31,7 +37,9 @@ const models: EditorContext['models'] = [
     provider: 'openai',
     tier: 'BASIC',
     supportsTemperature: true,
+    supportsPromptCache: false,
     allowedParams: { reasoning_effort: [] },
+    params: [{ name: 'reasoning_effort', type: 'string', values: [] }],
   },
 ];
 
@@ -79,7 +87,11 @@ describe('stripIncompatible', () => {
   it('quita temperature y model_params incompatibles, y borra model_params si queda vacío', () => {
     const config = configWith({ temperature: 1, model_params: { reasoning_effort: 'none' } });
 
-    const { config: next, removed } = stripIncompatible(config, 'ventas', caps('claude-sonnet-5-5'));
+    const { config: next, removed } = stripIncompatible(
+      config,
+      'ventas',
+      caps('claude-sonnet-5-5'),
+    );
 
     expect(removed).toEqual({ temperature: true, params: ['reasoning_effort'] });
     expect(next.agents?.ventas).toEqual({ system_prompt: 'SP' });

@@ -97,6 +97,7 @@ export class WorkflowsAdminService {
           tier: true,
           effectiveTo: true,
           supportsTemperature: true,
+          supportsPromptCache: true,
           allowedParams: true,
         },
         // effectiveFrom desc primero: `currentRowPerModel` se queda con la fila vigente.
@@ -109,7 +110,6 @@ export class WorkflowsAdminService {
     const models = currentRowPerModel(rows).map((row) => ({
       id: row.id,
       modelName: row.modelName,
-      provider: row.provider,
       tier: row.tier,
       ...toCapabilities(row),
     }));

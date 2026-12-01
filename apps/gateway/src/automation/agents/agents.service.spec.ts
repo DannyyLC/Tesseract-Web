@@ -90,6 +90,51 @@ describe('AgentsService', () => {
       expect(result.metadata?.total_tokens).toBe(15);
     });
 
+    describe('parámetros del proveedor', () => {
+      const wireAgent = async (agent: Record<string, unknown>) => {
+        mockGrpcClient.execute.mockImplementation((_req, _meta, _opts, cb) =>
+          cb(null, { conversation_id: 'conv1' }),
+        );
+        await service.execute({
+          ...mockRequest,
+          agents_config: { general: agent },
+        } as unknown as AgentExecutionRequestDto);
+        return mockGrpcClient.execute.mock.calls[0][0].agents_config.general;
+      };
+
+      it('manda model_params tipado bajo el proveedor del modelo, y también como JSON', async () => {
+        const wire = await wireAgent({
+          model: 'gpt-6-luna',
+          provider: 'openai',
+          model_params: { reasoning_effort: 'none' },
+        });
+
+        expect(wire.openai).toEqual({ reasoning_effort: 'none' });
+        expect(wire.model_params_json).toBe('{"reasoning_effort":"none"}');
+      });
+
+      it('descarta lo que el contrato del proveedor no declara o trae otro tipo', async () => {
+        const wire = await wireAgent({
+          model: 'claude-haiku-5-5',
+          provider: 'anthropic',
+          model_params: { prompt_cache: 'true', reasoning_effort: 'none' },
+        });
+
+        expect(wire.anthropic).toBeUndefined();
+        expect(wire.openai).toBeUndefined();
+      });
+
+      it('sin proveedor conocido no manda el oneof', async () => {
+        const wire = await wireAgent({
+          model: 'x',
+          provider: '',
+          model_params: { reasoning_effort: 'none' },
+        });
+
+        expect(wire).not.toHaveProperty('openai');
+      });
+    });
+
     it('should throw RequestTimeoutException on DEADLINE_EXCEEDED', async () => {
       const error = { code: grpc.status.DEADLINE_EXCEEDED, message: 'deadline' };
       mockGrpcClient.execute.mockImplementation((_req, _meta, _opts, cb) => cb(error));

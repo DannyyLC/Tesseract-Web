@@ -8,6 +8,7 @@ import { Search, Plus, Trash2, ChevronRight, AlertTriangle } from 'lucide-react'
 import { PromptEditor } from './prompt-editor';
 import { AgentToolsPicker } from './agent-tools-picker';
 import { Modal } from '@/components/ui/modal';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   deleteAtPath,
   nodesReferencingAgent,
@@ -197,7 +198,7 @@ export function AgentsTab({ config, onChange, models, tenantTools }: Props) {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('searchAgentPlaceholder')}
-            className="w-full rounded-full border-none bg-[var(--surface-tint)] py-1.5 pl-8 pr-3 text-xs text-text-primary transition-all placeholder:text-input-placeholder hover:bg-[var(--surface-tint-md)] outline-none focus:ring-2 focus:ring-[var(--border-subtle)]"
+            className="w-full rounded-full border-none bg-[var(--surface-tint)] py-1.5 pl-8 pr-3 text-xs text-text-primary outline-none transition-all placeholder:text-input-placeholder hover:bg-[var(--surface-tint-md)] focus:ring-2 focus:ring-[var(--border-subtle)]"
           />
         </div>
 
@@ -320,12 +321,29 @@ export function AgentsTab({ config, onChange, models, tenantTools }: Props) {
             </div>
           </div>
 
-          {caps && Object.keys(caps.allowedParams).length > 0 && (
+          {caps && caps.params.length > 0 && (
             <div>
               <span className={labelClass}>{t('modelParamsTitle')}</span>
               <div className="grid gap-3 sm:grid-cols-2">
-                {Object.entries(caps.allowedParams).map(([param, values]) => {
+                {caps.params.map(({ name: param, type, values }) => {
                   const value = modelParamsOf(current)[param];
+                  if (type === 'boolean') {
+                    // Ausente = apagado (p. ej. prompt_cache): desmarcar borra la llave.
+                    return (
+                      <div key={param} className="flex items-end">
+                        <Checkbox
+                          size="md"
+                          checked={value === true}
+                          onChange={(checked) =>
+                            onChange(setModelParam(config, selected, param, checked))
+                          }
+                          aria-label={param}
+                        >
+                          <span className="text-sm text-text-primary">{param}</span>
+                        </Checkbox>
+                      </div>
+                    );
+                  }
                   const text = value === undefined || value === null ? '' : String(value);
                   return (
                     <div key={param}>

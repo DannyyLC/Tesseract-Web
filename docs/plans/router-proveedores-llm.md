@@ -35,7 +35,8 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [x] Visión definida: conectores propios sobre SDK oficiales, sin LiteLLM ni switches.
 - [x] Fase 0 (catálogo) implementada en la rama; migración aplicada en local, **pendiente en producción**.
 - [x] Fase 1 (contrato gRPC) implementada en la rama.
-- [ ] Fase 2 en adelante.
+- [x] Fase 2 (validación y descubrimiento) implementada en la rama.
+- [ ] Fase 3 en adelante.
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -190,18 +191,42 @@ Cambios respecto a lo planeado:
 
 ## Fase 2 — Validación y descubrimiento en el gateway
 
-- [ ] Un esquema de parámetros por proveedor en el gateway (fuente única), espejo de los mensajes
-      del proto. `workflow-config.validator.ts` valida al guardar cada agente contra:
-      el esquema de su proveedor, `allowedParams` y `supportsTemperature` del modelo, y
-      `supportsPromptCache` para el interruptor de caché.
-- [ ] Un parámetro que el proveedor no conoce se rechaza al guardar. Si aun así llega al motor
-      (config vieja), el conector lo ignora y deja un WARNING con el nombre del parámetro, nunca su
-      valor.
-- [ ] Endpoint de super admin que devuelve, por modelo, los parámetros que acepta (tipo, valores
-      permitidos, default), para que el panel arme el formulario del agente.
-- [ ] `agents.service.ts`: mapear la config del agente a `provider` + `provider_params`.
-- [ ] Migración de datos: los `model_params` actuales de los workflows en producción se traducen al
-      parámetro tipado equivalente. Listar antes cuáles existen (consulta en Cloud SQL Studio).
+- [x] Contrato de parámetros por proveedor como fuente única: `PROVIDER_PARAMS`
+      (`packages/types/src/automation/llm-models/provider-params.ts`), espejo de los mensajes del
+      proto. `provider-contract.spec.ts` (gateway) falla si contrato y proto se desalinean.
+- [x] Qué acepta cada modelo = contrato de su proveedor ∩ catálogo (`acceptedModelParams`):
+      los `string` los habilita `allowedParams` (con su lista de valores) y `prompt_cache` lo
+      habilita `supportsPromptCache`.
+- [x] Al guardar un workflow, `workflow-config.validator.ts` rechaza un parámetro que el modelo no
+      acepta, de otro tipo o con un valor fuera de su lista (`modelParamProblems`). Se sigue
+      validando cada fallback con los mismos parámetros, porque LiteLLM se los manda; se relaja en
+      la Fase 11, cuando los fallbacks usen los defaults de su proveedor.
+- [x] Al guardar un modelo, su `allowedParams` solo puede nombrar parámetros `string` del contrato
+      de su proveedor (`llmModelCatalogProblems`): una capacidad nueva se agrega primero en código.
+- [x] Descubrimiento: el contexto del editor (`getEditorContext`) devuelve por modelo `params`
+      (nombre, tipo, valores) y `supportsPromptCache`; no hizo falta un endpoint aparte. El editor
+      de agentes los usa: selector o texto para `string`, casilla para `boolean`.
+- [x] `agents.service.ts`: `model_params` viaja además tipado en el oneof, bajo el proveedor del
+      modelo (`toProviderParams`), solo con lo que el contrato declara. `model_params_json` sigue.
+- [x] Sin migración de datos: el config del workflow sigue usando `model_params` y el gateway lo
+      traduce al mandar. Falta confirmar en producción que nada guardado quede fuera del contrato
+      (consulta abajo); lo que quede fuera se rechaza la próxima vez que se guarde ese workflow.
+- [ ] (Fase 4) El conector ignora con WARNING un parámetro que no conoce si aun así le llega.
+
+Consulta para producción (Cloud SQL Studio), qué `model_params` y `allowedParams` existen:
+
+```sql
+SELECT 'workflow' AS origen, w.name, a.key AS agente, a.value->>'model' AS modelo,
+       a.value->'model_params' AS params
+FROM workflows w
+CROSS JOIN LATERAL jsonb_each(w.config->'agents') a
+WHERE w."deletedAt" IS NULL AND jsonb_typeof(w.config->'agents') = 'object'
+  AND a.value ? 'model_params'
+UNION ALL
+SELECT 'catalogo', provider, NULL, "modelName", "allowedParams"
+FROM llm_models
+WHERE "isActive" AND "allowedParams" <> '{}'::jsonb;
+```
 
 ## Fase 3 — Pruebas de contrato y línea base
 

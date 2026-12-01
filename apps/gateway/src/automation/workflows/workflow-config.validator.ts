@@ -4,6 +4,7 @@ import { PrismaService } from '@/platform/database/prisma.service';
 import { AgentsService } from '../agents/agents.service';
 import { errorMessage } from '@/platform/common/utils/error-message';
 import { capabilitiesByModel, type ModelCapabilities } from '../llm-models/model-capabilities';
+import { modelParamProblems, type ModelParamProblem } from '@tesseract/types';
 
 /**
  * Validación del `config` de un workflow. Vive aparte de WorkflowsService porque la
@@ -199,8 +200,10 @@ export class WorkflowConfigValidator {
       where: { isActive: true },
       select: {
         modelName: true,
+        provider: true,
         effectiveTo: true,
         supportsTemperature: true,
+        supportsPromptCache: true,
         allowedParams: true,
       },
       orderBy: { effectiveFrom: 'desc' },
@@ -220,13 +223,13 @@ export class WorkflowConfigValidator {
   }
 
   /**
-   * Cada agente debe respetar lo que acepta su modelo (y cada fallback, que se invoca
-   * con los mismos parámetros): `temperature` solo si `supportsTemperature`, y cada
-   * llave de `model_params` declarada en `allowedParams`, con un valor permitido.
+   * Cada agente debe respetar lo que acepta su modelo (y cada fallback, que hoy se invoca
+   * con los mismos parámetros): `temperature` solo si `supportsTemperature`, y cada llave
+   * de `model_params` debe estar en el contrato del proveedor del modelo y habilitada por
+   * el catálogo, con el tipo y un valor permitidos (`modelParamProblems`).
    *
-   * Es la única barrera: el motor manda `model_params` tal cual al proveedor
-   * (`allowed_openai_params`), sin que LiteLLM los filtre. Antes nadie lo comprobaba y
-   * un parámetro que LiteLLM no reconocía rompía cada turno en producción.
+   * Es la única barrera: lo que pasa aquí es lo que el motor manda al proveedor. Antes nadie
+   * lo comprobaba y un parámetro que LiteLLM no reconocía rompía cada turno en producción.
    */
   private collectCapabilityErrors(
     agents: Record<string, RawAgentModelConfig>,
@@ -264,25 +267,37 @@ export class WorkflowConfigValidator {
           );
         }
 
-        for (const [param, value] of Object.entries(params)) {
-          const allowedValues = capability.allowedParams[param];
-          if (!allowedValues) {
-            const accepted = Object.keys(capability.allowedParams);
-            errors.push(
-              `Agent "${agentName}": ${model} does not accept model_params.${param}. ` +
-                (accepted.length > 0 ? `Accepted: ${accepted.join(', ')}` : 'It accepts none.'),
-            );
-          } else if (allowedValues.length > 0 && !allowedValues.includes(String(value))) {
-            errors.push(
-              `Agent "${agentName}": ${model} does not accept ${param}="${String(value)}". ` +
-                `Allowed values: ${allowedValues.join(', ')}`,
-            );
-          }
+        for (const problem of modelParamProblems(capability, params)) {
+          errors.push(`Agent "${agentName}": ${describeParamProblem(model, problem, params)}`);
         }
       }
     }
 
     return errors;
+  }
+}
+
+/** Mensaje de un parámetro que el modelo no acepta. */
+function describeParamProblem(
+  model: string,
+  problem: ModelParamProblem,
+  params: Record<string, unknown>,
+): string {
+  switch (problem.reason) {
+    case 'not-accepted':
+      return (
+        `${model} does not accept model_params.${problem.param}. ` +
+        (problem.accepted.length > 0
+          ? `Accepted: ${problem.accepted.join(', ')}`
+          : 'It accepts none.')
+      );
+    case 'wrong-type':
+      return `model_params.${problem.param} must be a ${problem.expected} for ${model}.`;
+    case 'value-not-allowed':
+      return (
+        `${model} does not accept ${problem.param}="${String(params[problem.param])}". ` +
+        `Allowed values: ${problem.allowed.join(', ')}`
+      );
   }
 }
 

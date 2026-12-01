@@ -1,3 +1,5 @@
+import { allowedParamNames } from './provider-params';
+
 /**
  * Catálogo de modelos LLM (`llm_models`): proveedores con conector y reglas de consistencia
  * de cada fila. Lo usan el gateway (rechaza al guardar) y el panel de super admin (decide
@@ -31,6 +33,8 @@ export interface LlmModelCatalogFields {
   supportsPromptCache: boolean;
   cacheReadPricePer1m: number | null;
   cacheWritePricePer1m: number | null;
+  /** `{ "<param>": ["valor", ...] }`: qué parámetros `string` del contrato habilita el modelo. */
+  allowedParams: Record<string, string[]>;
 }
 
 /**
@@ -41,6 +45,9 @@ export interface LlmModelCatalogFields {
  *   haría pensar que entra en el costo.
  * - Sin caché, no se guardan precios de caché.
  * - El tope de salida no puede superar la ventana de contexto.
+ * - `allowedParams` solo puede habilitar parámetros que el contrato del proveedor declara
+ *   (`PROVIDER_PARAMS`): uno que el conector no sabe mandar nunca llegaría al proveedor. Una
+ *   capacidad nueva se agrega primero al contrato, en código.
  */
 export function llmModelCatalogProblems(fields: LlmModelCatalogFields): string[] {
   const problems: string[] = [];
@@ -76,6 +83,17 @@ export function llmModelCatalogProblems(fields: LlmModelCatalogFields): string[]
     }
   } else if (fields.cacheReadPricePer1m !== null || fields.cacheWritePricePer1m !== null) {
     problems.push('Un modelo sin caché no lleva precios de caché.');
+  }
+
+  if (isLlmProvider(fields.provider)) {
+    const known = new Set(allowedParamNames(fields.provider));
+    const unknown = Object.keys(fields.allowedParams).filter((name) => !known.has(name));
+    if (unknown.length > 0) {
+      problems.push(
+        `allowedParams: ${unknown.join(', ')} no está en el contrato de ${fields.provider}. ` +
+          `Parámetros disponibles: ${Array.from(known).join(', ') || 'ninguno'}.`,
+      );
+    }
   }
 
   return problems;
