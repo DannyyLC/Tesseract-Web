@@ -36,7 +36,8 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [x] Fase 0 (catálogo) implementada en la rama; migración aplicada en local, **pendiente en producción**.
 - [x] Fase 1 (contrato gRPC) implementada en la rama.
 - [x] Fase 2 (validación y descubrimiento) implementada en la rama.
-- [ ] Fase 3 en adelante.
+- [ ] Fase 3: script listo; falta la línea base (ver Fase 3).
+- [ ] Fase 4 en adelante.
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -230,14 +231,24 @@ WHERE "isActive" AND "allowedParams" <> '{}'::jsonb;
 
 ## Fase 3 — Pruebas de contrato y línea base
 
-- [ ] `apps/agents/scripts/contract_models.py` (reemplaza `scripts/smoke_models.py`): llama a los
-      proveedores reales por el mismo camino que el motor; cuesta centavos y no corre en CI. Por cada
-      configuración mide: duplicado en el texto visible, tool calling en el loop completo, respuesta
-      vacía, desglose de uso presente y llave de modelo igual al catálogo, y round-trip de un segundo
-      turno con historial que incluya preámbulos y tool calls.
-- [ ] Configuraciones: las vivas en producción (modelo + parámetros de cada agente activo, sacadas de
-      la base al momento de esta fase), con prompts reales (como `autos.json`) y tools simuladas.
-- [ ] Línea base con LiteLLM antes de quitarlo; guardar los números aquí.
+- [x] `apps/agents/scripts/contract_models.py` (reemplazó a `scripts/smoke_models.py`, borrado).
+      Conversaciones de dos turnos con el loop de tools por `registry.build_runnable`, el mismo
+      camino del motor: cuando la Fase 4 cambie lo que hay detrás, el script mide los conectores
+      sin tocarlo. Mide duplicado, tool perdida, respuesta vacía, llamadas sin uso, modelo
+      reportado distinto al configurado y errores. Cuesta centavos; no corre en CI.
+- [x] `--config <json>` toma los agentes de un workflow real (modelo, parámetros y system prompt);
+      las tools se simulan. Sin `--config`, una matriz con un prompt corto.
+- [x] Prueba con la matriz corta (2026-12-01): OpenAI sin observaciones. Con prompt corto no hay
+      duplicados; aparecían solo con el prompt real.
+- [ ] Línea base con LiteLLM y prompts reales. Falta:
+  - una `ANTHROPIC_API_KEY` válida en el `.env` local (la actual da `invalid x-api-key`);
+  - el `config` de los workflows vivos (Autos, RGM, plantillas) exportado a JSON.
+- [ ] Guardar aquí los números de la línea base.
+
+Notas:
+- `gpt-6.1-sol` no acepta `reasoning_effort: none` (el catálogo ya lo refleja); la matriz usa `low`.
+- El caso "haiku con temperatura 0.3" hoy lo rechaza LiteLLM antes de llamar a Anthropic; con
+  los conectores lo rechazará el proveedor.
 
 ## Fase 4 — Núcleo del motor (`apps/agents/src/core/llm/`)
 
