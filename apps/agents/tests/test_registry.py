@@ -482,8 +482,7 @@ class TestGetLlm:
         with pytest.raises(ValueError, match="No model configuration"):
             get_llm(ctx, "default")
 
-    @patch("langchain_community.chat_models.ChatLiteLLM")
-    def test_raises_when_model_name_missing(self, mock_chat_class):
+    def test_raises_when_model_name_missing(self):
         ctx = make_ctx(agents_config={
             "default": {"temperature": 0.7}  # sin "model"
         })

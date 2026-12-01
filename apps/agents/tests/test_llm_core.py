@@ -147,27 +147,13 @@ class TestRouter:
         with pytest.raises(ValueError, match="Sin conector"):
             build_chat_model(ModelSpec(model="x", provider="cohere"))
 
-    @patch("langchain_community.chat_models.ChatLiteLLM")
-    def test_conector_provisional_conserva_el_comportamiento(self, chat_litellm):
-        """LiteLLM (Google, hasta su conector) recibe lo mismo que antes."""
-        build_chat_model(
-            ModelSpec(
-                model="gemini-4-pro",
-                provider="google",
-                params={"reasoning_effort": "none"},
-                temperature=1,
-                max_tokens=500,
-                max_output_tokens=128000,
-            )
-        )
+    def test_cada_proveedor_tiene_su_conector(self):
+        from core.llm.connectors import anthropic_messages, google_genai, openai_responses
 
-        kwargs = chat_litellm.call_args.kwargs
-        assert kwargs["model"] == "gemini-4-pro"
-        assert kwargs["temperature"] == 1
-        assert kwargs["max_tokens"] == 500  # el del agente, nunca el del catálogo
-        assert kwargs["model_kwargs"] == {
-            "reasoning_effort": "none",
-            "allowed_openai_params": ["reasoning_effort"],
+        assert router.CONNECTORS == {
+            "openai": openai_responses.build,
+            "anthropic": anthropic_messages.build,
+            "google": google_genai.build,
         }
 
 

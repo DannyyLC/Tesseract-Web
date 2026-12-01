@@ -40,7 +40,8 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [x] Fase 4 (núcleo del motor) implementada en la rama.
 - [x] Fase 5 (conector OpenAI) implementada en la rama.
 - [x] Fase 6 (conector Anthropic) implementada en la rama; falta probarla en vivo.
-- [ ] Fase 7 en adelante.
+- [x] Fase 7 (conector Gemini) implementada en la rama; sin modelos en el catálogo para probarla en vivo.
+- [ ] Fase 8 en adelante.
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -350,11 +351,31 @@ parámetros comunes con sus pruebas y la prueba de un fallback entre proveedores
 
 ## Fase 7 — Conector Gemini
 
-- [ ] SDK `google-genai`. Secreto (`GEMINI_API_KEY` o el que lea el SDK) en Secret Manager,
-      `--set-secrets` en `infrastructure/gcp/cloudbuild.yaml`, `core/env_validation.py` y `.env`.
-- [ ] Thought signatures: conservarlas dentro del loop de function calling.
-- [ ] Bloqueo por safety → resultado `blocked` (Fase 9), no error.
-- [ ] Caché implícita (automática); la explícita (`cachedContents`, cobra almacenamiento) queda fuera.
+- [x] SDK oficial `google-genai (>=3.6.1,<3.7.0)`. Pide `google-auth>=2.56`: el tope `<2.42.0`
+      venía del primer commit sin razón escrita y se subió a `>=2.56,<2.64` (2.63.1, del 21-nov;
+      también subió `google-auth-oauthlib` a 1.5.0). Suite completa en verde, incluidas las 34
+      pruebas de Google Calendar e imports de Calendar y Sheets. Todas las versiones nuevas
+      tienen más de 3 días.
+- [x] `core/llm/connectors/google_genai.py`: `ChatGemini` sobre `generate_content`. El router ya
+      manda Google ahí.
+- [x] Thought signatures: las partes de la respuesta (con su firma) se reenvían tal cual. Una
+      function call ajena (fallback desde otro proveedor) lleva la firma comodín documentada por
+      Google (`skip_thought_signature_validator`).
+- [x] Bloqueo de seguridad (prompt bloqueado o `finish_reason` de seguridad): respuesta sin texto
+      visible y `blocked`/`block_reason` en la metadata. No es error; su tratamiento es la Fase 9.
+- [x] `thinking_level` → `thinking_config.thinking_level`. Tope de salida solo si el agente lo
+      define (Gemini no lo exige). Ejecución automática de funciones del SDK desactivada.
+- [x] Uso: el pensamiento (`thoughts_token_count`) se suma a la salida; la caché implícita es
+      lectura (`cached_content_token_count`); la explícita (`cachedContents`) no se usa.
+- [x] Llave `GEMINI_API_KEY` (`.env.example`; `GOOGLE_API_KEY` no lo usaba nadie). El cliente se
+      crea al llamar: un fallback de Gemini sin llave no impide armar la cadena.
+- [x] Con los tres conectores propios, el conector provisional de LiteLLM quedó sin uso y se
+      borró. La dependencia sale en la Fase 11.
+- [x] Pruebas sin red: `tests/test_gemini_connector.py` (tipos reales del SDK).
+- [ ] Al dar de alta el primer modelo de Gemini: crear el secreto `GEMINI_API_KEY` en Secret
+      Manager, agregarlo a `--set-secrets` del servicio de agentes en
+      `infrastructure/gcp/cloudbuild.yaml` (no antes: un secreto inexistente tumba el deploy),
+      y correr `contract_models.py` con ese modelo.
 
 ## Fase 8 — Costo en el gateway
 

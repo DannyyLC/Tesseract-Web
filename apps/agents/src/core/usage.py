@@ -23,7 +23,7 @@ Aquí se separan en cuatro contadores disjuntos:
     cache_write_tokens = escrita en caché
     output_tokens      = salida (incluye razonamiento)
 
-Si el cliente no reporta el desglose (LiteLLM no lo hace), la caché queda en 0 y la entrada
+Si el cliente no reporta el desglose, la caché queda en 0 y la entrada
 completa va a precio normal, como antes.
 
 La llave es `response_metadata["model_name"]`. Los conectores propios ponen ahí el nombre del
