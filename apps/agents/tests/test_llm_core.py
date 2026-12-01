@@ -149,11 +149,11 @@ class TestRouter:
 
     @patch("langchain_community.chat_models.ChatLiteLLM")
     def test_conector_provisional_conserva_el_comportamiento(self, chat_litellm):
-        """LiteLLM recibe lo mismo que antes del router."""
+        """LiteLLM (Anthropic y Google, hasta sus conectores) recibe lo mismo que antes."""
         build_chat_model(
             ModelSpec(
-                model="gpt-6-luna",
-                provider="openai",
+                model="claude-haiku-5-5",
+                provider="anthropic",
                 params={"reasoning_effort": "none"},
                 temperature=1,
                 max_tokens=500,
@@ -162,7 +162,7 @@ class TestRouter:
         )
 
         kwargs = chat_litellm.call_args.kwargs
-        assert kwargs["model"] == "gpt-6-luna"
+        assert kwargs["model"] == "claude-haiku-5-5"
         assert kwargs["temperature"] == 1
         assert kwargs["max_tokens"] == 500  # el del agente, nunca el del catálogo
         assert kwargs["model_kwargs"] == {

@@ -38,7 +38,8 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [x] Fase 2 (validación y descubrimiento) implementada en la rama.
 - [ ] Fase 3: script listo; falta la línea base (ver Fase 3).
 - [x] Fase 4 (núcleo del motor) implementada en la rama.
-- [ ] Fase 5 en adelante.
+- [x] Fase 5 (conector OpenAI) implementada en la rama.
+- [ ] Fase 6 en adelante.
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -110,7 +111,7 @@ Cada proveedor cuenta distinto, y ese conocimiento vive en el conector:
 
 | | Entrada | Caché leída | Caché escrita | Salida |
 |---|---|---|---|---|
-| OpenAI | `input_tokens` **incluye** `cached_tokens` | `cached_tokens` | no se cobra | `output_tokens` (incluye razonamiento) |
+| OpenAI | `input_tokens` **incluye** la caché | `cached_tokens` | `cache_write_tokens` (gpt-5.6+; antes 0) | `output_tokens` (incluye razonamiento) |
 | Anthropic | `input_tokens` **excluye** la caché | `cache_read_input_tokens` | `cache_creation_input_tokens` | `output_tokens` (incluye thinking) |
 | Gemini | `prompt_token_count` **incluye** `cached_content_token_count` | `cached_content_token_count` | (caché explícita; fuera de alcance) | `candidates_token_count` + `thoughts_token_count` |
 
@@ -134,14 +135,17 @@ Hoy `llm_models` tiene `inputPricePer1m`, `outputPricePer1m`, `contextWindow`,
 
 - [x] `supportsPromptCache Boolean @default(false)`: el modelo tiene precio de caché.
 - [x] `cacheReadPricePer1m Decimal? @db.Decimal(19, 6)`.
-- [x] `cacheWritePricePer1m Decimal? @db.Decimal(19, 6)`: TTL de 5 minutos en Anthropic. En OpenAI
-      queda en NULL (no se cobra). Si algún día se usa el TTL de 1 hora, se agrega su precio aparte.
+- [x] `cacheWritePricePer1m Decimal? @db.Decimal(19, 6)`: TTL de 5 minutos en Anthropic. NULL = el
+      modelo no la cobra. Si algún día se usa el TTL de 1 hora, se agrega su precio aparte.
+      **Corrección (Fase 5, 2026-12-01):** OpenAI sí cobra la escritura desde gpt-5.6 (1.25× la
+      entrada, reportada en `cache_write_tokens`); antes la regla la rechazaba para OpenAI. Ahora
+      es obligatoria en Anthropic y opcional en OpenAI y Google (`PROVIDER_CACHE_WRITE_PRICE`).
 - [x] `maxOutputTokens Int` (obligatorio): tope de salida del modelo (ver **Tokens**). Todos los
       modelos lo tienen; si en algún caso no se conoce, se usa `contextWindow`. Siempre está en el
       catálogo y el conector decide si lo usa. La migración rellena los modelos existentes con su
       valor real (o `contextWindow` como último recurso) antes de volver la columna `NOT NULL`.
 - [x] Validación del DTO de alta y de `supersede-pricing`: si `supportsPromptCache` es true, exigir
-      `cacheReadPricePer1m` (y `cacheWritePricePer1m` cuando el proveedor cobra la escritura); si es
+      `cacheReadPricePer1m` (y `cacheWritePricePer1m` donde el proveedor siempre la cobra); si es
       false, rechazar esos precios.
 - [x] `provider` validado contra los proveedores con conector (`openai`, `anthropic`, `google`).
 - [x] Panel de super admin: los campos nuevos en el alta y la edición de modelos.
@@ -289,13 +293,33 @@ parámetros comunes con sus pruebas y la prueba de un fallback entre proveedores
 
 ## Fase 5 — Conector OpenAI (Responses API)
 
-- [ ] SDK `openai` (ya instalado, 2.54), `client.responses.create`.
-- [ ] `store=False`: OpenAI no guarda las conversaciones; mandamos el historial completo en cada
-      llamada. Si `reasoning_effort` no es `none`, pedir `include=["reasoning.encrypted_content"]` y
-      reenviar esos items dentro del loop.
-- [ ] `phase` en la salida y de vuelta en el input.
-- [ ] Caché automática: no se apaga. `prompt_cache_key` opcional para mejorar el acierto.
-- [ ] Verificar con el prompt de Autos y `gpt-6-luna`: sin duplicados y sin tool calls perdidas.
+- [x] `core/llm/connectors/openai_responses.py`: `ChatOpenAIResponses` (modelo de LangChain) sobre
+      el SDK oficial `openai` 2.54, `client.responses.create`. El router ya manda ahí a OpenAI.
+- [x] `store=False` + `include=["reasoning.encrypted_content"]`: OpenAI no guarda la conversación;
+      el razonamiento cifrado se reenvía dentro del loop de tools.
+- [x] `phase`: cada bloque de texto lo trae y vuelve en el input. La respuesta guarda en
+      `additional_kwargs["openai_replay"]` sus items listos para reenviarse. Lo ajeno (historial
+      de la base, otro proveedor, mensaje limpiado por el nodo) va como texto `final_answer`, o
+      `commentary` si iba con tool calls.
+- [x] Caché automática: `prompt_cache_key` derivado del workflow y el agente (hash corto). Uso con
+      `cache_read` y `cache_creation` (gpt-5.6+ cobra la escritura).
+- [x] Parámetros: `reasoning_effort` → `reasoning.effort`, `verbosity` → `text.verbosity`;
+      desconocidos con WARNING (solo nombre). `temperature` y `max_output_tokens` solo si el
+      agente los define (OpenAI no exige tope). Reintentos y timeout: los del SDK, configurados
+      con los del agente; nadie reintenta encima. Un cliente por configuración (reusa conexiones).
+- [x] `model_name` = nombre del catálogo; el snapshot real queda en `provider_model`.
+- [x] Rechazo (`refusal`): bloque que no es texto visible; su tratamiento es la Fase 9.
+- [x] Streaming mínimo para el panel (`_stream`/`_astream`): la misma llamada, un solo fragmento con
+      la respuesta final; vacío si terminó en tool calls, así el panel ya no muestra el preámbulo
+      de OpenAI. Token por token sigue siendo la Fase 10.
+- [x] Pruebas sin red: `tests/test_openai_connector.py` (tipos reales del SDK).
+- [x] En vivo (`contract_models.py`, prompt corto, 3 corridas × 2 conversaciones de dos turnos):
+      `gpt-6-luna` (temp 1 y `reasoning_effort: none`), `gpt-6.1-sol` (`low`) y `gpt-5.6-luna`, sin
+      duplicados, sin tool calls perdidas, con uso y modelo correctos. Una llamada de prueba
+      confirmó el preámbulo como `commentary` (junto a la tool call) y la respuesta como
+      `final_answer`.
+- [ ] Verificar con el prompt real de Autos: falta el `config` exportado (ver Fase 3).
+- [ ] Probar un fallback forzado de OpenAI a Anthropic cuando exista el conector de la Fase 6.
 
 ## Fase 6 — Conector Anthropic
 

@@ -10,17 +10,17 @@ from typing import Callable
 
 from langchain_core.language_models import BaseChatModel
 
-from .connectors import litellm
+from .connectors import litellm, openai_responses
 from .spec import ModelSpec
 
 logger = logging.getLogger(__name__)
 
 Connector = Callable[[ModelSpec], BaseChatModel]
 
-# Mientras llega el conector propio de cada proveedor, LiteLLM los atiende (ver
+# Mientras llega el conector propio de cada proveedor, LiteLLM lo atiende (ver
 # connectors/litellm.py). Cada fase 5 a 7 reemplaza una entrada.
 CONNECTORS: dict[str, Connector] = {
-    "openai": litellm.build,
+    "openai": openai_responses.build,
     "anthropic": litellm.build,
     "google": litellm.build,
 }

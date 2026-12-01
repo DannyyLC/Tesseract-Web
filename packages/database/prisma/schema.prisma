@@ -948,12 +948,12 @@ model LlmModel {
   outputPricePer1m Decimal @db.Decimal(19, 6) // Precio por 1,000,000 tokens de salida
 
   // Caché de prompts. Con false, los dos precios van en NULL. Con true, el de lectura es
-  // obligatorio y el de escritura solo si el proveedor la cobra (Anthropic sí; OpenAI y la
-  // caché implícita de Gemini no). Reglas: `llmModelCatalogProblems` (packages/types) y
-  // CHECK `llm_models_prompt_cache_prices` en la base.
+  // obligatorio; el de escritura, obligatorio en Anthropic y opcional en OpenAI (lo cobra desde
+  // gpt-5.6) y Gemini: NULL = ese modelo no la cobra. Reglas: `llmModelCatalogProblems`
+  // (packages/types) y CHECK `llm_models_prompt_cache_prices` en la base.
   supportsPromptCache  Boolean  @default(false)
   cacheReadPricePer1m  Decimal? @db.Decimal(19, 6) // Precio por 1M tokens leídos de caché
-  cacheWritePricePer1m Decimal? @db.Decimal(19, 6) // Precio por 1M tokens escritos en caché (TTL de 5 min en Anthropic)
+  cacheWritePricePer1m Decimal? @db.Decimal(19, 6) // Precio por 1M tokens escritos en caché (NULL = no se cobra)
 
   // Ventana de contexto
   contextWindow        Int // Tokens máximos del modelo (ej: 128000 para GPT-4o)

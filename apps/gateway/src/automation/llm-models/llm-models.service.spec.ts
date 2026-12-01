@@ -117,15 +117,14 @@ describe('LlmModelsService', () => {
         ).resolves.toEqual({ id: 'model-1' });
       });
 
-      it('rechaza precio de escritura en un proveedor que no la cobra (OpenAI)', async () => {
+      it('en OpenAI la escritura es opcional: depende del modelo', async () => {
+        // gpt-5.6 en adelante la cobra (1.25× la entrada); los anteriores no.
+        const withCache = { ...createDto, supportsPromptCache: true, cacheReadPricePer1m: 0.25 };
+
+        await expect(service.create(withCache)).resolves.toEqual({ id: 'model-1' });
         await expect(
-          service.create({
-            ...createDto,
-            supportsPromptCache: true,
-            cacheReadPricePer1m: 0.25,
-            cacheWritePricePer1m: 1,
-          }),
-        ).rejects.toThrow(BadRequestException);
+          service.create({ ...withCache, cacheWritePricePer1m: 3.125 }),
+        ).resolves.toEqual({ id: 'model-1' });
       });
 
       it('rechaza precios de caché en un modelo sin caché', async () => {

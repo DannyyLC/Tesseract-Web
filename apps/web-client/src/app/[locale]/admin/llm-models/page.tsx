@@ -23,7 +23,7 @@ import type {
 } from '@/lib/api/endpoints/automation/llm-models/llm-models-api';
 import {
   LLM_PROVIDERS,
-  PROVIDER_CHARGES_CACHE_WRITE,
+  PROVIDER_CACHE_WRITE_PRICE,
   isLlmProvider,
   type LlmProvider,
 } from '@tesseract/types';
@@ -114,12 +114,11 @@ interface PromptCacheState {
 }
 
 /**
- * Estado del formulario → campos de caché del gateway. Sin caché, o si el proveedor no cobra
- * la escritura, el precio correspondiente va en null: el gateway rechaza un precio que no aplica
- * (`llmModelCatalogProblems`), así que un valor que quedó escrito y luego se ocultó no se manda.
+ * Estado del formulario → campos de caché del gateway. Sin caché, los dos precios van en null
+ * (el gateway rechaza precios de caché en un modelo sin caché, `llmModelCatalogProblems`), así
+ * que un valor que quedó escrito antes de desmarcar la casilla no se manda.
  */
 function toPromptCachePayload(
-  provider: LlmProvider,
   f: PromptCacheState,
 ): Pick<
   SupersedePricingInput,
@@ -131,9 +130,9 @@ function toPromptCachePayload(
   return {
     supportsPromptCache: true,
     cacheReadPricePer1m: Number(f.cacheReadPricePer1m),
-    cacheWritePricePer1m: PROVIDER_CHARGES_CACHE_WRITE[provider]
-      ? Number(f.cacheWritePricePer1m)
-      : null,
+    // Vacío = el modelo no la cobra (solo se permite donde el proveedor la hace opcional).
+    cacheWritePricePer1m:
+      f.cacheWritePricePer1m.trim() === '' ? null : Number(f.cacheWritePricePer1m),
   };
 }
 
@@ -148,7 +147,7 @@ function PromptCacheFields({
   onChange: (patch: Partial<PromptCacheState>) => void;
 }) {
   const tt = useTranslations('Admin.LlmModels');
-  const chargesWrite = PROVIDER_CHARGES_CACHE_WRITE[provider];
+  const writeRequired = PROVIDER_CACHE_WRITE_PRICE[provider] === 'required';
   return (
     <div className="space-y-3 rounded-xl border border-border p-3">
       <Checkbox
@@ -176,23 +175,21 @@ function PromptCacheFields({
               onChange={(e) => onChange({ cacheReadPricePer1m: e.target.value })}
             />
           </div>
-          {chargesWrite && (
-            <div>
-              <label className={labelClass}>{tt('cacheWritePriceLabel')}</label>
-              <input
-                className={inputClass}
-                required
-                type="number"
-                step="0.000001"
-                min="0"
-                value={value.cacheWritePricePer1m}
-                onChange={(e) => onChange({ cacheWritePricePer1m: e.target.value })}
-              />
-            </div>
-          )}
-          {chargesWrite && (
-            <p className="col-span-2 text-xs text-text-secondary">{tt('cacheWritePriceHint')}</p>
-          )}
+          <div>
+            <label className={labelClass}>{tt('cacheWritePriceLabel')}</label>
+            <input
+              className={inputClass}
+              required={writeRequired}
+              type="number"
+              step="0.000001"
+              min="0"
+              value={value.cacheWritePricePer1m}
+              onChange={(e) => onChange({ cacheWritePricePer1m: e.target.value })}
+            />
+          </div>
+          <p className="col-span-2 text-xs text-text-secondary">
+            {tt(writeRequired ? 'cacheWritePriceHint' : 'cacheWritePriceOptionalHint')}
+          </p>
         </div>
       )}
     </div>
@@ -717,7 +714,7 @@ function CreateForm({
       llmCategoryId: f.llmCategoryId || undefined,
       inputPricePer1m: Number(f.inputPricePer1m),
       outputPricePer1m: Number(f.outputPricePer1m),
-      ...toPromptCachePayload(provider, cache),
+      ...toPromptCachePayload(cache),
       contextWindow: Number(f.contextWindow),
       recommendedMaxTokens: Number(f.recommendedMaxTokens),
       maxOutputTokens: Number(f.maxOutputTokens),
@@ -1084,7 +1081,7 @@ function PriceForm({
       inputPricePer1m: Number(f.inputPricePer1m),
       outputPricePer1m: Number(f.outputPricePer1m),
       ...(provider
-        ? toPromptCachePayload(provider, cache)
+        ? toPromptCachePayload(cache)
         : { supportsPromptCache: false, cacheReadPricePer1m: null, cacheWritePricePer1m: null }),
       notes: f.notes.trim() || undefined,
     });

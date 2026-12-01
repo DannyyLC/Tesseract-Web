@@ -3083,6 +3083,7 @@
       "cacheReadPriceLabel": "Cache read price /1M",
       "cacheWritePriceLabel": "Cache write price /1M",
       "cacheWritePriceHint": "This provider charges separately for writing to the cache (5-minute TTL).",
+      "cacheWritePriceOptionalHint": "Leave empty if this model doesn't charge for cache writes. OpenAI charges for them from gpt-5.6 on (1.25× input).",
       "contextWindowLabel": "Context window",
       "recommendedTokensLabel": "Recommended tokens",
       "maxOutputTokensLabel": "Max output per call",

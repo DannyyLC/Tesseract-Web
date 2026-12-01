@@ -16,13 +16,17 @@ export function isLlmProvider(value: unknown): value is LlmProvider {
 }
 
 /**
- * Si el proveedor cobra la escritura en caché. Anthropic la cobra aparte (más cara que una
- * entrada normal); OpenAI y la caché implícita de Gemini solo descuentan la lectura.
+ * Precio de escritura en caché según el proveedor:
+ * - `required`: el proveedor siempre la cobra aparte (Anthropic, más cara que una entrada
+ *   normal).
+ * - `optional`: depende del modelo. OpenAI la cobra desde gpt-5.6 (1.25× la entrada) y no en
+ *   los anteriores; la caché implícita de Gemini solo descuenta la lectura. Vacío = ese modelo
+ *   no la cobra.
  */
-export const PROVIDER_CHARGES_CACHE_WRITE: Record<LlmProvider, boolean> = {
-  openai: false,
-  anthropic: true,
-  google: false,
+export const PROVIDER_CACHE_WRITE_PRICE: Record<LlmProvider, 'required' | 'optional'> = {
+  openai: 'optional',
+  anthropic: 'required',
+  google: 'optional',
 };
 
 /** Lo que las reglas leen de una fila del catálogo (ya con los cambios aplicados). */
@@ -40,9 +44,8 @@ export interface LlmModelCatalogFields {
 /**
  * Problemas de consistencia de una fila del catálogo; lista vacía = válida.
  *
- * - Con caché, el precio de lectura es obligatorio, y el de escritura solo si el proveedor la
- *   cobra. Un precio que el proveedor no cobra se rechaza en lugar de ignorarse: guardarlo
- *   haría pensar que entra en el costo.
+ * - Con caché, el precio de lectura es obligatorio, y el de escritura cuando el proveedor
+ *   siempre la cobra (`PROVIDER_CACHE_WRITE_PRICE`).
  * - Sin caché, no se guardan precios de caché.
  * - El tope de salida no puede superar la ventana de contexto.
  * - `allowedParams` solo puede habilitar parámetros que el contrato del proveedor declara
@@ -68,18 +71,12 @@ export function llmModelCatalogProblems(fields: LlmModelCatalogFields): string[]
     if (fields.cacheReadPricePer1m === null) {
       problems.push('Un modelo con caché necesita cacheReadPricePer1m.');
     }
-    if (isLlmProvider(fields.provider)) {
-      const chargesWrite = PROVIDER_CHARGES_CACHE_WRITE[fields.provider];
-      if (chargesWrite && fields.cacheWritePricePer1m === null) {
-        problems.push(
-          `${fields.provider} cobra la escritura en caché: falta cacheWritePricePer1m.`,
-        );
-      }
-      if (!chargesWrite && fields.cacheWritePricePer1m !== null) {
-        problems.push(
-          `${fields.provider} no cobra la escritura en caché: cacheWritePricePer1m debe quedar vacío.`,
-        );
-      }
+    if (
+      isLlmProvider(fields.provider) &&
+      PROVIDER_CACHE_WRITE_PRICE[fields.provider] === 'required' &&
+      fields.cacheWritePricePer1m === null
+    ) {
+      problems.push(`${fields.provider} cobra la escritura en caché: falta cacheWritePricePer1m.`);
     }
   } else if (fields.cacheReadPricePer1m !== null || fields.cacheWritePricePer1m !== null) {
     problems.push('Un modelo sin caché no lleva precios de caché.');

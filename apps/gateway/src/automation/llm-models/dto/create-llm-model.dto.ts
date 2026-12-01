@@ -73,8 +73,8 @@ export class CreateLlmModelDto {
   @ApiPropertyOptional({
     description:
       'Si el modelo tiene precio de caché de prompts. Con true, cacheReadPricePer1m es ' +
-      'obligatorio (y cacheWritePricePer1m si el proveedor cobra la escritura); con false, ' +
-      'ambos van vacíos.',
+      'obligatorio (y cacheWritePricePer1m si el proveedor siempre cobra la escritura); con ' +
+      'false, ambos van vacíos.',
     example: false,
     default: false,
   })
@@ -94,8 +94,8 @@ export class CreateLlmModelDto {
 
   @ApiPropertyOptional({
     description:
-      'Precio por 1M tokens escritos en caché en USD. Solo para proveedores que la cobran ' +
-      '(Anthropic, TTL de 5 minutos).',
+      'Precio por 1M tokens escritos en caché en USD. Obligatorio en Anthropic (TTL de 5 ' +
+      'minutos); en OpenAI depende del modelo (gpt-5.6 en adelante la cobra). Vacío = no se cobra.',
     example: 0.125,
     nullable: true,
   })

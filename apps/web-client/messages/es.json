@@ -3083,6 +3083,7 @@
       "cacheReadPriceLabel": "Precio caché leída /1M",
       "cacheWritePriceLabel": "Precio caché escrita /1M",
       "cacheWritePriceHint": "Este proveedor cobra aparte escribir en caché (TTL de 5 minutos).",
+      "cacheWritePriceOptionalHint": "Vacío si este modelo no cobra la escritura. OpenAI la cobra desde gpt-5.6 (1.25× la entrada).",
       "contextWindowLabel": "Ventana de contexto",
       "recommendedTokensLabel": "Tokens recomendados",
       "maxOutputTokensLabel": "Tope de salida por llamada",

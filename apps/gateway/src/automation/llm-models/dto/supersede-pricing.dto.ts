@@ -46,7 +46,7 @@ export class SupersedePricingDto {
 
   @ApiPropertyOptional({
     description:
-      'Nuevo precio por 1M tokens escritos en caché en USD (solo si el proveedor la cobra)',
+      'Nuevo precio por 1M tokens escritos en caché en USD (vacío = el modelo no la cobra)',
     example: 3.75,
     nullable: true,
   })

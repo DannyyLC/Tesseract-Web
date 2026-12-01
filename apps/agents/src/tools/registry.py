@@ -137,7 +137,11 @@ def _agent_specs(ctx: TenantContext, model_key: str) -> list[ModelSpec]:
         )
     if not model_config.get("model"):
         raise ValueError(f"Model configuration for '{model_key}' missing 'model' field")
-    return specs_for_agent(model_config, streaming=ctx.streaming)
+    return specs_for_agent(
+        model_config,
+        streaming=ctx.streaming,
+        cache_key=f"{ctx.workflow_id}:{model_key}",
+    )
 
 
 def get_llm(ctx: TenantContext, model_key: str = "default") -> BaseChatModel:

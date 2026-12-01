@@ -31,9 +31,14 @@ class ModelSpec:
     max_retries: int = DEFAULT_MAX_RETRIES
     api_base: str | None = None
     streaming: bool = False
+    # Identifica llamadas que comparten prefijo (mismo workflow y agente) para que el proveedor
+    # las mande a la misma caché. Lo usa quien lo soporta (OpenAI: `prompt_cache_key`).
+    cache_key: str | None = None
 
 
-def specs_for_agent(agent_config: dict, streaming: bool = False) -> list[ModelSpec]:
+def specs_for_agent(
+    agent_config: dict, streaming: bool = False, cache_key: str | None = None
+) -> list[ModelSpec]:
     """El modelo principal y sus fallbacks, en orden.
 
     - Proveedor: el que manda el gateway; si no vino (gateway anterior), se deduce del nombre.
@@ -56,6 +61,7 @@ def specs_for_agent(agent_config: dict, streaming: bool = False) -> list[ModelSp
         "max_retries": agent_config.get("max_retries") or DEFAULT_MAX_RETRIES,
         "api_base": agent_config.get("api_base") or None,
         "streaming": streaming,
+        "cache_key": cache_key,
     }
 
     specs = [
