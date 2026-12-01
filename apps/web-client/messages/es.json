@@ -3362,7 +3362,7 @@
       "caveats": "Costo a precio de lista de los modelos, sin descontar prompt caching: es un techo. El cobrado usa el valor del crédito del plan actual de la organización. Tokens, costo por ejecución y duración solo cuentan ejecuciones cobradas; las fallidas suman en volumen y tasa de éxito. Fechas en hora de Ciudad de México.",
       "Kpis": {
         "executions": "Ejecuciones",
-        "executionsHint": "{rate} de éxito · {failed} fallidas",
+        "executionsHint": "{rate} de éxito · {failed} fallidas · {blocked} bloqueadas",
         "realCost": "Costo real",
         "realCostHint": "Tokens de LLM, en USD",
         "charged": "Cobrado (estimado)",
@@ -3565,7 +3565,9 @@
       "messageImageDisabled": "Imagen no habilitada",
       "messageImageTooLarge": "Imagen demasiado grande",
       "messageVideoDisabled": "Video no habilitado",
-      "messageUnsupportedFormat": "Formato no soportado"
+      "messageUnsupportedFormat": "Formato no soportado",
+      "messageContentBlocked": "Contenido bloqueado por seguridad",
+      "messageContentBlockedHint": "Lo recibe el cliente cuando el proveedor del modelo se niega a responder por seguridad. La ejecución se cobra y queda en el historial. Vacío = mensaje por defecto."
     },
     "WorkflowChannelsSection": {
       "title": "Canales de WhatsApp",

@@ -93,6 +93,8 @@ export interface AdminWorkflowAnalyticsKpis {
   executions: number;
   completed: number;
   failed: number;
+  /** Bloqueadas por seguridad del proveedor (COMPLETED, también cuentan en `completed`). */
+  blocked: number;
   /** Ejecuciones cobradas: las únicas con tokens y costo por ejecución. */
   charged: number;
   successRate: number;

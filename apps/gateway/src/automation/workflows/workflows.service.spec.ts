@@ -1,4 +1,5 @@
 import { PassThrough } from 'stream';
+import { DEFAULT_CONTENT_BLOCKED_MESSAGE } from './content-policy';
 import { Test, TestingModule } from '@nestjs/testing';
 import { WorkflowsService } from './workflows.service';
 import { WorkflowConfigValidator } from './workflow-config.validator';
@@ -26,7 +27,7 @@ import {
   WorkflowPausedException,
 } from '@/platform/common/exceptions';
 import { WorkflowCategory } from '@tesseract/types';
-import { TriggerType } from '@tesseract/database';
+import { ExecutionStatus, TriggerType } from '@tesseract/database';
 
 describe('WorkflowsService', () => {
   let service: WorkflowsService;
@@ -682,6 +683,106 @@ describe('WorkflowsService', () => {
           provider: 'openai',
           max_output_tokens: 16384,
           fallback_models: [{ model: 'fuera-del-catalogo', provider: '', max_output_tokens: 0 }],
+        });
+      });
+
+      describe('bloqueo de contenido', () => {
+        const arrange = (agentResponse: Record<string, unknown>, config: object = {}) => {
+          prisma.workflow.findFirst = jest.fn().mockResolvedValue({
+            ...wfMock,
+            timeout: 120,
+            tenantTools: [],
+            config: { ...wfMock.config, agents: { agent1: { model: 'gpt-4o' } }, ...config },
+          });
+          (mockCreditsService as any).canExecuteWorkflow = jest
+            .fn()
+            .mockResolvedValue({ allowed: true });
+          (mockExecutionsService as any).create = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).linkToConversation = jest.fn();
+          (mockExecutionsService as any).getByIdFull = jest
+            .fn()
+            .mockResolvedValue({ id: 'exec1', status: 'completed' });
+          (mockExecutionsService as any).updateStatus = jest.fn();
+          (mockExecutionsService as any).updateUsageStats = jest.fn();
+          (mockConversationsService as any).findOrCreateConversation = jest
+            .fn()
+            .mockResolvedValue({ id: 'conv1', isHumanInTheLoop: false });
+          (mockConversationsService as any).getMessageHistory = jest.fn().mockResolvedValue([]);
+          (mockConversationsService as any).addMessage = jest.fn();
+          // Copia por llamada: el gateway completa la respuesta del motor en su lugar.
+          (mockAgentsService as any).execute = jest
+            .fn()
+            .mockImplementation(async () => structuredClone(agentResponse));
+        };
+
+        const blocked = {
+          messages: [],
+          metadata: {
+            total_tokens: 40,
+            usage_by_model: {},
+            content_blocked: { blocked: true, reason: 'refusal', agent: 'agent1' },
+          },
+        };
+
+        const savedAssistant = () =>
+          (mockConversationsService as any).addMessage.mock.calls.filter(
+            (call: unknown[]) => call[1] === 'ASSISTANT',
+          );
+
+        it('responde con el mensaje del workflow, lo guarda y marca la ejecución', async () => {
+          arrange(blocked, { contentPolicy: { blockedMessage: 'De eso no puedo hablar.' } });
+
+          await service.execute(orgId, wfId, { message: 'pregunta peligrosa' });
+
+          expect(savedAssistant()[0][2]).toBe('De eso no puedo hablar.');
+          // COMPLETED (no es un error), marcada y con la respuesta en el resultado.
+          expect((mockExecutionsService as any).updateStatus).toHaveBeenCalledWith(
+            'exec1',
+            ExecutionStatus.COMPLETED,
+            expect.objectContaining({
+              contentBlocked: true,
+              contentBlockReason: 'refusal',
+              result: expect.objectContaining({
+                messages: [{ role: 'assistant', content: 'De eso no puedo hablar.' }],
+              }),
+            }),
+          );
+        });
+
+        it('sin mensaje configurado usa el default', async () => {
+          arrange(blocked);
+
+          await service.execute(orgId, wfId, { message: 'pregunta peligrosa' });
+
+          expect(savedAssistant()[0][2]).toBe(DEFAULT_CONTENT_BLOCKED_MESSAGE);
+        });
+
+        it('si otro agente sí respondió, se conserva su respuesta', async () => {
+          arrange({
+            ...blocked,
+            messages: [{ role: 'assistant', content: 'Respuesta del sintetizador' }],
+          });
+
+          await service.execute(orgId, wfId, { message: 'hola' });
+
+          expect(savedAssistant()[0][2]).toBe('Respuesta del sintetizador');
+          expect((mockExecutionsService as any).updateStatus).toHaveBeenCalledWith(
+            'exec1',
+            ExecutionStatus.COMPLETED,
+            expect.objectContaining({ contentBlocked: true }),
+          );
+        });
+
+        it('sin bloqueo no marca nada', async () => {
+          arrange({
+            messages: [{ role: 'assistant', content: 'ok' }],
+            metadata: { total_tokens: 5 },
+          });
+
+          await service.execute(orgId, wfId, { message: 'hola' });
+
+          const [, , data] = (mockExecutionsService as any).updateStatus.mock.calls.at(-1);
+          expect(data).not.toHaveProperty('contentBlocked');
         });
       });
 

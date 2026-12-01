@@ -210,7 +210,7 @@ def to_ai_message(response: Any, configured_model: str) -> AIMessage:
             "provider": PROVIDER,
             "provider_model": getattr(response, "model_version", None),
             "finish_reason": finish_reason,
-            # Bloqueo de seguridad: no es un error (Fase 9).
+            # Bloqueo de seguridad: no es un error (docs/plans/router-proveedores-llm.md, Fase 9).
             "blocked": blocked,
             "block_reason": prompt_block or (finish_reason if blocked else None),
         },

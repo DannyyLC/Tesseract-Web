@@ -3362,7 +3362,7 @@
       "caveats": "Cost at model list price, without prompt caching discounts: it is an upper bound. Charged uses the credit value of the organization's current plan. Tokens, cost per execution and duration only count charged executions; failed ones count toward volume and success rate. Dates in Mexico City time.",
       "Kpis": {
         "executions": "Executions",
-        "executionsHint": "{rate} success · {failed} failed",
+        "executionsHint": "{rate} success · {failed} failed · {blocked} blocked",
         "realCost": "Real cost",
         "realCostHint": "LLM tokens, in USD",
         "charged": "Charged (estimated)",
@@ -3565,7 +3565,9 @@
       "messageImageDisabled": "Image not enabled",
       "messageImageTooLarge": "Image too large",
       "messageVideoDisabled": "Video not enabled",
-      "messageUnsupportedFormat": "Unsupported format"
+      "messageUnsupportedFormat": "Unsupported format",
+      "messageContentBlocked": "Content blocked for safety",
+      "messageContentBlockedHint": "Sent to the customer when the model provider refuses to answer for safety reasons. The execution is charged and kept in the history. Empty = default message."
     },
     "WorkflowChannelsSection": {
       "title": "WhatsApp channels",

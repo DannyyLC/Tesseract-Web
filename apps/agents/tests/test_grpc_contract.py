@@ -111,6 +111,36 @@ class TestProviderParams:
         assert "secreto" not in caplog.text
 
 
+class TestContentBlocked:
+    def _metadata(self, content_blocked):
+        return _build_execution_metadata(
+            execution_time_ms=1,
+            graph_type="pipeline",
+            agents_count=1,
+            usage_by_model={},
+            human_handoff=None,
+            content_blocked=content_blocked,
+        )
+
+    def test_reporta_el_bloqueo(self):
+        metadata = self._metadata({"agent": "general", "reason": "refusal"})
+
+        assert metadata.HasField("content_blocked")
+        assert (metadata.content_blocked.blocked, metadata.content_blocked.reason) == (True, "refusal")
+        assert metadata.content_blocked.agent == "general"
+
+    def test_sin_bloqueo_el_campo_no_viene(self):
+        assert not self._metadata(None).HasField("content_blocked")
+
+    def test_primer_bloqueo_del_turno(self):
+        from grpc_servicer import _first_block
+
+        assert _first_block({"content_blocked": []}) is None
+        assert _first_block(
+            {"content_blocked": [{"node_id": "n", "agent": "a", "reason": "SAFETY"}, {"agent": "b"}]}
+        ) == {"agent": "a", "reason": "SAFETY"}
+
+
 class TestModelUsageCache:
     def _usage(self, metadata):
         return metadata.usage_by_model["claude-haiku-5-5"]

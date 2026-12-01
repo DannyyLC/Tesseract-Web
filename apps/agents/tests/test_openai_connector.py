@@ -280,6 +280,8 @@ class TestRespuesta:
 
         assert visible_text(reply) == ""
         assert reply.content == [{"type": "refusal", "refusal": "No puedo ayudar con eso."}]
+        assert reply.response_metadata["blocked"] is True
+        assert reply.response_metadata["block_reason"] == "refusal"
 
 
 class TestLlamada:

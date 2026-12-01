@@ -42,7 +42,8 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [x] Fase 6 (conector Anthropic) implementada en la rama; falta probarla en vivo.
 - [x] Fase 7 (conector Gemini) implementada en la rama; sin modelos en el catálogo para probarla en vivo.
 - [x] Fase 8 (costo con caché en el gateway) implementada en la rama.
-- [ ] Fase 9 en adelante.
+- [x] Fase 9 (bloqueos de contenido) implementada en la rama.
+- [ ] Fase 10 en adelante.
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -401,19 +402,30 @@ parámetros comunes con sus pruebas y la prueba de un fallback entre proveedores
 ## Fase 9 — Bloqueos de contenido
 
 Un bloqueo de seguridad del proveedor (alguien pregunta por temas que cruzan un guardrail) **no es
-un error**: no sale como `LLMCallError` ni deja la ejecución en FAILED. Tampoco es exclusivo de
-Gemini: Anthropic tiene `stop_reason: "refusal"` y OpenAI bloques `refusal`.
+un error**: no sale como `LLMCallError` ni deja la ejecución en FAILED.
 
-- [ ] Cada conector detecta el bloqueo de su proveedor y lo devuelve como resultado normalizado
-      (`blocked`, con la categoría si el proveedor la da), sin texto visible.
-- [ ] El motor lo reporta al gateway en `ExecutionMetadata` (campo nuevo, opcional).
-- [ ] El gateway responde al cliente con un mensaje configurable por workflow, con un default, igual
-      que los mensajes de formato no soportado (`media-policy.ts`, `resolveMediaPolicy`).
-- [ ] La ejecución queda marcada como bloqueada para poder verla en el panel y en analíticas.
-- [ ] **Se cobra**: descuenta créditos como cualquier ejecución y su costo se registra, porque el
-      proveedor nos cobra igual y así no hay incentivo para provocar bloqueos en serie.
-- [ ] **Se guarda**: el turno queda en el historial de la conversación (el mensaje del cliente y la
-      respuesta configurada), como cualquier ejecución.
+- [x] Los tres conectores lo normalizan igual: `response_metadata.blocked` + `block_reason`, sin
+      texto visible. OpenAI: contenido `refusal`. Anthropic: `stop_reason: "refusal"` (se descarta
+      lo que alcanzó a escribir). Gemini: prompt bloqueado o `finish_reason` de seguridad.
+      `core.llm.block_reason(message)` es la lectura única.
+- [x] Nodo agente: registra `content_blocked` en el estado (reducer de lista) y manda el uso de esa
+      llamada a `internal_usage`. De paso, una respuesta final vacía ya no pierde su uso (antes no
+      viajaba en `messages` ni en ningún otro lado).
+- [x] Contrato: `ExecutionMetadata.content_blocked = 10` (`ContentBlocked`: blocked, reason, agent);
+      en streaming va en el JSON de metadata. Ausente = no hubo bloqueo.
+- [x] Gateway: si hubo bloqueo y no quedó respuesta del asistente, responde con
+      `config.contentPolicy.blockedMessage` o el default (`content-policy.ts`). El mensaje sigue el
+      camino normal: se guarda en el historial, lo envían los canales y la ejecución se cobra.
+      Si otro agente sí respondió (p. ej. un sintetizador), se conserva esa respuesta.
+- [x] Streaming del panel: el mensaje sale como la respuesta en cuanto llega la metadata.
+- [x] Ejecución marcada: columnas `executions.contentBlocked` y `contentBlockReason` (migración
+      `20261201234952_execution_content_blocked`, escrita a mano con la base local apagada y
+      verificada contra `prisma migrate diff`). La ejecución queda COMPLETED.
+- [x] Panel: el mensaje se edita en el editor del workflow (pestaña de medios, sección de mensajes
+      al usuario); las métricas del workflow muestran cuántas ejecuciones se bloquearon.
+- [ ] Pendiente de decidir: mostrar la marca en el dashboard del cliente (lista de ejecuciones).
+- [ ] Grafos legacy (react, sequential, router, supervisor) no registran el bloqueo: su respuesta
+      queda vacía. Todos los workflows en producción usan pipeline.
 
 ## Fase 10 — Streaming (solo el panel interno, prioridad baja)
 

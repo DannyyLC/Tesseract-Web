@@ -1573,6 +1573,12 @@ model Execution {
   balanceAfter  Int? // Snapshot del balance después de la ejecución
   wasOverage    Boolean @default(false) // True si se ejecutó con balance negativo
 
+  // Bloqueo de seguridad del proveedor (p. ej. alguien pregunta por temas que cruzan un
+  // guardrail). No es un error: la ejecución queda COMPLETED, se cobra y el cliente recibe el
+  // mensaje que configuró el workflow. Ver docs/plans/router-proveedores-llm.md (Fase 9).
+  contentBlocked     Boolean @default(false)
+  contentBlockReason String? // el del proveedor: "refusal", "SAFETY", "PROHIBITED_CONTENT"…
+
   // Copia congelada de `Workflow.isInternal` al momento de crear esta ejecución. No es un
   // join: si el workflow se "publica" después (isInternal → false), esta fila sigue
   // reflejando lo que era cuando corrió, para que las stats del cliente no la desentierren

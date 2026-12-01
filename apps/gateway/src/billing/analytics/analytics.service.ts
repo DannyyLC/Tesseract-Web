@@ -67,6 +67,7 @@ interface WorkflowSummaryRawRow {
   executions: number;
   completed: number;
   failed: number;
+  blocked: number;
   charged: number;
   costUSD: number;
   creditsCharged: number;
@@ -988,6 +989,7 @@ export class AdminAnalyticsService {
       this.prisma.$queryRaw<WorkflowSummaryRawRow[]>`
         WITH ex AS (
           SELECT e.status::text AS status,
+                 e."contentBlocked" AS blocked,
                  e.cost::float AS cost,
                  e.credits AS credits,
                  ct.id IS NOT NULL AS charged,
@@ -1001,6 +1003,7 @@ export class AdminAnalyticsService {
         SELECT COUNT(*)::int AS executions,
                COUNT(*) FILTER (WHERE status = 'COMPLETED')::int AS completed,
                COUNT(*) FILTER (WHERE status IN ('FAILED', 'TIMEOUT'))::int AS failed,
+               COUNT(*) FILTER (WHERE blocked)::int AS blocked,
                COUNT(*) FILTER (WHERE charged)::int AS charged,
                COALESCE(SUM(cost), 0)::float AS "costUSD",
                COALESCE(SUM(credits), 0)::int AS "creditsCharged",
@@ -1140,6 +1143,7 @@ export class AdminAnalyticsService {
         executions,
         completed: Number(summary?.completed ?? 0),
         failed: Number(summary?.failed ?? 0),
+        blocked: Number(summary?.blocked ?? 0),
         charged: Number(summary?.charged ?? 0),
         successRate:
           executions > 0 ? round((Number(summary?.completed ?? 0) / executions) * 100, 2) : 0,

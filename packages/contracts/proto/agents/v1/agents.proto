@@ -150,6 +150,15 @@ message ExecutionMetadata {
   map<string, ModelUsage> usage_by_model          = 7;
   HumanHandoff            human_handoff_requested = 8;
   string                  variables_json          = 9;  // JSON string genérico: estado a persistir por el workflow
+  // El proveedor bloqueó una respuesta por seguridad en este turno. No es un error: el gateway
+  // contesta con el mensaje que configuró el workflow. Ausente = no hubo bloqueo.
+  ContentBlocked          content_blocked         = 10;
+}
+
+message ContentBlocked {
+  bool   blocked = 1;
+  string reason  = 2;  // el del proveedor: "refusal", "SAFETY", "PROHIBITED_CONTENT"…
+  string agent   = 3;  // agente cuya respuesta se bloqueó (el primero, si fueron varios)
 }
 
 // Tokens de un modelo en la ejecución, sumados sobre todas sus llamadas. Los cuatro

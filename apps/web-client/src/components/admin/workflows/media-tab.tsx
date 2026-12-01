@@ -137,7 +137,9 @@ export function MediaTab({ config, onChange }: Props) {
         <div className="space-y-2 pl-11 text-xs text-text-secondary">
           <p>{t('whatsappButtonsFormatIntro')}</p>
           <pre className="whitespace-pre-wrap rounded-lg bg-surface-secondary p-3 font-mono text-[11px] text-text-primary">
-            {'[[opciones: Agendar cita || Ver precios || Hablar con asesor]]\n[[opciones: Mantenimiento 20,000 km :: Incluye frenos || Afinación]]'}
+            {
+              '[[opciones: Agendar cita || Ver precios || Hablar con asesor]]\n[[opciones: Mantenimiento 20,000 km :: Incluye frenos || Afinación]]'
+            }
           </pre>
           <p>{t('whatsappButtonsFormatRules')}</p>
         </div>
@@ -165,6 +167,25 @@ export function MediaTab({ config, onChange }: Props) {
               />
             </div>
           ))}
+          <div>
+            <label className={labelClass}>
+              {t('messageContentBlocked')}{' '}
+              <span className="font-mono font-normal">(contentPolicy.blockedMessage)</span>
+            </label>
+            <input
+              className={inputClass}
+              value={config.contentPolicy?.blockedMessage ?? ''}
+              placeholder={t('defaultMessagePlaceholder')}
+              onChange={(e) =>
+                onChange(
+                  e.target.value === ''
+                    ? deleteAtPath(config, ['contentPolicy', 'blockedMessage'])
+                    : setAtPath(config, ['contentPolicy', 'blockedMessage'], e.target.value),
+                )
+              }
+            />
+            <p className="mt-1 text-xs text-text-secondary">{t('messageContentBlockedHint')}</p>
+          </div>
         </div>
       </details>
     </div>

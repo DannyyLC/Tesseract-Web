@@ -11,7 +11,7 @@ from typing import Any, Dict, List
 from langchain_core.messages import AIMessage, ToolMessage
 
 from core.context import TenantContext
-from core.llm import visible_text
+from core.llm import block_reason, visible_text
 from core.llm_errors import LLMCallError
 from core.prompts import apply_system_prompt, build_time_context
 from tools.scheduled_events import context_block_for as scheduled_events_context_block
@@ -318,6 +318,18 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
 
             content = visible_text(final_response)
 
+        # Bloqueo de seguridad del proveedor: no es un error. La respuesta viene sin texto y
+        # el gateway contesta con el mensaje que configuró el workflow.
+        blocked_reason = block_reason(final_response)
+        if blocked_reason:
+            logger.warning(
+                f"[{ctx.workflow_id}] Node '{node_id}' ({agent_name}): el proveedor bloqueó la "
+                f"respuesta ({blocked_reason})"
+            )
+            updates["content_blocked"] = [
+                {"node_id": node_id, "agent": agent_name, "reason": blocked_reason}
+            ]
+
         # ------------------------------------------------------------------
         # Procesar respuesta final: classification_pattern y output_variable
         # ------------------------------------------------------------------
@@ -405,9 +417,18 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
                         final_msg.response_metadata = final_response.response_metadata
 
                 updates["messages"] = preceding_messages + [final_msg]
-            elif preceding_messages:
-                # Solo hubo tool calls (sin texto final visible)
-                updates["messages"] = preceding_messages
+            else:
+                if preceding_messages:
+                    # Solo hubo tool calls (sin texto final visible)
+                    updates["messages"] = preceding_messages
+                # Sin mensaje final (respuesta vacía o bloqueada) su uso no viaja en `messages`,
+                # pero la llamada se cobró: va a internal_usage para no perderlo.
+                usage = getattr(final_response, "usage_metadata", None)
+                if usage:
+                    updates["internal_usage"] = [{
+                        "usage_metadata": usage,
+                        "response_metadata": getattr(final_response, "response_metadata", None),
+                    }]
 
         if variables_delta:
             updates["variables"] = variables_delta

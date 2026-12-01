@@ -168,6 +168,13 @@ def to_ai_message(response: Any, configured_model: str) -> AIMessage:
             # thinking, redacted_thinking…: se conservan (no son texto visible).
             blocks.append(raw)
 
+    stop_reason = getattr(response, "stop_reason", None)
+    refused = stop_reason == "refusal"
+    if refused:
+        # Lo que alcanzó a escribir antes de negarse no es una respuesta para el cliente.
+        blocks = [b for b in blocks if b.get("type") != "text"]
+        tool_calls = []
+
     return AIMessage(
         content=blocks,
         tool_calls=tool_calls,
@@ -179,8 +186,10 @@ def to_ai_message(response: Any, configured_model: str) -> AIMessage:
             "provider": PROVIDER,
             "provider_model": getattr(response, "model", None),
             "id": getattr(response, "id", None),
-            # `refusal` = bloqueo de seguridad; su tratamiento es la Fase 9.
-            "stop_reason": getattr(response, "stop_reason", None),
+            "stop_reason": stop_reason,
+            # Bloqueo de seguridad: no es un error (docs/plans/router-proveedores-llm.md, Fase 9).
+            "blocked": refused,
+            "block_reason": "refusal" if refused else None,
         },
     )
 

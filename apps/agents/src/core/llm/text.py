@@ -13,6 +13,19 @@ from typing import Any
 _HIDDEN_PHASES = {"commentary"}
 
 
+def block_reason(message: Any) -> str | None:
+    """Motivo del bloqueo de seguridad del proveedor, o None si la respuesta no se bloqueó.
+
+    Los conectores lo dejan en `response_metadata` (`blocked` y `block_reason`). Un bloqueo no
+    es un error: la respuesta no trae texto visible y el gateway contesta con el mensaje que
+    configuró el workflow (docs/plans/router-proveedores-llm.md, Fase 9).
+    """
+    metadata = getattr(message, "response_metadata", None) or {}
+    if not metadata.get("blocked"):
+        return None
+    return str(metadata.get("block_reason") or "blocked")
+
+
 def visible_text(message_or_content: Any) -> str:
     """Texto visible de un mensaje (o de su `content`).
 

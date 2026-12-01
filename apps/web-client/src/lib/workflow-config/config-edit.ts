@@ -68,6 +68,8 @@ export interface WorkflowConfig {
   };
   agents?: Record<string, AgentConfig>;
   mediaProcessing?: MediaProcessingConfig;
+  /** Qué responde el asistente cuando el proveedor bloquea una respuesta por seguridad. */
+  contentPolicy?: { blockedMessage?: string; [key: string]: unknown };
   [key: string]: unknown;
 }
 

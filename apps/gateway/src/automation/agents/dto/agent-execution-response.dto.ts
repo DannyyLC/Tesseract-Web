@@ -141,6 +141,20 @@ export class ExecutionMetadataDto {
   @IsOptional()
   @IsString()
   variables_json?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'El proveedor bloqueó una respuesta por seguridad en este turno. No es un error: el ' +
+      'gateway contesta con el mensaje configurado (contentPolicy.blockedMessage).',
+    example: { blocked: true, reason: 'refusal', agent: 'general' },
+  })
+  @IsOptional()
+  @IsObject()
+  content_blocked?: {
+    blocked: boolean;
+    reason: string;
+    agent: string;
+  };
 }
 
 export class AgentExecutionResponseDto {

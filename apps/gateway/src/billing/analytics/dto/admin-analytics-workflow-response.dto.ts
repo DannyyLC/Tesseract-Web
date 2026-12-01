@@ -50,6 +50,13 @@ export class AdminAnalyticsWorkflowKpisDto {
   @Expose()
   failed: number;
 
+  /**
+   * Ejecuciones en las que el proveedor bloqueó una respuesta por seguridad. Son COMPLETED (no
+   * son errores, se cobran) y también cuentan en `completed`.
+   */
+  @Expose()
+  blocked: number;
+
   /** Ejecuciones con transacción de créditos: son las únicas con tokens y costo por ejecución. */
   @Expose()
   charged: number;

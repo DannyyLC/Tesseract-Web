@@ -205,11 +205,16 @@ class TestRespuesta:
         assert reply.response_metadata["model_name"] == "claude-haiku-5-5"
         assert reply.response_metadata["provider_model"] == "claude-haiku-5-5-20260501"
 
-    def test_rechazo_queda_en_la_metadata(self):
-        reply = an.to_ai_message(message(stop_reason="refusal"), "x")
+    def test_rechazo_es_bloqueo_sin_texto(self):
+        """Lo que alcanzó a escribir antes de negarse no llega al cliente."""
+        reply = an.to_ai_message(message(TEXT("Claro, para eso"), stop_reason="refusal"), "x")
 
-        assert reply.response_metadata["stop_reason"] == "refusal"
+        assert reply.response_metadata["blocked"] is True
+        assert reply.response_metadata["block_reason"] == "refusal"
         assert visible_text(reply) == ""
+
+    def test_respuesta_normal_no_esta_bloqueada(self):
+        assert an.to_ai_message(message(TEXT("ok")), "x").response_metadata["blocked"] is False
 
 
 class TestLlamada:

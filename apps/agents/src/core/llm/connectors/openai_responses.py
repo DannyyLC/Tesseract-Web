@@ -178,7 +178,7 @@ def to_ai_message(response: Any, configured_model: str) -> AIMessage:
                     replayed["phase"] = phase
                 replay.append(replayed)
             if refusal:
-                # No es texto para el cliente. El tratamiento de un bloqueo es de la Fase 9.
+                # Bloqueo de seguridad: no es texto para el cliente (ver `block_reason`).
                 blocks.append({"type": "refusal", "refusal": refusal})
         elif kind == "function_call":
             replay.append(
@@ -219,6 +219,7 @@ def to_ai_message(response: Any, configured_model: str) -> AIMessage:
             logger.debug("Item de salida '%s' ignorado", kind)
 
     incomplete = getattr(response, "incomplete_details", None)
+    refused = any(b.get("type") == "refusal" for b in blocks)
     return AIMessage(
         content=blocks,
         tool_calls=tool_calls,
@@ -233,6 +234,9 @@ def to_ai_message(response: Any, configured_model: str) -> AIMessage:
             "id": getattr(response, "id", None),
             "status": getattr(response, "status", None),
             "incomplete_reason": getattr(incomplete, "reason", None) if incomplete else None,
+            # Bloqueo de seguridad: no es un error (docs/plans/router-proveedores-llm.md, Fase 9).
+            "blocked": refused,
+            "block_reason": "refusal" if refused else None,
         },
     )
 

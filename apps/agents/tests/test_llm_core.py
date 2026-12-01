@@ -369,3 +369,50 @@ class TestFallbackEntreProveedores:
                 "content": [{"type": "tool_result", "tool_use_id": "call_1", "content": "disponible"}],
             },
         ]
+
+
+class TestBloqueoDeContenido:
+    """Un bloqueo de seguridad no es un error: sin mensaje, con su uso y reportado."""
+
+    def _node(self, reply):
+        from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+
+        from core.context import TenantContext
+        from graphs.pipeline import make_agent_node
+
+        ctx = TenantContext(
+            tenant_id="t",
+            workflow_id="wf",
+            conversation_id="c",
+            user_type="internal",
+            user_id="u",
+            channel="dashboard",
+            timezone="UTC",
+            agents_config={"a": {"model": "gpt-6-luna", "provider": "openai", "system_prompt": "SP"}},
+            graph_config={},
+        )
+        with patch("tools.registry.get_llm", return_value=GenericFakeChatModel(messages=iter([reply]))):
+            return make_agent_node("n", "a", None, ctx, None)
+
+    def test_nodo_registra_el_bloqueo_sin_mensaje_y_con_su_uso(self):
+        reply = AIMessage(
+            content=[{"type": "refusal", "refusal": "No puedo ayudar con eso."}],
+            usage_metadata={"input_tokens": 30, "output_tokens": 8, "total_tokens": 38},
+            response_metadata={"model_name": "gpt-6-luna", "blocked": True, "block_reason": "refusal"},
+        )
+
+        update = self._node(reply)(
+            {"messages": [HumanMessage(content="hola")], "variables": {}, "execution_path": []}
+        )
+
+        assert update["content_blocked"] == [{"node_id": "n", "agent": "a", "reason": "refusal"}]
+        assert "messages" not in update
+        # La llamada se cobró: su uso no se pierde.
+        assert update["internal_usage"][0]["usage_metadata"]["input_tokens"] == 30
+
+    def test_sin_bloqueo_no_hay_marca(self):
+        update = self._node(AIMessage(content="Hola"))(
+            {"messages": [HumanMessage(content="hola")], "variables": {}, "execution_path": []}
+        )
+
+        assert "content_blocked" not in update

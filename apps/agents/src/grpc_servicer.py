@@ -158,6 +158,15 @@ def _filter_persistent_variables(variables: dict, ctx) -> str:
     return json.dumps(persisted)
 
 
+def _first_block(state: dict) -> dict | None:
+    """El primer bloqueo de seguridad del turno ({agent, reason}), o None."""
+    blocks = state.get("content_blocked") or []
+    if not blocks:
+        return None
+    first = blocks[0]
+    return {"agent": first.get("agent", ""), "reason": first.get("reason", "")}
+
+
 def _build_execution_metadata(
     execution_time_ms: int,
     graph_type: str,
@@ -165,6 +174,7 @@ def _build_execution_metadata(
     usage_by_model: dict,
     human_handoff: dict | None,
     variables_json: str = "{}",
+    content_blocked: dict | None = None,
 ) -> agents_pb2.ExecutionMetadata:
     total_input, total_output = execution_totals(usage_by_model)
 
@@ -195,6 +205,15 @@ def _build_execution_metadata(
         usage_by_model=model_usage_proto,
         human_handoff_requested=handoff_proto,
         variables_json=variables_json,
+        content_blocked=(
+            agents_pb2.ContentBlocked(
+                blocked=True,
+                reason=content_blocked.get("reason", ""),
+                agent=content_blocked.get("agent", ""),
+            )
+            if content_blocked
+            else None
+        ),
     )
 
 
@@ -304,6 +323,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
                 usage_by_model=usage_by_model,
                 human_handoff=human_handoff,
                 variables_json=_filter_persistent_variables(result.get("variables", {}), ctx),
+                content_blocked=_first_block(result),
             )
 
             return agents_pb2.AgentExecutionResponse(
@@ -332,6 +352,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
 
         human_handoff: dict | None = None
         final_variables: dict = {}
+        content_blocked: dict | None = None
 
         try:
             pydantic_req = _proto_to_pydantic_request(request)
@@ -364,6 +385,8 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
                         output = event.get("data", {}).get("output")
                         if isinstance(output, dict) and "variables" in output:
                             final_variables = output["variables"]
+                        if isinstance(output, dict):
+                            content_blocked = _first_block(output)
 
                 if event_type == "on_chat_model_stream":
                     # Las llamadas LLM de especialistas en modo paralelo van marcadas
@@ -436,6 +459,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
                     "usage_by_model": usage_by_model,
                     "human_handoff_requested": human_handoff,
                     "variables_json": _filter_persistent_variables(final_variables, ctx),
+                    "content_blocked": content_blocked,
                 }),
             )
             yield agents_pb2.AgentStreamEvent(type="end", content="")

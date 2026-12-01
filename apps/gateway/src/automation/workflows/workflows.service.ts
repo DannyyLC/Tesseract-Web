@@ -91,6 +91,7 @@ import { assertMaxTokensWithinCategory } from './category-token-ceiling';
 import { selectMessagesToArchive } from './compaction-window';
 import { collectConfiguredModels, resolveContextWindowBudget } from './context-window-budget';
 import { withModelCatalog } from './agent-model-catalog';
+import { resolveContentBlockedMessage } from './content-policy';
 import type { ConnectorModelInfo } from '../llm-models/llm-models.service';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { UpdateWorkflowDto } from './dto/update-workflow.dto';
@@ -1299,6 +1300,28 @@ export class WorkflowsService {
       this.logger.debug(`Llamando al AgentsService`);
       const agentResponse = await this.agentsService.execute(payload);
 
+      // Bloqueo de seguridad del proveedor: no es un error. Si no quedó ninguna respuesta, el
+      // cliente recibe el mensaje que configuró el workflow; se guarda y se cobra como cualquier
+      // turno (ver content-policy.ts).
+      const contentBlocked = agentResponse.metadata?.content_blocked;
+      if (contentBlocked?.blocked) {
+        this.logger.warn(
+          `Ejecución ${execution.id}: el proveedor bloqueó la respuesta del agente ` +
+            `"${contentBlocked.agent}" (${contentBlocked.reason})`,
+        );
+        const hasAnswer = (agentResponse.messages ?? []).some(
+          (m) => m.role?.toUpperCase() === ChatRole.ASSISTANT && m.content?.trim(),
+        );
+        if (!hasAnswer) {
+          agentResponse.messages = [
+            {
+              role: 'assistant',
+              content: resolveContentBlockedMessage(workflow.config),
+            },
+          ];
+        }
+      }
+
       // 6. GUARDAR SOLO EL ÚLTIMO MENSAJE (RESPUESTA DEL ASISTENTE)
       const messages = agentResponse.messages || [];
       const lastMessage = messages[messages.length - 1]; // Último mensaje = respuesta del asistente
@@ -1445,6 +1468,10 @@ export class WorkflowsService {
       const updates: Promise<unknown>[] = [
         // Update execution: TODOS los campos en 1 query (evita race condition)
         this.executionsService.updateStatus(execution.id, ExecutionStatus.COMPLETED, {
+          ...(contentBlocked?.blocked && {
+            contentBlocked: true,
+            contentBlockReason: contentBlocked.reason,
+          }),
           result: {
             ...agentResponse,
             // Descartada: los consumidores leen `messages`, así que se vacía para que nadie
@@ -1868,6 +1895,13 @@ export class WorkflowsService {
         assistantMessageBuilder += toText(event.content);
       } else if (event.type === 'metadata') {
         metadataEvent = event.metadata ? JSON.parse(event.metadata) : null;
+        // Bloqueo de seguridad sin respuesta: el mensaje configurado sale como la respuesta
+        // (llega antes del cierre, así que se guarda y se cobra igual que en `execute`).
+        if (metadataEvent?.content_blocked?.blocked && !assistantMessageBuilder.trim()) {
+          const blockedMessage = resolveContentBlockedMessage(workflow.config);
+          clientStream.write(`data: ${JSON.stringify(blockedMessage)}\n\n`);
+          assistantMessageBuilder = blockedMessage;
+        }
       } else if (event.type === 'error') {
         agentErrorContent =
           typeof event.content === 'string' ? event.content : JSON.stringify(event.content);
@@ -1995,6 +2029,10 @@ export class WorkflowsService {
               cost: costUSD,
               tokensUsed: totalTokens,
               ...(agentErrorContent ? { error: agentErrorContent } : {}),
+              ...(metadataEvent?.content_blocked?.blocked && {
+                contentBlocked: true,
+                contentBlockReason: metadataEvent.content_blocked.reason,
+              }),
             },
           );
 
