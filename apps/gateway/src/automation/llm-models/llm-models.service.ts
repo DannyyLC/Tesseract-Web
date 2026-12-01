@@ -22,6 +22,12 @@ import {
 } from './dto';
 import { toAllowedParams } from './model-capabilities';
 
+/** Lo que el motor necesita del catálogo para construir un modelo. */
+export interface ConnectorModelInfo {
+  provider: string;
+  maxOutputTokens: number;
+}
+
 @Injectable()
 export class LlmModelsService {
   private readonly logger = new Logger(LlmModelsService.name);
@@ -181,19 +187,25 @@ export class LlmModelsService {
   }
 
   /**
-   * Proveedor de varios modelos, en una sola consulta. El motor elige el conector con este
-   * dato (ver docs/plans/router-proveedores-llm.md). Misma resolución de vigencia y mismo
-   * trato de los ausentes que `getContextWindows`.
+   * Lo que el motor necesita del catálogo para construir cada modelo: el proveedor (elige el
+   * conector) y el tope de salida (default cuando el agente no define `max_tokens`). Ver
+   * docs/plans/router-proveedores-llm.md. Misma resolución de vigencia y mismo trato de los
+   * ausentes que `getContextWindows`.
    */
-  async getProviders(modelNames: string[]): Promise<Map<string, string>> {
+  async getConnectorInfo(modelNames: string[]): Promise<Map<string, ConnectorModelInfo>> {
     const rows = await this.currentRows(modelNames);
-    return new Map(Array.from(rows, ([name, row]) => [name, row.provider]));
+    return new Map(
+      Array.from(rows, ([name, row]) => [
+        name,
+        { provider: row.provider, maxOutputTokens: row.maxOutputTokens },
+      ]),
+    );
   }
 
   /** Fila vigente de cada modelo pedido (solo los campos que leen los métodos de arriba). */
   private async currentRows(
     modelNames: string[],
-  ): Promise<Map<string, { contextWindow: number; provider: string }>> {
+  ): Promise<Map<string, { contextWindow: number } & ConnectorModelInfo>> {
     if (modelNames.length === 0) return new Map();
 
     const now = new Date();
@@ -204,16 +216,20 @@ export class LlmModelsService {
         effectiveFrom: { lte: now },
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }],
       },
-      select: { modelName: true, contextWindow: true, provider: true },
+      select: { modelName: true, contextWindow: true, provider: true, maxOutputTokens: true },
       orderBy: { effectiveFrom: 'desc' },
     });
 
     // El orden descendente deja primero la fila vigente de cada modelo; las versiones
     // viejas que sigan dentro de su rango no deben pisarla.
-    const current = new Map<string, { contextWindow: number; provider: string }>();
+    const current = new Map<string, { contextWindow: number } & ConnectorModelInfo>();
     for (const row of rows) {
       if (!current.has(row.modelName)) {
-        current.set(row.modelName, { contextWindow: row.contextWindow, provider: row.provider });
+        current.set(row.modelName, {
+          contextWindow: row.contextWindow,
+          provider: row.provider,
+          maxOutputTokens: row.maxOutputTokens,
+        });
       }
     }
 

@@ -1,13 +1,15 @@
 /**
- * Proveedor de cada modelo en la config de agentes que viaja al motor.
+ * Datos del catálogo que viajan al motor en la config de cada agente.
  *
  * El motor elige el conector (OpenAI, Anthropic, Google) por el proveedor que le manda el
  * gateway, sacado del catálogo (`llm_models.provider`), en lugar de adivinarlo por el nombre
- * del modelo. Ver docs/plans/router-proveedores-llm.md (Fase 1).
+ * del modelo; y usa el tope de salida del catálogo cuando el agente no define `max_tokens`.
+ * Ver docs/plans/router-proveedores-llm.md (fases 1 y 4).
  *
  * Aditivo: `model` y `fallbacks` siguen viajando igual para el motor anterior. Un modelo que
- * no resuelve en el catálogo va con proveedor vacío; el motor decide qué hacer con eso.
+ * no resuelve en el catálogo va con proveedor vacío y tope 0; el motor decide qué hacer.
  */
+import type { ConnectorModelInfo } from '../llm-models/llm-models.service';
 
 /** Lo único que este módulo lee de cada agente de la config (JSON libre del workflow). */
 interface AgentModelFields {
@@ -18,15 +20,16 @@ interface AgentModelFields {
 export interface FallbackModelWire {
   model: string;
   provider: string;
+  max_output_tokens: number;
 }
 
 /**
- * Copia de `agentsConfig` con `provider` y `fallback_models` en cada agente.
- * No modifica la entrada. Lo que no tenga la forma esperada se deja como está.
+ * Copia de `agentsConfig` con `provider`, `max_output_tokens` y `fallback_models` en cada
+ * agente. No modifica la entrada. Lo que no tenga la forma esperada se deja como está.
  */
-export function withProviders(
+export function withModelCatalog(
   agentsConfig: Record<string, unknown>,
-  providers: ReadonlyMap<string, string>,
+  catalog: ReadonlyMap<string, ConnectorModelInfo>,
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {};
 
@@ -37,16 +40,23 @@ export function withProviders(
     }
 
     const { model, fallbacks } = agentConfig as AgentModelFields;
+    const info = typeof model === 'string' ? catalog.get(model) : undefined;
     const fallbackNames = Array.isArray(fallbacks)
       ? fallbacks.filter((f): f is string => typeof f === 'string' && f !== '')
       : [];
 
     result[agentName] = {
       ...agentConfig,
-      provider: typeof model === 'string' ? (providers.get(model) ?? '') : '',
-      fallback_models: fallbackNames.map(
-        (name): FallbackModelWire => ({ model: name, provider: providers.get(name) ?? '' }),
-      ),
+      provider: info?.provider ?? '',
+      max_output_tokens: info?.maxOutputTokens ?? 0,
+      fallback_models: fallbackNames.map((name): FallbackModelWire => {
+        const fallback = catalog.get(name);
+        return {
+          model: name,
+          provider: fallback?.provider ?? '',
+          max_output_tokens: fallback?.maxOutputTokens ?? 0,
+        };
+      }),
     };
   }
 

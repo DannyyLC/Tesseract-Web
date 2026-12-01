@@ -93,8 +93,14 @@ def _agent_config_to_dict(cfg: agents_pb2.AgentConfig) -> dict:
         "model_params": _parse_json(cfg.model_params_json, dict),
         "signal_tools": _parse_json(cfg.signal_tools_json, list),
         "provider": cfg.provider or None,
+        "max_output_tokens": cfg.max_output_tokens or None,
         "fallback_models": [
-            {"model": f.model, "provider": f.provider or None} for f in cfg.fallback_models
+            {
+                "model": f.model,
+                "provider": f.provider or None,
+                "max_output_tokens": f.max_output_tokens or None,
+            }
+            for f in cfg.fallback_models
         ],
         "provider_params": _provider_params_to_dict(cfg),
     }

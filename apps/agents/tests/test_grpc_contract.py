@@ -26,6 +26,7 @@ class TestAgentConfigProveedor:
         cfg = _agent_config_to_dict(config(fallbacks=["claude-haiku-5-5"]))
 
         assert cfg["provider"] is None
+        assert cfg["max_output_tokens"] is None
         assert cfg["fallback_models"] == []
         assert cfg["provider_params"] == {}
         # Lo de siempre sigue llegando igual.
@@ -43,14 +44,30 @@ class TestAgentConfigProveedor:
         )
 
         assert cfg["provider"] == "openai"
-        assert cfg["fallback_models"] == [{"model": "claude-haiku-5-5", "provider": "anthropic"}]
+        assert cfg["fallback_models"] == [
+            {"model": "claude-haiku-5-5", "provider": "anthropic", "max_output_tokens": None}
+        ]
 
     def test_fallback_sin_proveedor_queda_en_none(self):
         cfg = _agent_config_to_dict(
             config(provider="openai", fallback_models=[agents_pb2.FallbackModel(model="x")])
         )
 
-        assert cfg["fallback_models"] == [{"model": "x", "provider": None}]
+        assert cfg["fallback_models"] == [{"model": "x", "provider": None, "max_output_tokens": None}]
+
+    def test_tope_de_salida_del_catalogo(self):
+        cfg = _agent_config_to_dict(
+            config(
+                provider="anthropic",
+                max_output_tokens=128000,
+                fallback_models=[
+                    agents_pb2.FallbackModel(model="y", provider="openai", max_output_tokens=64000)
+                ],
+            )
+        )
+
+        assert cfg["max_output_tokens"] == 128000
+        assert cfg["fallback_models"][0]["max_output_tokens"] == 64000
 
 
 class TestProviderParams:

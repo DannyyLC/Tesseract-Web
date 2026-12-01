@@ -83,7 +83,7 @@ class TestEdgeOutputPorts:
             tenant_id="t", workflow_id="wf", conversation_id="c",
             user_type="internal", user_id="u", channel="dashboard",
             graph_config=graph_config,
-            agents_config={"a": {"model": "m", "system_prompt": "x"}},
+            agents_config={"a": {"model": "m", "provider": "openai", "system_prompt": "x"}},
         )
         with patch("tools.registry.get_llm", return_value=FakeLLM()):
             graph = create_pipeline_agent(ctx)

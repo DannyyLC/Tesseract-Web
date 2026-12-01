@@ -59,6 +59,7 @@ from langchain_core.messages import (  # noqa: E402
 from langchain_core.tools import tool  # noqa: E402
 
 from core.context import TenantContext  # noqa: E402
+from core.llm import visible_text  # noqa: E402
 from tools import registry  # noqa: E402
 
 MAX_TOOL_ITERATIONS = 4
@@ -120,29 +121,6 @@ TOOLS = [consultar_inventario]
 # ── Medición ──────────────────────────────────────────────────────────────────
 
 
-def visible_text(message: BaseMessage) -> str:
-    """Texto que vería el cliente.
-
-    `content` puede ser str (LiteLLM) o lista de bloques (clientes nativos). Se excluyen el
-    preámbulo (`phase: commentary`), el razonamiento y lo que no sea texto. En la Fase 4 esto
-    se reemplaza por `core.llm.visible_text`, la regla del motor.
-    """
-    content = message.content
-    if isinstance(content, str):
-        return content.strip()
-    parts = []
-    for block in content or []:
-        if isinstance(block, str):
-            parts.append(block)
-        elif (
-            isinstance(block, dict)
-            and block.get("type") == "text"
-            and block.get("phase") != "commentary"
-        ):
-            parts.append(block.get("text", ""))
-    return "".join(parts).strip()
-
-
 def is_duplicated(text: str) -> bool:
     lines = [line.strip() for line in text.splitlines() if len(line.strip()) >= 20]
     for i, a in enumerate(lines):
@@ -186,7 +164,7 @@ async def run_turn(runnable, messages: list[BaseMessage]) -> TurnResult:
         messages.append(reply)
 
         if not reply.tool_calls:
-            result.text = visible_text(reply)
+            result.text = visible_text(reply).strip()
             return result
 
         result.tool_called = True

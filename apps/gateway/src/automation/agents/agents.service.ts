@@ -175,7 +175,7 @@ export class AgentsService implements OnModuleInit {
     // `optional` queda ausente.
     //
     // model_params además viaja tipado en el oneof `provider_params`, bajo el proveedor del
-    // modelo (`provider`, que puso `withProviders`): solo lo que el contrato del proveedor
+    // modelo (`provider`, que puso `withModelCatalog`): solo lo que el contrato del proveedor
     // declara. model_params_json se sigue mandando para el motor anterior.
     const agentsConfig: Record<string, unknown> = {};
     for (const [agentName, cfg] of Object.entries(request.agents_config ?? {})) {

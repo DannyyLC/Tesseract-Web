@@ -275,27 +275,37 @@ describe('LlmModelsService', () => {
     });
   });
 
-  describe('getProviders', () => {
-    it('toma el proveedor de la fila vigente de cada modelo', async () => {
+  describe('getConnectorInfo', () => {
+    it('toma proveedor y tope de salida de la fila vigente de cada modelo', async () => {
       // Orden desc por effectiveFrom: la primera fila de cada modelo es la vigente.
       mockPrismaService.llmModel.findMany.mockResolvedValue([
-        { modelName: 'gpt-6-luna', contextWindow: 1050000, provider: 'openai' },
-        { modelName: 'claude-haiku-5-5', contextWindow: 1000000, provider: 'anthropic' },
-        { modelName: 'gpt-6-luna', contextWindow: 400000, provider: 'viejo' },
+        {
+          modelName: 'gpt-6-luna',
+          contextWindow: 1050000,
+          provider: 'openai',
+          maxOutputTokens: 128000,
+        },
+        {
+          modelName: 'claude-haiku-5-5',
+          contextWindow: 1000000,
+          provider: 'anthropic',
+          maxOutputTokens: 128000,
+        },
+        { modelName: 'gpt-6-luna', contextWindow: 400000, provider: 'viejo', maxOutputTokens: 1 },
       ]);
 
-      const providers = await service.getProviders(['gpt-6-luna', 'claude-haiku-5-5', 'x']);
+      const info = await service.getConnectorInfo(['gpt-6-luna', 'claude-haiku-5-5', 'x']);
 
-      expect(providers).toEqual(
+      expect(info).toEqual(
         new Map([
-          ['gpt-6-luna', 'openai'],
-          ['claude-haiku-5-5', 'anthropic'],
+          ['gpt-6-luna', { provider: 'openai', maxOutputTokens: 128000 }],
+          ['claude-haiku-5-5', { provider: 'anthropic', maxOutputTokens: 128000 }],
         ]),
       );
     });
 
     it('sin modelos no consulta la base', async () => {
-      await expect(service.getProviders([])).resolves.toEqual(new Map());
+      await expect(service.getConnectorInfo([])).resolves.toEqual(new Map());
       expect(mockPrismaService.llmModel.findMany).not.toHaveBeenCalled();
     });
   });

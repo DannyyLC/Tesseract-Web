@@ -86,7 +86,9 @@ describe('WorkflowsService', () => {
     // Devuelve un array (CostCalculation[]) como el servicio real; antes
     // devolvia un numero y el codigo logueaba "calculations is not iterable".
     calculateCostBatch: jest.fn().mockResolvedValue([]),
-    getProviders: jest.fn().mockResolvedValue(new Map([['gpt-4o', 'openai']])),
+    getConnectorInfo: jest
+      .fn()
+      .mockResolvedValue(new Map([['gpt-4o', { provider: 'openai', maxOutputTokens: 16384 }]])),
   };
   const mockConversationsService = {
     findOrCreateConversation: jest.fn(),
@@ -678,7 +680,8 @@ describe('WorkflowsService', () => {
           model: 'gpt-4o',
           fallbacks: ['fuera-del-catalogo'],
           provider: 'openai',
-          fallback_models: [{ model: 'fuera-del-catalogo', provider: '' }],
+          max_output_tokens: 16384,
+          fallback_models: [{ model: 'fuera-del-catalogo', provider: '', max_output_tokens: 0 }],
         });
       });
 

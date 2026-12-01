@@ -51,6 +51,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from typing_extensions import TypedDict
 
 from core.context import TenantContext
+from core.llm import visible_text
 from core.prompts import build_time_context
 from core.llm_errors import LLMCallError
 from tools.registry import chain_fallbacks, get_llm, load_tools
@@ -127,7 +128,7 @@ def _make_classifier_node(classifier_agent: str, valid_intents: list[str], ctx: 
 
         try:
             response = llm.invoke(messages)
-            detected_intent = response.content.strip().lower()
+            detected_intent = visible_text(response).strip().lower()
 
             # Verificar si la intent es válida
             if detected_intent not in valid_intents:

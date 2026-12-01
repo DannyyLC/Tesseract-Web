@@ -125,7 +125,7 @@ class TestFallbackChain:
 
     def test_with_fallbacks_returns_a_fallback_runnable(self):
         ctx = make_ctx({"default": {"model": "gpt-6-luna", "fallbacks": ["gpt-5.6-luna"]}})
-        with patch.object(registry, "_build_chat_model", return_value=FakeListChatModel(responses=["fb"])):
+        with patch.object(registry, "build_chat_model", return_value=FakeListChatModel(responses=["fb"])):
             runnable = registry.chain_fallbacks(ctx, "default", BrokenChatModel(responses=["x"]))
 
         assert isinstance(runnable, RunnableWithFallbacks)
@@ -134,7 +134,7 @@ class TestFallbackChain:
     def test_tools_are_bound_on_every_link(self):
         ctx = make_ctx({"default": {"model": "gpt-6-luna", "fallbacks": ["gpt-5.6-luna"]}})
         primary, fallback = Mock(), Mock()
-        with patch.object(registry, "_build_chat_model", return_value=fallback):
+        with patch.object(registry, "build_chat_model", return_value=fallback):
             registry.chain_fallbacks(ctx, "default", primary, tools=["t"])
 
         primary.bind_tools.assert_called_once_with(["t"])
@@ -161,7 +161,7 @@ class TestAgentNodeFailure:
             "model": "gpt-6-luna", "system_prompt": "SP", "fallbacks": ["gpt-5.6-luna"],
         }})
         with patch("tools.registry.get_llm", return_value=BrokenChatModel(responses=["x"])), \
-             patch.object(registry, "_build_chat_model",
+             patch.object(registry, "build_chat_model",
                           return_value=FakeListChatModel(responses=["Claro. [ROUTE:ventas]"])):
             node = make_agent_node("router", "router", "intent", ctx, r"\[ROUTE:(\w+)\]")
 
@@ -178,7 +178,7 @@ class TestSynthesizerFallback:
             "model": "gpt-6-luna", "system_prompt": "SP", "fallbacks": ["gpt-5.6-luna"],
         }})
         with patch("tools.registry.get_llm", return_value=BrokenChatModel(responses=["x"])), \
-             patch.object(registry, "_build_chat_model",
+             patch.object(registry, "build_chat_model",
                           return_value=FakeListChatModel(responses=["síntesis del fallback"])):
             node = make_synthesizer_node("synth", "synthesizer", {}, ctx)
 

@@ -84,11 +84,16 @@ message AgentConfig {
     AnthropicParams anthropic = 14;
     GoogleParams    google    = 15;
   }
+
+  // Tope de salida del modelo en el catálogo (`llm_models.maxOutputTokens`). Default de los
+  // proveedores que exigen uno (Anthropic) cuando el agente no define `max_tokens`. 0 = no vino.
+  int32 max_output_tokens = 16;
 }
 
 message FallbackModel {
-  string model    = 1;
-  string provider = 2;
+  string model             = 1;
+  string provider          = 2;
+  int32  max_output_tokens = 3;  // como AgentConfig.max_output_tokens
 }
 
 // OpenAI, Responses API.

@@ -37,7 +37,8 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [x] Fase 1 (contrato gRPC) implementada en la rama.
 - [x] Fase 2 (validación y descubrimiento) implementada en la rama.
 - [ ] Fase 3: script listo; falta la línea base (ver Fase 3).
-- [ ] Fase 4 en adelante.
+- [x] Fase 4 (núcleo del motor) implementada en la rama.
+- [ ] Fase 5 en adelante.
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -252,28 +253,39 @@ Notas:
 
 ## Fase 4 — Núcleo del motor (`apps/agents/src/core/llm/`)
 
-- [ ] Resolución del proveedor en el router: el `provider` del gateway; si viene vacío (gateway
-      viejo), inferir por prefijo (`gpt-`/`o` → openai, `claude-` → anthropic, `gemini-` → google)
-      con error explícito si no se reconoce.
-- [ ] Interfaz común del conector y `router.py`; `tools/registry.py` (`get_llm`,
-      `_build_chat_model`, `get_fallback_llms`, `chain_fallbacks`) pasa a usar el router.
-- [ ] `visible_text()` y adaptar los puntos que hoy asumen `content: str`:
-      `graphs/pipeline/nodes/agent.py` (texto visible, `classification_pattern`, `output_variable`),
-      `core/message_utils.py` (`convert_langchain_messages_to_dict`: un `AIMessage` con tool calls y
-      solo preámbulo no sale como mensaje), `graphs/sequential_agent.py`, `graphs/router_agent.py`,
-      `graphs/supervisor_agent.py`, `graphs/pipeline/nodes/synthesizer.py` y los
-      `specialist_outputs` de las ramas paralelas. El `AIMessage` original se conserva dentro del
-      loop; al historial y a la salida solo va el texto visible.
-- [ ] Historial entre turnos: de la base vuelve texto plano; cada conector lo marca como respuesta
-      final según su proveedor (en OpenAI, `phase: "final_answer"`).
-- [ ] Fallbacks entre proveedores: antes de cruzar de proveedor, el historial del loop se normaliza
-      a texto + tool calls en formato interno, sin bloques propios del proveedor anterior. Probar con
-      el principal forzado a fallar (llave inválida).
-- [ ] `UsageAccumulator` (`core/usage.py`): acumula los cuatro números por modelo configurado y
-      actualiza su docstring (el límite de la caché deja de existir).
-- [ ] Mapeo de comunes por conector, con pruebas unitarias: `temperature` (solo si viene),
-      `max_tokens`, `timeout`, `max_retries` (reintentos propios, no los del SDK duplicados),
-      `api_base`.
+- [x] `providers.py` — `resolve_provider`: el `provider` del gateway; si viene vacío (gateway
+      viejo), se deduce por prefijo (`gpt-`/`chatgpt-`/`o\d` → openai, `claude-` → anthropic,
+      `gemini-` → google). Error explícito si no se reconoce o si el proveedor no tiene conector.
+- [x] `spec.py` — `ModelSpec` y `specs_for_agent`: modelo principal y fallbacks ya resueltos.
+      Parámetros: `provider_params` o, con gateway viejo, `model_params`. Un fallback del mismo
+      proveedor hereda los parámetros; uno de otro proveedor usa los defaults del suyo.
+- [x] `router.py` — `build_chat_model(spec)` elige el conector. **Por ahora los tres proveedores
+      van al conector provisional `connectors/litellm.py`**, que es el `_build_chat_model` de
+      antes sin cambios. Cada fase 5 a 7 reemplaza una entrada; la Fase 11 lo borra.
+- [x] `tools/registry.py` (`get_llm`, `get_fallback_llms`) usa el router.
+- [x] `text.py` — `visible_text`: único lugar que decide qué texto ve el cliente (excluye
+      `phase: commentary`, razonamiento y bloques que no son texto). Lo usan el nodo agente
+      (respuesta, `classification_pattern`, `output_variable`, specialist outputs), los grafos
+      legacy (sequential, router, supervisor), `message_utils` y `contract_models.py`.
+- [x] `message_utils.convert_langchain_messages_to_dict`: un `AIMessage` con tool calls ya no
+      sale como mensaje al cliente. **Cambio de comportamiento:** hasta ahora el gateway enviaba
+      todos los mensajes del asistente del turno, así que el texto que acompaña a una tool call
+      (p. ej. "déjame revisar…" de Claude) llegaba al cliente como mensaje aparte.
+- [x] `UsageAccumulator`: cuatro contadores disjuntos (entrada sin caché, caché leída, caché
+      escrita, salida) a partir de `input_token_details`. Con LiteLLM la caché queda en 0.
+- [x] Tope de salida del catálogo al motor: `AgentConfig.max_output_tokens = 16` y
+      `FallbackModel.max_output_tokens = 3`; el gateway los llena (`getConnectorInfo` +
+      `withModelCatalog`). El conector provisional no lo usa (no cambia producción).
+- [x] Contrato de los conectores documentado en `core/llm/connectors/__init__.py`: entrada de
+      mensajes ajenos (solo texto visible + tool calls, así un fallback entre proveedores no recibe
+      formatos que no entiende), salida, uso, `model_name` = nombre del catálogo, parámetros,
+      reintentos y errores.
+- [x] Pruebas: `tests/test_llm_core.py` (incluye el nodo agente con respuesta en bloques).
+      Corrida real con `contract_models.py` por el router: OpenAI sin observaciones.
+
+Pasan a las fases de cada conector (5 a 7), porque dependen del formato de cada API: marcar el
+historial como `final_answer`, conservar los bloques propios dentro del loop, el mapeo de los
+parámetros comunes con sus pruebas y la prueba de un fallback entre proveedores forzado.
 
 ## Fase 5 — Conector OpenAI (Responses API)
 

@@ -54,6 +54,7 @@ from langchain_core.messages import SystemMessage
 from typing_extensions import TypedDict
 
 from core.context import TenantContext
+from core.llm import visible_text
 from core.prompts import build_time_context
 from core.llm_errors import LLMCallError
 from tools.registry import chain_fallbacks, get_llm
@@ -148,14 +149,14 @@ def _make_step_node(step_index: int, agent_name: str, output_variable: str | Non
         # Guardar en variables si se configuró output_variable
         if output_variable:
             variables = dict(state.get("variables", {}))
-            variables[output_variable] = response.content.strip()
+            variables[output_variable] = visible_text(response).strip()
             updates["variables"] = variables
             # Sin el valor: es la respuesta del agente, derivada de la conversación del
             # cliente, y acaba en Cloud Logging. Qué variable se pobló y cuánto midió
             # basta para seguir el flujo; el contenido está en la ejecución.
             logger.info(
                 f"[{ctx.workflow_id}] Step {step_index} stored response in "
-                f"variables.{output_variable} ({len(response.content.strip())} chars)"
+                f"variables.{output_variable} ({len(visible_text(response).strip())} chars)"
             )
 
         return updates

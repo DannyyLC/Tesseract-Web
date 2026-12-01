@@ -11,6 +11,7 @@ from typing import Any, Dict, List
 from langchain_core.messages import AIMessage, ToolMessage
 
 from core.context import TenantContext
+from core.llm import visible_text
 from core.llm_errors import LLMCallError
 from core.prompts import apply_system_prompt, build_time_context
 from tools.scheduled_events import context_block_for as scheduled_events_context_block
@@ -222,7 +223,7 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
                 if not getattr(response, "tool_calls", None):
                     # Respuesta final de texto — salir del loop
                     final_response = response
-                    content = response.content
+                    content = visible_text(response)
                     break
 
                 # LLM quiere llamar tools: ejecutar y continuar
@@ -296,7 +297,7 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
                 )
                 try:
                     final_response = invoke_llm(llm, current_messages)
-                    content = final_response.content
+                    content = visible_text(final_response)
                 except Exception as e:
                     logger.error(
                         f"[{ctx.workflow_id}] Node '{node_id}' final LLM error: {e}", exc_info=True
@@ -315,7 +316,7 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
                 logger.error(f"[{ctx.workflow_id}] Node '{node_id}' LLM error: {e}", exc_info=True)
                 raise LLMCallError(agent_name, node_id, e) from e
 
-            content = final_response.content
+            content = visible_text(final_response)
 
         # ------------------------------------------------------------------
         # Procesar respuesta final: classification_pattern y output_variable
@@ -391,7 +392,9 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
             # preceding_messages contiene los AIMessage(tool_calls) + ToolMessages intermedios.
             # El mensaje final solo se agrega si tiene contenido visible tras limpiar el tag.
             if content:
-                if content == final_response.content:
+                # Se reusa el original solo si ya era exactamente ese texto: con bloques (preámbulo,
+                # razonamiento) o con el tag del router quitado, se arma un mensaje limpio.
+                if isinstance(final_response.content, str) and content == final_response.content:
                     final_msg = final_response
                 else:
                     # Mensaje limpio, preservando metadata de tokens para el accounting del servicer

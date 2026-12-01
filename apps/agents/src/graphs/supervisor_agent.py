@@ -62,6 +62,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from typing_extensions import TypedDict
 
 from core.context import TenantContext
+from core.llm import visible_text
 from core.prompts import build_time_context
 from core.llm_errors import LLMCallError
 from tools.registry import chain_fallbacks, get_llm, load_tools
@@ -227,7 +228,7 @@ def _make_supervisor_node(supervisor_agent: str, worker_names: List[str], ctx: T
 
         try:
             response = llm.invoke(messages)
-            decision = _parse_supervisor_decision(response.content, worker_names, ctx.workflow_id)
+            decision = _parse_supervisor_decision(visible_text(response), worker_names, ctx.workflow_id)
         except Exception as e:
             logger.error(
                 f"[{ctx.workflow_id}] Supervisor LLM error: {e}. Forcing FINISH.",

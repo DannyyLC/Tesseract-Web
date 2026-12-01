@@ -7,6 +7,8 @@ import json
 import logging
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 
+from core.llm import visible_text
+
 logger = logging.getLogger(__name__)
 
 
@@ -37,8 +39,12 @@ def convert_langchain_messages_to_dict(messages: list) -> list[dict]:
             role = "user"
             content = msg.content if hasattr(msg, "content") else str(msg)
         elif msg_type == "AIMessage":
+            # Un AIMessage que pidió tools es un paso intermedio: su texto, si trae, es un
+            # preámbulo ("déjame revisar…") y no una respuesta para el cliente.
+            if getattr(msg, "tool_calls", None):
+                continue
             role = "assistant"
-            content = msg.content if hasattr(msg, "content") else str(msg)
+            content = visible_text(msg)
             if not content or not content.strip():
                 continue
         else:

@@ -86,7 +86,8 @@ import { ToolsService } from '../tools/core/tools.service';
 import { assertMaxTokensWithinCategory } from './category-token-ceiling';
 import { selectMessagesToArchive } from './compaction-window';
 import { collectConfiguredModels, resolveContextWindowBudget } from './context-window-budget';
-import { withProviders } from './agent-providers';
+import { withModelCatalog } from './agent-model-catalog';
+import type { ConnectorModelInfo } from '../llm-models/llm-models.service';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { UpdateWorkflowDto } from './dto/update-workflow.dto';
 import { resolvePresenceIndicators } from './presence-indicators';
@@ -2434,9 +2435,9 @@ export class WorkflowsService {
       const { tools: _tools, ...configWithoutTools } = agentConfig as Record<string, unknown>;
       agentsWithoutTools[agentName] = configWithoutTools;
     }
-    const cleanedAgentsConfig = withProviders(
+    const cleanedAgentsConfig = withModelCatalog(
       agentsWithoutTools,
-      await this.resolveProviders(workflow.id, workflow.config),
+      await this.resolveModelCatalog(workflow.id, workflow.config),
     );
 
     // 5. Determinar tipo de usuario
@@ -2588,43 +2589,43 @@ export class WorkflowsService {
   }
 
   /**
-   * Deja listo el historial que se le manda al agente: compacta si toca, recorta si hay
-   * resumen, y aplica el tope duro.
-   *
-   * Vive en un solo lugar porque `execute` y `executeStream` hacían exactamente lo mismo
-   * con código duplicado, y arreglar uno y olvidar el otro era cuestión de tiempo.
-   */
-  /**
-   * Proveedor de cada modelo del workflow, desde el catálogo.
+   * Proveedor y tope de salida de cada modelo del workflow, desde el catálogo.
    *
    * Nunca lanza, por la misma razón que `resolveEffectiveMaxTokens`: corre en la ruta de
-   * ejecución. Sin proveedor, el modelo viaja con el campo vacío y el motor lo resuelve por
-   * su cuenta; con LiteLLM todavía en uso, el dato ni siquiera se lee.
+   * ejecución. Un modelo sin datos viaja con proveedor vacío y el motor lo resuelve por su
+   * cuenta (lo deduce del nombre o falla con un error explícito).
    */
-  private async resolveProviders(
+  private async resolveModelCatalog(
     workflowId: string,
     config: unknown,
-  ): Promise<Map<string, string>> {
+  ): Promise<Map<string, ConnectorModelInfo>> {
     try {
       const modelNames = collectConfiguredModels(config);
-      const providers = await this.llmModelsService.getProviders(modelNames);
+      const catalog = await this.llmModelsService.getConnectorInfo(modelNames);
 
-      const missing = modelNames.filter((name) => !providers.has(name));
+      const missing = modelNames.filter((name) => !catalog.has(name));
       if (missing.length > 0) {
         this.logger.warn(
-          `Workflow ${workflowId}: sin proveedor en el catálogo para ${missing.join(', ')}.`,
+          `Workflow ${workflowId}: sin datos en el catálogo para ${missing.join(', ')}.`,
         );
       }
-      return providers;
+      return catalog;
     } catch (error) {
       this.logger.warn(
-        `Workflow ${workflowId}: no se pudo resolver el proveedor de sus modelos. ` +
+        `Workflow ${workflowId}: no se pudo consultar el catálogo de sus modelos. ` +
           `${error instanceof Error ? error.message : String(error)}`,
       );
       return new Map();
     }
   }
 
+  /**
+   * Deja listo el historial que se le manda al agente: compacta si toca, recorta si hay
+   * resumen, y aplica el tope duro.
+   *
+   * Vive en un solo lugar porque `execute` y `executeStream` hacían exactamente lo mismo
+   * con código duplicado, y arreglar uno y olvidar el otro era cuestión de tiempo.
+   */
   /**
    * Cuánto historial cabe de verdad en esta ejecución.
    *
