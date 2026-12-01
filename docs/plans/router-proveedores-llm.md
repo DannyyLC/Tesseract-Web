@@ -39,7 +39,8 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [ ] Fase 3: script listo; falta la línea base (ver Fase 3).
 - [x] Fase 4 (núcleo del motor) implementada en la rama.
 - [x] Fase 5 (conector OpenAI) implementada en la rama.
-- [ ] Fase 6 en adelante.
+- [x] Fase 6 (conector Anthropic) implementada en la rama; falta probarla en vivo.
+- [ ] Fase 7 en adelante.
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -323,14 +324,29 @@ parámetros comunes con sus pruebas y la prueba de un fallback entre proveedores
 
 ## Fase 6 — Conector Anthropic
 
-- [ ] SDK `anthropic`, Messages API.
-- [ ] Caché: **apagada por defecto**; si el agente no manda `prompt_cache`, no se marca nada.
-      Encendida: `cache_control` en system prompt y tools (y, a evaluar, en el último turno del
-      historial).
-- [ ] `max_tokens` obligatorio (ver **Tokens**). Sin `temperature` en los modelos que no la aceptan.
-- [ ] El texto antes de un `tool_use` es un preámbulo: prueba de que no llega al cliente.
-- [ ] Repetir la prueba de Autos con Haiku y comparar contra el 0/40 de LiteLLM; medir el ahorro de
-      caché con su prompt de ~40 mil caracteres.
+- [x] Dependencias directas en `apps/agents/pyproject.toml`: `anthropic (>=2.14.0,<2.15.0)`
+      (la 2.15 salió el 30-nov), `opentelemetry-api (<1.45.3)` (la 1.45.3 salió el 1-dic) y
+      `openai (>=2.54,<3)`, que antes solo llegaba por litellm y habría desaparecido en la Fase 11.
+- [x] `core/llm/connectors/anthropic_messages.py`: `ChatAnthropicMessages` sobre el SDK oficial,
+      `messages.create`. El router ya manda ahí a Anthropic.
+- [x] Caché solo con `prompt_cache: true` (apagada por defecto): breakpoint al final del system
+      prompt (reusable por todas las conversaciones del agente) + `cache_control` de nivel de
+      petición para la cola de la conversación.
+- [x] `max_tokens` obligatorio: el del agente o el tope del catálogo (`max_output_tokens`). El
+      timeout explícito evita la guarda del SDK que exige streaming con topes altos.
+- [x] Sin `temperature`: el SDK de Claude 5.5 no la expone; si un config viejo la trae, WARNING.
+- [x] Bloques propios (incluido `thinking` con firma) se reenvían tal cual en el loop; lo ajeno va
+      como texto visible + `tool_use`. Turnos consecutivos del mismo rol se agrupan (los
+      `tool_result` de una vuelta van juntos).
+- [x] Uso: Anthropic reporta la entrada SIN caché; se convierte a la convención de LangChain.
+      `stop_reason` en la metadata (`refusal` es la Fase 9).
+- [x] Streaming mínimo para el panel, compartido con OpenAI (`connectors/common.py`).
+- [x] Pruebas sin red: `tests/test_anthropic_connector.py` y el fallback forzado OpenAI → Anthropic
+      a mitad del loop (`test_llm_core.py`): Anthropic recibe solo lo portable (sin razonamiento,
+      preámbulo ni parámetros de OpenAI) y su propio tope de salida.
+- [ ] En vivo con `contract_models.py` (Haiku y Sonnet, con y sin caché) y comparar contra el 0/40
+      de LiteLLM: **bloqueado**, la `ANTHROPIC_API_KEY` local es inválida.
+- [ ] Medir el ahorro de caché con el prompt real de Autos (~40 mil caracteres).
 
 ## Fase 7 — Conector Gemini
 

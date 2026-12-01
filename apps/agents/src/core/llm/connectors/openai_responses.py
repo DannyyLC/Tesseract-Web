@@ -32,7 +32,6 @@ from langchain_core.callbacks import (
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
-    AIMessageChunk,
     BaseMessage,
     HumanMessage,
     SystemMessage,
@@ -44,6 +43,7 @@ from pydantic import ConfigDict
 
 from ..spec import ModelSpec
 from ..text import visible_text
+from .common import as_single_chunk
 
 logger = logging.getLogger(__name__)
 
@@ -331,11 +331,7 @@ class ChatOpenAIResponses(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=to_ai_message(response, self.spec.model))])
 
 
-    # ── Streaming (solo el panel interno: ExecuteStream) ──────────────────────
-    # Mínimo para no romper el panel, que arma la respuesta con los tokens: la llamada es la
-    # misma de siempre y la respuesta sale en un solo fragmento. Si la llamada terminó en tool
-    # calls, el fragmento no lleva texto: el preámbulo no es respuesta. Streaming token por
-    # token es la Fase 10 (opcional).
+    # ── Streaming (solo el panel interno: ExecuteStream) ── ver `as_single_chunk`.
 
     def _stream(
         self,
@@ -345,7 +341,7 @@ class ChatOpenAIResponses(BaseChatModel):
         **kwargs: Any,
     ) -> Iterator[ChatGenerationChunk]:
         result = self._generate(messages, stop=stop, **kwargs)
-        chunk = _as_chunk(result.generations[0].message)
+        chunk = as_single_chunk(result.generations[0].message)
         if run_manager and chunk.message.content:
             run_manager.on_llm_new_token(chunk.message.content, chunk=chunk)
         yield chunk
@@ -358,32 +354,10 @@ class ChatOpenAIResponses(BaseChatModel):
         **kwargs: Any,
     ) -> AsyncIterator[ChatGenerationChunk]:
         result = await self._agenerate(messages, stop=stop, **kwargs)
-        chunk = _as_chunk(result.generations[0].message)
+        chunk = as_single_chunk(result.generations[0].message)
         if run_manager and chunk.message.content:
             await run_manager.on_llm_new_token(chunk.message.content, chunk=chunk)
         yield chunk
-
-
-def _as_chunk(message: AIMessage) -> ChatGenerationChunk:
-    """Una respuesta completa como un solo fragmento. Al juntarse vuelve a ser el mismo
-    mensaje para el loop: tool calls, items para reenviar, uso y metadata."""
-    return ChatGenerationChunk(
-        message=AIMessageChunk(
-            content="" if message.tool_calls else visible_text(message),
-            tool_call_chunks=[
-                {
-                    "name": call["name"],
-                    "args": json.dumps(call["args"], ensure_ascii=False),
-                    "id": call["id"],
-                    "index": index,
-                }
-                for index, call in enumerate(message.tool_calls)
-            ],
-            additional_kwargs=message.additional_kwargs,
-            usage_metadata=message.usage_metadata,
-            response_metadata=message.response_metadata,
-        )
-    )
 
 
 def _tool_choice(choice: Any) -> Any:

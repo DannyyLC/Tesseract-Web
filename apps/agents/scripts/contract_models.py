@@ -93,12 +93,7 @@ DEFAULT_CASES = [
         },
     },
     {"label": "sonnet 5.5", "agent": {"model": "claude-sonnet-5-5"}},
-    {
-        "label": "haiku temp 0.3 (debe fallar)",
-        "agent": {"model": "claude-haiku-5-5", "temperature": 0.3},
-        "expect_error": True,
-        "runs": 1,
-    },
+    {"label": "haiku con caché", "agent": {"model": "claude-haiku-5-5", "model_params": {"prompt_cache": True}}},
 ]
 
 # (primer turno, segundo turno). El primero pide consultar el inventario.

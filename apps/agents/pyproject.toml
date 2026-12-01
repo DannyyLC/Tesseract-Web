@@ -28,7 +28,14 @@ dependencies = [
     "langchain-core (>=1.6.12,<1.6.13)",
     "langsmith (>=0.14.9,<0.14.12)",
     "httpx2 (>=2.0.0,<2.15.0)",
-    "langchain-protocol (>=0.0.17,<0.0.20)"
+    "langchain-protocol (>=0.0.17,<0.0.20)",
+    # SDK oficiales de los conectores propios (docs/plans/router-proveedores-llm.md). openai
+    # antes llegaba solo por litellm; se queda en 2.x mientras litellm lo limite (Fase 11).
+    # anthropic con tope temporal: la 2.15.0 salió el 30-nov (menos de 3 días).
+    "openai (>=2.54.0,<3.0.0)",
+    "anthropic (>=2.14.0,<2.15.0)",
+    # Lo trae anthropic. Tope temporal: la 1.45.3 salió el 1-dic.
+    "opentelemetry-api (>=1.45.2,<1.45.3)"
 ]
 
 

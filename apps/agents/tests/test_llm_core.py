@@ -149,11 +149,11 @@ class TestRouter:
 
     @patch("langchain_community.chat_models.ChatLiteLLM")
     def test_conector_provisional_conserva_el_comportamiento(self, chat_litellm):
-        """LiteLLM (Anthropic y Google, hasta sus conectores) recibe lo mismo que antes."""
+        """LiteLLM (Google, hasta su conector) recibe lo mismo que antes."""
         build_chat_model(
             ModelSpec(
-                model="claude-haiku-5-5",
-                provider="anthropic",
+                model="gemini-4-pro",
+                provider="google",
                 params={"reasoning_effort": "none"},
                 temperature=1,
                 max_tokens=500,
@@ -162,7 +162,7 @@ class TestRouter:
         )
 
         kwargs = chat_litellm.call_args.kwargs
-        assert kwargs["model"] == "claude-haiku-5-5"
+        assert kwargs["model"] == "gemini-4-pro"
         assert kwargs["temperature"] == 1
         assert kwargs["max_tokens"] == 500  # el del agente, nunca el del catálogo
         assert kwargs["model_kwargs"] == {
@@ -286,3 +286,100 @@ class TestNodoAgenteConBloques:
 
         assert update["variables"]["intent"] == ["ventas"]
         assert update["messages"][-1].content == "Claro."
+
+
+class TestFallbackEntreProveedores:
+    """OpenAI falla a mitad del loop y responde Anthropic con el historial de OpenAI."""
+
+    def test_anthropic_recibe_solo_lo_portable(self):
+        from types import SimpleNamespace
+
+        from anthropic.types import Message
+
+        from core.context import TenantContext
+        from core.llm.connectors import anthropic_messages, openai_responses
+        from tools import registry
+
+        ctx = TenantContext(
+            tenant_id="t",
+            workflow_id="wf",
+            conversation_id="c",
+            user_type="internal",
+            user_id="u",
+            channel="dashboard",
+            timezone="UTC",
+            agents_config={
+                "a": {
+                    "model": "gpt-6-luna",
+                    "provider": "openai",
+                    "provider_params": {"reasoning_effort": "none"},
+                    "fallback_models": [
+                        {"model": "claude-haiku-5-5", "provider": "anthropic", "max_output_tokens": 64000}
+                    ],
+                }
+            },
+        )
+
+        def openai_down(**_):
+            raise RuntimeError("OpenAI no responde")
+
+        sent = {}
+
+        def anthropic_ok(**payload):
+            sent.update(payload)
+            return Message.model_validate(
+                {
+                    "id": "m",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": "claude-haiku-5-5",
+                    "content": [{"type": "text", "text": "Sí, sigue disponible."}],
+                    "stop_reason": "end_turn",
+                    "stop_sequence": None,
+                    "usage": {"input_tokens": 10, "output_tokens": 5},
+                }
+            )
+
+        # Respuesta previa de OpenAI en el loop: preámbulo, razonamiento cifrado y tool call.
+        de_openai = AIMessage(
+            content=[{"type": "text", "text": "Reviso.", "phase": "commentary"}],
+            tool_calls=[{"name": "inventario", "args": {"v": "Versa"}, "id": "call_1"}],
+            additional_kwargs={
+                "openai_replay": [{"type": "reasoning", "id": "rs_1", "encrypted_content": "ENC"}]
+            },
+        )
+        history = [
+            HumanMessage(content="¿Sigue el Versa?"),
+            de_openai,
+            ToolMessage(content="disponible", tool_call_id="call_1"),
+        ]
+
+        with patch.object(
+            openai_responses, "_client",
+            return_value=SimpleNamespace(responses=SimpleNamespace(create=openai_down)),
+        ), patch.object(
+            anthropic_messages, "_client",
+            return_value=SimpleNamespace(messages=SimpleNamespace(create=anthropic_ok)),
+        ):
+            runnable = registry.chain_fallbacks(ctx, "a", registry.get_llm(ctx, "a"))
+            reply = runnable.invoke(history)
+
+        assert visible_text(reply) == "Sí, sigue disponible."
+        assert reply.response_metadata["model_name"] == "claude-haiku-5-5"
+        # Anthropic no recibe ni el razonamiento ni el preámbulo de OpenAI ni sus parámetros;
+        # sí la tool call y su resultado, en su formato, con su propio tope de salida.
+        assert sent["max_tokens"] == 64000
+        assert sent["messages"] == [
+            {"role": "user", "content": [{"type": "text", "text": "¿Sigue el Versa?"}]},
+            # El preámbulo de OpenAI (`commentary`) no es texto visible: no viaja.
+            {
+                "role": "assistant",
+                "content": [
+                    {"type": "tool_use", "id": "call_1", "name": "inventario", "input": {"v": "Versa"}},
+                ],
+            },
+            {
+                "role": "user",
+                "content": [{"type": "tool_result", "tool_use_id": "call_1", "content": "disponible"}],
+            },
+        ]
