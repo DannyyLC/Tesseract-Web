@@ -61,6 +61,51 @@ message AgentConfig {
   // response?}). Viaja como JSON string (mismo idioma que graph_config). El motor
   // las construye vía tools.signals.load_signal_tools y las bindea al LLM.
   string          signal_tools_json = 10;
+
+  // ── Conectores por proveedor (docs/plans/router-proveedores-llm.md) ──────────
+  //
+  // Todo lo de abajo es aditivo: un motor viejo lo ignora y un gateway viejo no lo
+  // manda. Mientras convivan, `fallbacks` y `model_params_json` siguen viajando; se
+  // retiran cuando gateway y motor nuevos estén desplegados.
+
+  // Proveedor del modelo según el catálogo (`llm_models.provider`): "openai",
+  // "anthropic" o "google". Vacío = gateway viejo o modelo fuera del catálogo.
+  string                 provider        = 11;
+  // Los mismos fallbacks que `fallbacks`, en el mismo orden, con su proveedor.
+  repeated FallbackModel fallback_models = 12;
+
+  // Parámetros propios del proveedor del modelo principal. Cada mensaje lleva solo
+  // campos `optional`: ausente = no se manda al proveedor. Una capacidad nueva de un
+  // modelo es un campo nuevo en el mensaje de su proveedor. Los valores son strings
+  // (no enums) porque los valores válidos los decide el catálogo (`allowedParams`),
+  // no el contrato: un valor nuevo no obliga a tocar el proto.
+  oneof provider_params {
+    OpenAIParams    openai    = 13;
+    AnthropicParams anthropic = 14;
+    GoogleParams    google    = 15;
+  }
+}
+
+message FallbackModel {
+  string model    = 1;
+  string provider = 2;
+}
+
+// OpenAI, Responses API.
+message OpenAIParams {
+  optional string reasoning_effort = 1;  // reasoning.effort: "none", "low", "medium", ...
+  optional string verbosity        = 2;  // text.verbosity: "low", "medium", "high"
+}
+
+// Anthropic, Messages API.
+message AnthropicParams {
+  // Caché de prompts (cache_control). Ausente o false = apagada.
+  optional bool prompt_cache = 1;
+}
+
+// Google, Gemini API.
+message GoogleParams {
+  optional string thinking_level = 1;  // thinkingConfig.thinkingLevel
 }
 
 message AgentToolMap {
@@ -100,10 +145,17 @@ message ExecutionMetadata {
   string                  variables_json          = 9;  // JSON string genérico: estado a persistir por el workflow
 }
 
+// Tokens de un modelo en la ejecución, sumados sobre todas sus llamadas. Los cuatro
+// contadores son disjuntos (el conector normaliza las diferencias de cada proveedor):
+// input_tokens es la entrada SIN caché; la leída y la escrita van aparte, cada una con
+// su precio. total_tokens = input + cache_read + cache_write + output.
+// Un motor viejo no manda los de caché: llegan en 0.
 message ModelUsage {
-  int64 input_tokens  = 1;
-  int64 output_tokens = 2;
-  int64 total_tokens  = 3;
+  int64 input_tokens       = 1;
+  int64 output_tokens      = 2;
+  int64 total_tokens       = 3;
+  int64 cache_read_tokens  = 4;
+  int64 cache_write_tokens = 5;
 }
 
 message HumanHandoff {

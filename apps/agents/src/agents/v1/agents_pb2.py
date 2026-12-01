@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x16\x61gents/v1/agents.proto\x12\x13tesseract.agents.v1\"(\n\x12NodeCatalogRequest\x12\x12\n\ngraph_type\x18\x01 \x01(\t\"+\n\x13NodeCatalogResponse\x12\x14\n\x0c\x63\x61talog_json\x18\x01 \x01(\t\"\x85\x05\n\x15\x41gentExecutionRequest\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x13\n\x0bworkflow_id\x18\x02 \x01(\t\x12\x17\n\x0f\x63onversation_id\x18\x03 \x01(\t\x12\x11\n\tuser_type\x18\x04 \x01(\t\x12\x0f\n\x07user_id\x18\x05 \x01(\t\x12\x0f\n\x07\x63hannel\x18\x06 \x01(\t\x12\x14\n\x0cuser_message\x18\x07 \x01(\t\x12\x14\n\x0cgraph_config\x18\x08 \x01(\t\x12S\n\ragents_config\x18\t \x03(\x0b\x32<.tesseract.agents.v1.AgentExecutionRequest.AgentsConfigEntry\x12`\n\x14\x61gent_tool_instances\x18\n \x03(\x0b\x32\x42.tesseract.agents.v1.AgentExecutionRequest.AgentToolInstancesEntry\x12\x35\n\x0fmessage_history\x18\x0b \x03(\x0b\x32\x1c.tesseract.agents.v1.Message\x12\x15\n\ruser_metadata\x18\x0c \x01(\t\x12\x10\n\x08timezone\x18\r \x01(\t\x1aU\n\x11\x41gentsConfigEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12/\n\x05value\x18\x02 \x01(\x0b\x32 .tesseract.agents.v1.AgentConfig:\x02\x38\x01\x1a\\\n\x17\x41gentToolInstancesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\x30\n\x05value\x18\x02 \x01(\x0b\x32!.tesseract.agents.v1.AgentToolMap:\x02\x38\x01\"\xf2\x01\n\x0b\x41gentConfig\x12\r\n\x05model\x18\x01 \x01(\t\x12\x18\n\x0btemperature\x18\x02 \x01(\x02H\x00\x88\x01\x01\x12\x15\n\rsystem_prompt\x18\x03 \x01(\t\x12\x12\n\nmax_tokens\x18\x04 \x01(\x05\x12\x11\n\tfallbacks\x18\x05 \x03(\t\x12\x13\n\x0bmax_retries\x18\x06 \x01(\x05\x12\x0f\n\x07timeout\x18\x07 \x01(\x05\x12\x10\n\x08\x61pi_base\x18\x08 \x01(\t\x12\x19\n\x11model_params_json\x18\t \x01(\t\x12\x19\n\x11signal_tools_json\x18\n \x01(\tB\x0e\n\x0c_temperature\"\x9c\x01\n\x0c\x41gentToolMap\x12;\n\x05tools\x18\x01 \x03(\x0b\x32,.tesseract.agents.v1.AgentToolMap.ToolsEntry\x1aO\n\nToolsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\x30\n\x05value\x18\x02 \x01(\x0b\x32!.tesseract.agents.v1.ToolInstance:\x02\x38\x01\"w\n\x0cToolInstance\x12\x11\n\ttool_name\x18\x01 \x01(\t\x12\x14\n\x0c\x64isplay_name\x18\x02 \x01(\t\x12\x0e\n\x06\x63onfig\x18\x03 \x01(\t\x12\x19\n\x11\x65nabled_functions\x18\x04 \x03(\t\x12\x13\n\x0b\x63redentials\x18\x05 \x01(\t\"(\n\x07Message\x12\x0c\n\x04role\x18\x01 \x01(\t\x12\x0f\n\x07\x63ontent\x18\x02 \x01(\t\"\x9b\x01\n\x16\x41gentExecutionResponse\x12\x17\n\x0f\x63onversation_id\x18\x01 \x01(\t\x12.\n\x08messages\x18\x02 \x03(\x0b\x32\x1c.tesseract.agents.v1.Message\x12\x38\n\x08metadata\x18\x03 \x01(\x0b\x32&.tesseract.agents.v1.ExecutionMetadata\"\x9f\x03\n\x11\x45xecutionMetadata\x12\x19\n\x11\x65xecution_time_ms\x18\x01 \x01(\x03\x12\x12\n\ngraph_type\x18\x02 \x01(\t\x12\x14\n\x0c\x61gents_count\x18\x03 \x01(\x05\x12\x14\n\x0cinput_tokens\x18\x04 \x01(\x03\x12\x15\n\routput_tokens\x18\x05 \x01(\x03\x12\x14\n\x0ctotal_tokens\x18\x06 \x01(\x03\x12P\n\x0eusage_by_model\x18\x07 \x03(\x0b\x32\x38.tesseract.agents.v1.ExecutionMetadata.UsageByModelEntry\x12\x42\n\x17human_handoff_requested\x18\x08 \x01(\x0b\x32!.tesseract.agents.v1.HumanHandoff\x12\x16\n\x0evariables_json\x18\t \x01(\t\x1aT\n\x11UsageByModelEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12.\n\x05value\x18\x02 \x01(\x0b\x32\x1f.tesseract.agents.v1.ModelUsage:\x02\x38\x01\"O\n\nModelUsage\x12\x14\n\x0cinput_tokens\x18\x01 \x01(\x03\x12\x15\n\routput_tokens\x18\x02 \x01(\x03\x12\x14\n\x0ctotal_tokens\x18\x03 \x01(\x03\"D\n\x0cHumanHandoff\x12\x11\n\trequested\x18\x01 \x01(\x08\x12\x0e\n\x06reason\x18\x02 \x01(\t\x12\x11\n\ttool_name\x18\x03 \x01(\t\"C\n\x10\x41gentStreamEvent\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07\x63ontent\x18\x02 \x01(\t\x12\x10\n\x08metadata\x18\x03 \x01(\t2\xbe\x02\n\rAgentsService\x12\x62\n\x07\x45xecute\x12*.tesseract.agents.v1.AgentExecutionRequest\x1a+.tesseract.agents.v1.AgentExecutionResponse\x12\x64\n\rExecuteStream\x12*.tesseract.agents.v1.AgentExecutionRequest\x1a%.tesseract.agents.v1.AgentStreamEvent0\x01\x12\x63\n\x0eGetNodeCatalog\x12\'.tesseract.agents.v1.NodeCatalogRequest\x1a(.tesseract.agents.v1.NodeCatalogResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x16\x61gents/v1/agents.proto\x12\x13tesseract.agents.v1\"(\n\x12NodeCatalogRequest\x12\x12\n\ngraph_type\x18\x01 \x01(\t\"+\n\x13NodeCatalogResponse\x12\x14\n\x0c\x63\x61talog_json\x18\x01 \x01(\t\"\x85\x05\n\x15\x41gentExecutionRequest\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x13\n\x0bworkflow_id\x18\x02 \x01(\t\x12\x17\n\x0f\x63onversation_id\x18\x03 \x01(\t\x12\x11\n\tuser_type\x18\x04 \x01(\t\x12\x0f\n\x07user_id\x18\x05 \x01(\t\x12\x0f\n\x07\x63hannel\x18\x06 \x01(\t\x12\x14\n\x0cuser_message\x18\x07 \x01(\t\x12\x14\n\x0cgraph_config\x18\x08 \x01(\t\x12S\n\ragents_config\x18\t \x03(\x0b\x32<.tesseract.agents.v1.AgentExecutionRequest.AgentsConfigEntry\x12`\n\x14\x61gent_tool_instances\x18\n \x03(\x0b\x32\x42.tesseract.agents.v1.AgentExecutionRequest.AgentToolInstancesEntry\x12\x35\n\x0fmessage_history\x18\x0b \x03(\x0b\x32\x1c.tesseract.agents.v1.Message\x12\x15\n\ruser_metadata\x18\x0c \x01(\t\x12\x10\n\x08timezone\x18\r \x01(\t\x1aU\n\x11\x41gentsConfigEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12/\n\x05value\x18\x02 \x01(\x0b\x32 .tesseract.agents.v1.AgentConfig:\x02\x38\x01\x1a\\\n\x17\x41gentToolInstancesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\x30\n\x05value\x18\x02 \x01(\x0b\x32!.tesseract.agents.v1.AgentToolMap:\x02\x38\x01\"\xf9\x03\n\x0b\x41gentConfig\x12\r\n\x05model\x18\x01 \x01(\t\x12\x18\n\x0btemperature\x18\x02 \x01(\x02H\x01\x88\x01\x01\x12\x15\n\rsystem_prompt\x18\x03 \x01(\t\x12\x12\n\nmax_tokens\x18\x04 \x01(\x05\x12\x11\n\tfallbacks\x18\x05 \x03(\t\x12\x13\n\x0bmax_retries\x18\x06 \x01(\x05\x12\x0f\n\x07timeout\x18\x07 \x01(\x05\x12\x10\n\x08\x61pi_base\x18\x08 \x01(\t\x12\x19\n\x11model_params_json\x18\t \x01(\t\x12\x19\n\x11signal_tools_json\x18\n \x01(\t\x12\x10\n\x08provider\x18\x0b \x01(\t\x12;\n\x0f\x66\x61llback_models\x18\x0c \x03(\x0b\x32\".tesseract.agents.v1.FallbackModel\x12\x33\n\x06openai\x18\r \x01(\x0b\x32!.tesseract.agents.v1.OpenAIParamsH\x00\x12\x39\n\tanthropic\x18\x0e \x01(\x0b\x32$.tesseract.agents.v1.AnthropicParamsH\x00\x12\x33\n\x06google\x18\x0f \x01(\x0b\x32!.tesseract.agents.v1.GoogleParamsH\x00\x42\x11\n\x0fprovider_paramsB\x0e\n\x0c_temperature\"0\n\rFallbackModel\x12\r\n\x05model\x18\x01 \x01(\t\x12\x10\n\x08provider\x18\x02 \x01(\t\"h\n\x0cOpenAIParams\x12\x1d\n\x10reasoning_effort\x18\x01 \x01(\tH\x00\x88\x01\x01\x12\x16\n\tverbosity\x18\x02 \x01(\tH\x01\x88\x01\x01\x42\x13\n\x11_reasoning_effortB\x0c\n\n_verbosity\"=\n\x0f\x41nthropicParams\x12\x19\n\x0cprompt_cache\x18\x01 \x01(\x08H\x00\x88\x01\x01\x42\x0f\n\r_prompt_cache\">\n\x0cGoogleParams\x12\x1b\n\x0ethinking_level\x18\x01 \x01(\tH\x00\x88\x01\x01\x42\x11\n\x0f_thinking_level\"\x9c\x01\n\x0c\x41gentToolMap\x12;\n\x05tools\x18\x01 \x03(\x0b\x32,.tesseract.agents.v1.AgentToolMap.ToolsEntry\x1aO\n\nToolsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\x30\n\x05value\x18\x02 \x01(\x0b\x32!.tesseract.agents.v1.ToolInstance:\x02\x38\x01\"w\n\x0cToolInstance\x12\x11\n\ttool_name\x18\x01 \x01(\t\x12\x14\n\x0c\x64isplay_name\x18\x02 \x01(\t\x12\x0e\n\x06\x63onfig\x18\x03 \x01(\t\x12\x19\n\x11\x65nabled_functions\x18\x04 \x03(\t\x12\x13\n\x0b\x63redentials\x18\x05 \x01(\t\"(\n\x07Message\x12\x0c\n\x04role\x18\x01 \x01(\t\x12\x0f\n\x07\x63ontent\x18\x02 \x01(\t\"\x9b\x01\n\x16\x41gentExecutionResponse\x12\x17\n\x0f\x63onversation_id\x18\x01 \x01(\t\x12.\n\x08messages\x18\x02 \x03(\x0b\x32\x1c.tesseract.agents.v1.Message\x12\x38\n\x08metadata\x18\x03 \x01(\x0b\x32&.tesseract.agents.v1.ExecutionMetadata\"\x9f\x03\n\x11\x45xecutionMetadata\x12\x19\n\x11\x65xecution_time_ms\x18\x01 \x01(\x03\x12\x12\n\ngraph_type\x18\x02 \x01(\t\x12\x14\n\x0c\x61gents_count\x18\x03 \x01(\x05\x12\x14\n\x0cinput_tokens\x18\x04 \x01(\x03\x12\x15\n\routput_tokens\x18\x05 \x01(\x03\x12\x14\n\x0ctotal_tokens\x18\x06 \x01(\x03\x12P\n\x0eusage_by_model\x18\x07 \x03(\x0b\x32\x38.tesseract.agents.v1.ExecutionMetadata.UsageByModelEntry\x12\x42\n\x17human_handoff_requested\x18\x08 \x01(\x0b\x32!.tesseract.agents.v1.HumanHandoff\x12\x16\n\x0evariables_json\x18\t \x01(\t\x1aT\n\x11UsageByModelEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12.\n\x05value\x18\x02 \x01(\x0b\x32\x1f.tesseract.agents.v1.ModelUsage:\x02\x38\x01\"\x86\x01\n\nModelUsage\x12\x14\n\x0cinput_tokens\x18\x01 \x01(\x03\x12\x15\n\routput_tokens\x18\x02 \x01(\x03\x12\x14\n\x0ctotal_tokens\x18\x03 \x01(\x03\x12\x19\n\x11\x63\x61\x63he_read_tokens\x18\x04 \x01(\x03\x12\x1a\n\x12\x63\x61\x63he_write_tokens\x18\x05 \x01(\x03\"D\n\x0cHumanHandoff\x12\x11\n\trequested\x18\x01 \x01(\x08\x12\x0e\n\x06reason\x18\x02 \x01(\t\x12\x11\n\ttool_name\x18\x03 \x01(\t\"C\n\x10\x41gentStreamEvent\x12\x0c\n\x04type\x18\x01 \x01(\t\x12\x0f\n\x07\x63ontent\x18\x02 \x01(\t\x12\x10\n\x08metadata\x18\x03 \x01(\t2\xbe\x02\n\rAgentsService\x12\x62\n\x07\x45xecute\x12*.tesseract.agents.v1.AgentExecutionRequest\x1a+.tesseract.agents.v1.AgentExecutionResponse\x12\x64\n\rExecuteStream\x12*.tesseract.agents.v1.AgentExecutionRequest\x1a%.tesseract.agents.v1.AgentStreamEvent0\x01\x12\x63\n\x0eGetNodeCatalog\x12\'.tesseract.agents.v1.NodeCatalogRequest\x1a(.tesseract.agents.v1.NodeCatalogResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -50,27 +50,35 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_AGENTEXECUTIONREQUEST_AGENTTOOLINSTANCESENTRY']._serialized_start=688
   _globals['_AGENTEXECUTIONREQUEST_AGENTTOOLINSTANCESENTRY']._serialized_end=780
   _globals['_AGENTCONFIG']._serialized_start=783
-  _globals['_AGENTCONFIG']._serialized_end=1025
-  _globals['_AGENTTOOLMAP']._serialized_start=1028
-  _globals['_AGENTTOOLMAP']._serialized_end=1184
-  _globals['_AGENTTOOLMAP_TOOLSENTRY']._serialized_start=1105
-  _globals['_AGENTTOOLMAP_TOOLSENTRY']._serialized_end=1184
-  _globals['_TOOLINSTANCE']._serialized_start=1186
-  _globals['_TOOLINSTANCE']._serialized_end=1305
-  _globals['_MESSAGE']._serialized_start=1307
-  _globals['_MESSAGE']._serialized_end=1347
-  _globals['_AGENTEXECUTIONRESPONSE']._serialized_start=1350
-  _globals['_AGENTEXECUTIONRESPONSE']._serialized_end=1505
-  _globals['_EXECUTIONMETADATA']._serialized_start=1508
-  _globals['_EXECUTIONMETADATA']._serialized_end=1923
-  _globals['_EXECUTIONMETADATA_USAGEBYMODELENTRY']._serialized_start=1839
-  _globals['_EXECUTIONMETADATA_USAGEBYMODELENTRY']._serialized_end=1923
-  _globals['_MODELUSAGE']._serialized_start=1925
-  _globals['_MODELUSAGE']._serialized_end=2004
-  _globals['_HUMANHANDOFF']._serialized_start=2006
-  _globals['_HUMANHANDOFF']._serialized_end=2074
-  _globals['_AGENTSTREAMEVENT']._serialized_start=2076
-  _globals['_AGENTSTREAMEVENT']._serialized_end=2143
-  _globals['_AGENTSSERVICE']._serialized_start=2146
-  _globals['_AGENTSSERVICE']._serialized_end=2464
+  _globals['_AGENTCONFIG']._serialized_end=1288
+  _globals['_FALLBACKMODEL']._serialized_start=1290
+  _globals['_FALLBACKMODEL']._serialized_end=1338
+  _globals['_OPENAIPARAMS']._serialized_start=1340
+  _globals['_OPENAIPARAMS']._serialized_end=1444
+  _globals['_ANTHROPICPARAMS']._serialized_start=1446
+  _globals['_ANTHROPICPARAMS']._serialized_end=1507
+  _globals['_GOOGLEPARAMS']._serialized_start=1509
+  _globals['_GOOGLEPARAMS']._serialized_end=1571
+  _globals['_AGENTTOOLMAP']._serialized_start=1574
+  _globals['_AGENTTOOLMAP']._serialized_end=1730
+  _globals['_AGENTTOOLMAP_TOOLSENTRY']._serialized_start=1651
+  _globals['_AGENTTOOLMAP_TOOLSENTRY']._serialized_end=1730
+  _globals['_TOOLINSTANCE']._serialized_start=1732
+  _globals['_TOOLINSTANCE']._serialized_end=1851
+  _globals['_MESSAGE']._serialized_start=1853
+  _globals['_MESSAGE']._serialized_end=1893
+  _globals['_AGENTEXECUTIONRESPONSE']._serialized_start=1896
+  _globals['_AGENTEXECUTIONRESPONSE']._serialized_end=2051
+  _globals['_EXECUTIONMETADATA']._serialized_start=2054
+  _globals['_EXECUTIONMETADATA']._serialized_end=2469
+  _globals['_EXECUTIONMETADATA_USAGEBYMODELENTRY']._serialized_start=2385
+  _globals['_EXECUTIONMETADATA_USAGEBYMODELENTRY']._serialized_end=2469
+  _globals['_MODELUSAGE']._serialized_start=2472
+  _globals['_MODELUSAGE']._serialized_end=2606
+  _globals['_HUMANHANDOFF']._serialized_start=2608
+  _globals['_HUMANHANDOFF']._serialized_end=2676
+  _globals['_AGENTSTREAMEVENT']._serialized_start=2678
+  _globals['_AGENTSTREAMEVENT']._serialized_end=2745
+  _globals['_AGENTSSERVICE']._serialized_start=2748
+  _globals['_AGENTSSERVICE']._serialized_end=3066
 # @@protoc_insertion_point(module_scope)

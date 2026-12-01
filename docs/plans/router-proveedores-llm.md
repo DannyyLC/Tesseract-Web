@@ -34,7 +34,8 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [x] Rama creada y al día con `develop` (rebase del 2026-11-27).
 - [x] Visión definida: conectores propios sobre SDK oficiales, sin LiteLLM ni switches.
 - [x] Fase 0 (catálogo) implementada en la rama; migración aplicada en local, **pendiente en producción**.
-- [ ] Fase 1 en adelante.
+- [x] Fase 1 (contrato gRPC) implementada en la rama.
+- [ ] Fase 2 en adelante.
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -158,23 +159,34 @@ Notas de la implementación:
 
 ## Fase 1 — Contrato (proto)
 
-- [ ] `AgentConfig.provider` (`string provider = 11;`), poblado por el gateway desde el catálogo.
-      Motor nuevo con gateway viejo: si viene vacío, inferir por prefijo con error explícito si no
-      se reconoce. Esa inferencia se borra en la Fase 11, cuando ambos estén desplegados.
-- [ ] Proveedor de cada fallback: hoy `fallbacks` es `repeated string`. Agregar
-      `repeated FallbackModel fallback_models` (`model`, `provider`) y dejar `fallbacks` para el
-      motor viejo durante la transición.
-- [ ] Parámetros tipados por proveedor:
-      `oneof provider_params { OpenAIParams openai = 12; AnthropicParams anthropic = 13; GoogleParams google = 14; }`.
-      Cada mensaje lleva solo campos `optional`; una capacidad nueva es un campo nuevo.
-      Primer contenido:
-  - `OpenAIParams`: `reasoning_effort`, `verbosity`, `prompt_cache_key`.
-  - `AnthropicParams`: `prompt_cache` (encender/apagar), `thinking` (si se expone).
-  - `GoogleParams`: `thinking_level` o `thinking_budget`, según lo que exponga Gemini 4.
-- [ ] `model_params_json` se mantiene mientras haya motor o gateway viejo; el gateway lo deja de
-      escribir y se retira en la Fase 11.
-- [ ] `ModelUsage`: agregar `cache_read_tokens = 4` y `cache_write_tokens = 5`. Un gateway viejo los
-      ignora; un motor viejo no los manda y el gateway los toma como 0.
+- [x] `AgentConfig.provider = 11`, poblado por el gateway desde el catálogo
+      (`LlmModelsService.getProviders` + `withProviders` en `workflows/agent-providers.ts`).
+      Un modelo fuera del catálogo viaja con proveedor vacío y un WARNING; si falla la consulta,
+      la ejecución sigue (mismo criterio que `resolveEffectiveMaxTokens`).
+- [x] `repeated FallbackModel fallback_models = 12` (`model`, `provider`), en el mismo orden que
+      `fallbacks`, que sigue viajando para el motor viejo.
+- [x] `oneof provider_params { OpenAIParams openai = 13; AnthropicParams anthropic = 14; GoogleParams google = 15; }`.
+      Campos `optional` y valores string (los valores válidos los decide `allowedParams`).
+      Primer contenido: `OpenAIParams.reasoning_effort` y `verbosity`,
+      `AnthropicParams.prompt_cache`, `GoogleParams.thinking_level`. El motor copia solo los
+      campos presentes y descarta con WARNING (sin valores) los de un proveedor distinto al
+      del modelo. **El gateway todavía no los llena**: traducir `model_params` a estos campos
+      va con su validación, en la Fase 2.
+- [x] `ModelUsage.cache_read_tokens = 4` y `cache_write_tokens = 5`. Contadores disjuntos:
+      `input_tokens` es la entrada sin caché. Hoy el motor no los llena (salen en 0) hasta los
+      conectores; el gateway los recibe pero no los usa hasta la Fase 8.
+- [x] `model_params_json` sigue viajando; se retira en la Fase 11.
+- [x] Prueba cruzada: request serializado con el `proto-loader` del gateway y leído por el motor,
+      y respuesta del motor leída por el gateway (`tests/test_grpc_contract.py` cubre el lado
+      del motor, incluido el gateway viejo sin campos nuevos).
+
+Cambios respecto a lo planeado:
+- `prompt_cache_key` de OpenAI no entra al contrato: el conector lo deriva (por workflow y
+  agente); no es algo que una persona deba configurar.
+- La inferencia del proveedor por prefijo (gateway viejo, proveedor vacío) se mueve a la Fase 4:
+  vive en el router, que es quien la usa. Hoy LiteLLM no lee `provider`.
+- Los fallbacks usan los parámetros por defecto de su proveedor; si hace falta configurarlos, se
+  agregan a `FallbackModel`.
 
 ## Fase 2 — Validación y descubrimiento en el gateway
 
@@ -204,6 +216,9 @@ Notas de la implementación:
 
 ## Fase 4 — Núcleo del motor (`apps/agents/src/core/llm/`)
 
+- [ ] Resolución del proveedor en el router: el `provider` del gateway; si viene vacío (gateway
+      viejo), inferir por prefijo (`gpt-`/`o` → openai, `claude-` → anthropic, `gemini-` → google)
+      con error explícito si no se reconoce.
 - [ ] Interfaz común del conector y `router.py`; `tools/registry.py` (`get_llm`,
       `_build_chat_model`, `get_fallback_llms`, `chain_fallbacks`) pasa a usar el router.
 - [ ] `visible_text()` y adaptar los puntos que hoy asumen `content: str`:

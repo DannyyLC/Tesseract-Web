@@ -72,7 +72,7 @@ import { AgentsService } from '../agents/agents.service';
 import {
   AgentToolInstance,
   MessageHistoryDto,
-  UserType
+  UserType,
 } from '../agents/dto/agent-execution-request.dto';
 import { ExecutionMetadataDto } from '../agents/dto/agent-execution-response.dto';
 import { DatasetTokenService } from '../datasets/core/dataset-token.service';
@@ -83,11 +83,10 @@ import {
 } from '../scheduled-events/core/scheduled-events-context.service';
 import { TokenUsage } from '../llm-models/dto/types';
 import { ToolsService } from '../tools/core/tools.service';
-import {
-  assertMaxTokensWithinCategory,
-} from './category-token-ceiling';
+import { assertMaxTokensWithinCategory } from './category-token-ceiling';
 import { selectMessagesToArchive } from './compaction-window';
 import { collectConfiguredModels, resolveContextWindowBudget } from './context-window-budget';
+import { withProviders } from './agent-providers';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { UpdateWorkflowDto } from './dto/update-workflow.dto';
 import { resolvePresenceIndicators } from './presence-indicators';
@@ -969,9 +968,7 @@ export class WorkflowsService {
       | undefined;
     // Metadata del mensaje del cliente que solo conoce el canal (p. ej. qué botón tocó en
     // WhatsApp). Se guarda tal cual; el agente no la ve.
-    const userMessageMetadata = metadata?.userMessageMetadata as
-      | Prisma.InputJsonObject
-      | undefined;
+    const userMessageMetadata = metadata?.userMessageMetadata as Prisma.InputJsonObject | undefined;
     let attachments:
       | {
           type: MessageAttachmentType;
@@ -1309,7 +1306,9 @@ export class WorkflowsService {
       // intervenida, la respuesta no se guarda ni sale (`skipped: 'hitl'` hace que los
       // workers no envíen nada), pero la ejecución sí ocurrió: costo y créditos siguen igual.
       const suppressedByHitl =
-        !!conversation.endUserId && !userId && (await this.isConversationIntervened(conversation.id));
+        !!conversation.endUserId &&
+        !userId &&
+        (await this.isConversationIntervened(conversation.id));
 
       if (suppressedByHitl) {
         this.logger.log(
@@ -1342,7 +1341,9 @@ export class WorkflowsService {
           conversation.id,
           lastMessage.role.toUpperCase() as ChatRole,
           output.content,
-          interactive ? { interactive: interactive as unknown as Prisma.InputJsonObject } : undefined,
+          interactive
+            ? { interactive: interactive as unknown as Prisma.InputJsonObject }
+            : undefined,
         );
         assistantMessageSaved = true;
 
@@ -2427,11 +2428,16 @@ export class WorkflowsService {
     }
 
     // 4. Limpiar agents_config - remover campo 'tools' (redundante, ya está en agent_tool_instances)
-    const cleanedAgentsConfig: Record<string, unknown> = {};
+    //    y agregar el proveedor de cada modelo, que el motor usa para elegir el conector.
+    const agentsWithoutTools: Record<string, unknown> = {};
     for (const [agentName, agentConfig] of Object.entries(agentsConfig)) {
       const { tools: _tools, ...configWithoutTools } = agentConfig as Record<string, unknown>;
-      cleanedAgentsConfig[agentName] = configWithoutTools;
+      agentsWithoutTools[agentName] = configWithoutTools;
     }
+    const cleanedAgentsConfig = withProviders(
+      agentsWithoutTools,
+      await this.resolveProviders(workflow.id, workflow.config),
+    );
 
     // 5. Determinar tipo de usuario
     const userType = conversation.userId ? UserType.INTERNAL : UserType.EXTERNAL;
@@ -2588,6 +2594,37 @@ export class WorkflowsService {
    * Vive en un solo lugar porque `execute` y `executeStream` hacían exactamente lo mismo
    * con código duplicado, y arreglar uno y olvidar el otro era cuestión de tiempo.
    */
+  /**
+   * Proveedor de cada modelo del workflow, desde el catálogo.
+   *
+   * Nunca lanza, por la misma razón que `resolveEffectiveMaxTokens`: corre en la ruta de
+   * ejecución. Sin proveedor, el modelo viaja con el campo vacío y el motor lo resuelve por
+   * su cuenta; con LiteLLM todavía en uso, el dato ni siquiera se lee.
+   */
+  private async resolveProviders(
+    workflowId: string,
+    config: unknown,
+  ): Promise<Map<string, string>> {
+    try {
+      const modelNames = collectConfiguredModels(config);
+      const providers = await this.llmModelsService.getProviders(modelNames);
+
+      const missing = modelNames.filter((name) => !providers.has(name));
+      if (missing.length > 0) {
+        this.logger.warn(
+          `Workflow ${workflowId}: sin proveedor en el catálogo para ${missing.join(', ')}.`,
+        );
+      }
+      return providers;
+    } catch (error) {
+      this.logger.warn(
+        `Workflow ${workflowId}: no se pudo resolver el proveedor de sus modelos. ` +
+          `${error instanceof Error ? error.message : String(error)}`,
+      );
+      return new Map();
+    }
+  }
+
   /**
    * Cuánto historial cabe de verdad en esta ejecución.
    *

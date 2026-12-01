@@ -174,6 +174,24 @@ export class LlmModelsService {
    * ausencia, que no siempre es un error.
    */
   async getContextWindows(modelNames: string[]): Promise<Map<string, number>> {
+    const rows = await this.currentRows(modelNames);
+    return new Map(Array.from(rows, ([name, row]) => [name, row.contextWindow]));
+  }
+
+  /**
+   * Proveedor de varios modelos, en una sola consulta. El motor elige el conector con este
+   * dato (ver docs/plans/router-proveedores-llm.md). Misma resolución de vigencia y mismo
+   * trato de los ausentes que `getContextWindows`.
+   */
+  async getProviders(modelNames: string[]): Promise<Map<string, string>> {
+    const rows = await this.currentRows(modelNames);
+    return new Map(Array.from(rows, ([name, row]) => [name, row.provider]));
+  }
+
+  /** Fila vigente de cada modelo pedido (solo los campos que leen los métodos de arriba). */
+  private async currentRows(
+    modelNames: string[],
+  ): Promise<Map<string, { contextWindow: number; provider: string }>> {
     if (modelNames.length === 0) return new Map();
 
     const now = new Date();
@@ -184,18 +202,20 @@ export class LlmModelsService {
         effectiveFrom: { lte: now },
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }],
       },
-      select: { modelName: true, contextWindow: true },
+      select: { modelName: true, contextWindow: true, provider: true },
       orderBy: { effectiveFrom: 'desc' },
     });
 
     // El orden descendente deja primero la fila vigente de cada modelo; las versiones
     // viejas que sigan dentro de su rango no deben pisarla.
-    const windows = new Map<string, number>();
+    const current = new Map<string, { contextWindow: number; provider: string }>();
     for (const row of rows) {
-      if (!windows.has(row.modelName)) windows.set(row.modelName, row.contextWindow);
+      if (!current.has(row.modelName)) {
+        current.set(row.modelName, { contextWindow: row.contextWindow, provider: row.provider });
+      }
     }
 
-    return windows;
+    return current;
   }
 
   /**

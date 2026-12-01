@@ -37,6 +37,28 @@ logger = logging.getLogger(__name__)
 
 # ── Proto ↔ dict converters ───────────────────────────────────────────────────
 
+def _provider_params_to_dict(cfg: agents_pb2.AgentConfig) -> dict:
+    """Los parámetros del `oneof provider_params`, solo los que vienen puestos.
+
+    Los campos son `optional`: ausente = no se manda al proveedor, así que se copian solo los
+    presentes (`ListFields`) y nunca los defaults del proto. Si el oneof es de otro proveedor
+    que el del modelo, el gateway mandó una config incoherente: se descarta con un WARNING
+    (solo nombres, nunca valores) en lugar de pasarle a un proveedor parámetros de otro.
+    """
+    which = cfg.WhichOneof("provider_params")
+    if which is None:
+        return {}
+    if cfg.provider and which != cfg.provider:
+        logger.warning(
+            "provider_params de %s para un modelo de %s (%s): se ignoran",
+            which,
+            cfg.provider,
+            cfg.model,
+        )
+        return {}
+    return {field.name: value for field, value in getattr(cfg, which).ListFields()}
+
+
 def _agent_config_to_dict(cfg: agents_pb2.AgentConfig) -> dict:
     """
     Un AgentConfig proto → dict del agente.
@@ -46,6 +68,9 @@ def _agent_config_to_dict(cfg: agents_pb2.AgentConfig) -> dict:
     rechazan temperature != 1). model_params_json (JSON object) → model_params
     (model_kwargs del LLM). signal_tools_json (JSON array) → signal_tools, que el
     motor construye y bindea vía tools.signals.load_signal_tools.
+
+    provider, fallback_models y provider_params son el contrato de los conectores por
+    proveedor. Un gateway viejo no los manda: provider queda en None y las listas vacías.
     """
     def _parse_json(raw: str, expected_type):
         if not raw:
@@ -67,6 +92,11 @@ def _agent_config_to_dict(cfg: agents_pb2.AgentConfig) -> dict:
         "api_base": cfg.api_base or None,
         "model_params": _parse_json(cfg.model_params_json, dict),
         "signal_tools": _parse_json(cfg.signal_tools_json, list),
+        "provider": cfg.provider or None,
+        "fallback_models": [
+            {"model": f.model, "provider": f.provider or None} for f in cfg.fallback_models
+        ],
+        "provider_params": _provider_params_to_dict(cfg),
     }
 
 
@@ -138,6 +168,8 @@ def _build_execution_metadata(
             input_tokens=v["input_tokens"],
             output_tokens=v["output_tokens"],
             total_tokens=v["total_tokens"],
+            cache_read_tokens=v.get("cache_read_tokens", 0),
+            cache_write_tokens=v.get("cache_write_tokens", 0),
         )
         for name, v in usage_by_model.items()
     }

@@ -261,6 +261,31 @@ describe('LlmModelsService', () => {
     });
   });
 
+  describe('getProviders', () => {
+    it('toma el proveedor de la fila vigente de cada modelo', async () => {
+      // Orden desc por effectiveFrom: la primera fila de cada modelo es la vigente.
+      mockPrismaService.llmModel.findMany.mockResolvedValue([
+        { modelName: 'gpt-6-luna', contextWindow: 1050000, provider: 'openai' },
+        { modelName: 'claude-haiku-5-5', contextWindow: 1000000, provider: 'anthropic' },
+        { modelName: 'gpt-6-luna', contextWindow: 400000, provider: 'viejo' },
+      ]);
+
+      const providers = await service.getProviders(['gpt-6-luna', 'claude-haiku-5-5', 'x']);
+
+      expect(providers).toEqual(
+        new Map([
+          ['gpt-6-luna', 'openai'],
+          ['claude-haiku-5-5', 'anthropic'],
+        ]),
+      );
+    });
+
+    it('sin modelos no consulta la base', async () => {
+      await expect(service.getProviders([])).resolves.toEqual(new Map());
+      expect(mockPrismaService.llmModel.findMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('update', () => {
     it('should update model if it exists', async () => {
       mockPrismaService.llmModel.findUnique.mockResolvedValue(catalogRow());

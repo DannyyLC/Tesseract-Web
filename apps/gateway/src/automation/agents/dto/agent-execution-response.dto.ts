@@ -92,11 +92,12 @@ export class ExecutionMetadataDto {
   total_tokens?: number;
 
   @ApiPropertyOptional({
-    description: `Usage detallado por modelo - para workflows multi-agente con diferentes modelos.
-            IMPORTANTE: Python calcula esto correctamente evitando duplicados:
-            - input_tokens: Máximo acumulado (LangChain reporta el total acumulativo)
-            - output_tokens: Suma de todas las generaciones del modelo
-            Ejemplo: Si un modelo se usa 3 veces, output_tokens = sum(gen1+gen2+gen3)`,
+    description: `Tokens por modelo, sumados sobre todas sus llamadas en la ejecución (cada llamada
+            se factura completa). La llave es el nombre del modelo en el catálogo.
+            - input_tokens: entrada sin caché
+            - cache_read_tokens / cache_write_tokens: entrada leída de / escrita en caché. Los
+              manda el motor con conectores propios; un motor anterior no los manda (0).
+            - output_tokens: salida, incluido el razonamiento`,
     example: {
       'gpt-6-luna': { input_tokens: 350, output_tokens: 80, total_tokens: 430 },
       'gpt-5.6-luna': { input_tokens: 50, output_tokens: 20, total_tokens: 70 },
@@ -106,7 +107,13 @@ export class ExecutionMetadataDto {
   @IsObject()
   usage_by_model?: Record<
     string,
-    { input_tokens: number; output_tokens: number; total_tokens: number }
+    {
+      input_tokens: number;
+      output_tokens: number;
+      total_tokens: number;
+      cache_read_tokens?: number;
+      cache_write_tokens?: number;
+    }
   >;
 
   @ApiPropertyOptional({

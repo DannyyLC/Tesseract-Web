@@ -86,6 +86,7 @@ describe('WorkflowsService', () => {
     // Devuelve un array (CostCalculation[]) como el servicio real; antes
     // devolvia un numero y el codigo logueaba "calculations is not iterable".
     calculateCostBatch: jest.fn().mockResolvedValue([]),
+    getProviders: jest.fn().mockResolvedValue(new Map([['gpt-4o', 'openai']])),
   };
   const mockConversationsService = {
     findOrCreateConversation: jest.fn(),
@@ -554,7 +555,9 @@ describe('WorkflowsService', () => {
           );
 
           expect(assistantSave[2]).toBe(numbered);
-          expect(assistantSave[3]).toEqual({ interactive: expect.objectContaining({ kind: 'buttons' }) });
+          expect(assistantSave[3]).toEqual({
+            interactive: expect.objectContaining({ kind: 'buttons' }),
+          });
           expect(result.messages.at(-1).content).toBe(numbered);
           expect(result.interactive).toMatchObject({ kind: 'buttons', body: '¿Qué desea?' });
         });
@@ -636,6 +639,47 @@ describe('WorkflowsService', () => {
 
         expect(toolInstance.credentials.access_token).toBe('intervention-token');
         expect(toolInstance.config.api_base).toBeDefined();
+      });
+
+      it('manda el proveedor del catálogo en la config de cada agente, sin `tools`', async () => {
+        prisma.workflow.findFirst = jest.fn().mockResolvedValue({
+          ...wfMock,
+          timeout: 120,
+          tenantTools: [],
+          config: {
+            ...wfMock.config,
+            agents: { agent1: { model: 'gpt-4o', fallbacks: ['fuera-del-catalogo'], tools: [] } },
+          },
+        });
+        (mockCreditsService as any).canExecuteWorkflow = jest
+          .fn()
+          .mockResolvedValue({ allowed: true });
+        (mockExecutionsService as any).create = jest.fn().mockResolvedValue({ id: 'exec1' });
+        (mockExecutionsService as any).linkToConversation = jest.fn();
+        (mockExecutionsService as any).getByIdFull = jest
+          .fn()
+          .mockResolvedValue({ id: 'exec1', status: 'completed' });
+        (mockExecutionsService as any).updateStatus = jest.fn();
+        (mockExecutionsService as any).updateUsageStats = jest.fn();
+        (mockConversationsService as any).findOrCreateConversation = jest
+          .fn()
+          .mockResolvedValue({ id: 'conv1', isHumanInTheLoop: false });
+        (mockConversationsService as any).getMessageHistory = jest.fn().mockResolvedValue([]);
+        (mockConversationsService as any).addMessage = jest.fn();
+        (mockAgentsService as any).execute = jest.fn().mockResolvedValue({
+          messages: [{ role: 'assistant', content: 'ok' }],
+          metadata: { total_tokens: 15, usage_by_model: {} },
+        });
+
+        await service.execute(orgId, wfId, { message: 'Hola' });
+
+        const agent = (mockAgentsService as any).execute.mock.calls[0][0].agents_config.agent1;
+        expect(agent).toEqual({
+          model: 'gpt-4o',
+          fallbacks: ['fuera-del-catalogo'],
+          provider: 'openai',
+          fallback_models: [{ model: 'fuera-del-catalogo', provider: '' }],
+        });
       });
 
       describe('eventos programados', () => {
@@ -923,7 +967,9 @@ describe('WorkflowsService', () => {
           });
           // Relectura de la bandera después de generar: ahí es donde se nota el echo.
           (prisma as any).conversation = {
-            findUnique: jest.fn().mockResolvedValue({ isHumanInTheLoop: intervenedAfterGenerating }),
+            findUnique: jest
+              .fn()
+              .mockResolvedValue({ isHumanInTheLoop: intervenedAfterGenerating }),
           };
         };
 
@@ -934,7 +980,13 @@ describe('WorkflowsService', () => {
 
           const addMessage = (mockConversationsService as any).addMessage;
           expect(addMessage).toHaveBeenCalledTimes(1);
-          expect(addMessage).toHaveBeenCalledWith('conv1', 'USER', 'Hola', undefined, expect.anything());
+          expect(addMessage).toHaveBeenCalledWith(
+            'conv1',
+            'USER',
+            'Hola',
+            undefined,
+            expect.anything(),
+          );
           expect((mockExecutionsService as any).updateStatus).toHaveBeenCalledWith(
             'exec1',
             'COMPLETED',
