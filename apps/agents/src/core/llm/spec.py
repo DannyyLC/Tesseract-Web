@@ -45,7 +45,9 @@ def specs_for_agent(
     - Parámetros: `provider_params` (gateway nuevo) o, si no vinieron, `model_params` (gateway
       anterior). Un fallback del mismo proveedor usa los del principal; uno de otro proveedor,
       los defaults del suyo: los del principal no le sirven.
-    - Comunes (temperature, max_tokens, timeout, reintentos, api_base): iguales para todos.
+    - `api_base`, igual: es la URL de un endpoint de ESE proveedor (un proxy, Azure OpenAI);
+      mandársela al fallback de otro proveedor lo haría fallar justo cuando se necesita.
+    - Comunes (temperature, max_tokens, timeout, reintentos): iguales para todos.
     """
     model = agent_config.get("model")
     if not model:
@@ -53,13 +55,13 @@ def specs_for_agent(
 
     provider = resolve_provider(model, agent_config.get("provider"))
     params = dict(agent_config.get("provider_params") or agent_config.get("model_params") or {})
+    api_base = agent_config.get("api_base") or None
 
     common = {
         "temperature": agent_config.get("temperature"),
         "max_tokens": agent_config.get("max_tokens") or None,
         "timeout": agent_config.get("timeout") or DEFAULT_TIMEOUT,
         "max_retries": agent_config.get("max_retries") or DEFAULT_MAX_RETRIES,
-        "api_base": agent_config.get("api_base") or None,
         "streaming": streaming,
         "cache_key": cache_key,
     }
@@ -69,6 +71,7 @@ def specs_for_agent(
             model=model,
             provider=provider,
             params=params,
+            api_base=api_base,
             max_output_tokens=agent_config.get("max_output_tokens") or None,
             **common,
         )
@@ -81,6 +84,7 @@ def specs_for_agent(
                 model=fallback["model"],
                 provider=fallback_provider,
                 params=params if fallback_provider == provider else {},
+                api_base=api_base if fallback_provider == provider else None,
                 max_output_tokens=fallback.get("max_output_tokens") or None,
                 **common,
             )

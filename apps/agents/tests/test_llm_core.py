@@ -123,6 +123,25 @@ class TestSpecsForAgent:
             {},
         )
 
+    def test_api_base_solo_para_el_mismo_proveedor(self):
+        specs = specs_for_agent(
+            {
+                "model": "gpt-6-luna",
+                "provider": "openai",
+                "api_base": "https://mi-azure.openai.azure.com/",
+                "fallback_models": [
+                    {"model": "gpt-5.6-luna", "provider": "openai"},
+                    {"model": "claude-haiku-5-5", "provider": "anthropic"},
+                ],
+            }
+        )
+
+        assert [s.api_base for s in specs] == [
+            "https://mi-azure.openai.azure.com/",
+            "https://mi-azure.openai.azure.com/",
+            None,
+        ]
+
     def test_defaults_de_timeout_y_reintentos(self):
         spec = specs_for_agent({"model": "gpt-6-luna", "provider": "openai"})[0]
         assert (spec.timeout, spec.max_retries, spec.temperature, spec.max_tokens) == (
