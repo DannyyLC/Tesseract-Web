@@ -43,7 +43,8 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [x] Fase 7 (conector Gemini) implementada en la rama; sin modelos en el catálogo para probarla en vivo.
 - [x] Fase 8 (costo con caché en el gateway) implementada en la rama.
 - [x] Fase 9 (bloqueos de contenido) implementada en la rama.
-- [ ] Fase 10 en adelante.
+- [x] Fase 10 (streaming del panel) implementada en la rama.
+- [ ] Fase 11 (rollout y eliminación de LiteLLM).
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -429,9 +430,17 @@ un error**: no sale como `LLMCallError` ni deja la ejecución en FAILED.
 
 ## Fase 10 — Streaming (solo el panel interno, prioridad baja)
 
-- [ ] `grpc_servicer.py` `ExecuteStream`: emitir solo texto visible; nunca una lista en `content`.
-- [ ] Opcional: retener los tokens por `run_id` y emitirlos en `on_chat_model_end` solo si no hubo
-      tool calls (el panel muestra duplicados que WhatsApp no).
+- [x] `grpc_servicer.py` `ExecuteStream`: emite solo texto visible (`visible_text` del fragmento);
+      nunca una lista en `content`.
+- [x] Duplicados del panel: resueltos por los conectores. Cada llamada llega en un solo fragmento
+      (`connectors/common.py`, `as_single_chunk`), vacío si terminó en tool calls, así que el
+      panel ya no recibe el texto de una iteración intermedia ni el preámbulo. No hizo falta
+      retener tokens por `run_id`.
+- [x] Pruebas: `tests/test_execute_stream.py` (servicer con grafo simulado y el fragmento único
+      por el mecanismo real de `astream_events`).
+- [ ] Opcional, sin plan: streaming token por token con la API de streaming de cada proveedor.
+      Hoy el panel muestra la respuesta completa al final de cada llamada. Ningún cliente usa
+      streaming (todos están en WhatsApp).
 
 ## Fase 11 — Rollout y eliminación de LiteLLM
 

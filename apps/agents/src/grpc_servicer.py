@@ -19,6 +19,7 @@ from core.message_utils import (
     convert_langchain_messages_to_dict,
     extract_human_handoff_from_messages,
 )
+from core.llm import visible_text
 from core.llm_errors import LLMCallError
 from core.usage import UsageAccumulator, execution_totals
 from graphs.pipeline import NO_STREAM_TAG, get_node_catalog
@@ -394,9 +395,14 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
                     # synthesizer / agentes en modo single emiten tokens).
                     if NO_STREAM_TAG in (event.get("tags") or []):
                         continue
+                    # Solo texto visible: `content` puede ser una lista de bloques (preámbulo,
+                    # razonamiento) y el proto espera texto. Con los conectores propios cada
+                    # llamada llega en un solo fragmento, vacío si terminó en tool calls: el
+                    # panel ya no muestra preámbulos ni respuestas duplicadas.
                     chunk = event.get("data", {}).get("chunk")
-                    if chunk and hasattr(chunk, "content") and chunk.content:
-                        yield agents_pb2.AgentStreamEvent(type="token", content=chunk.content)
+                    text = visible_text(chunk) if chunk is not None else ""
+                    if text:
+                        yield agents_pb2.AgentStreamEvent(type="token", content=text)
 
                 elif event_type == "on_tool_start":
                     tool_name = event.get("name", "unknown")
