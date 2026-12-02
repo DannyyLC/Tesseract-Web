@@ -9,14 +9,14 @@ from pathlib import Path
 from dotenv import load_dotenv
 root_dir = Path(__file__).parent.parent.parent.parent
 load_dotenv(dotenv_path=root_dir / ".env")
-import grpc
-import grpc.aio
-from grpc_health.v1 import health_pb2, health_pb2_grpc
-from grpc_health.v1.health import HealthServicer
-from agents.v1 import agents_pb2_grpc
-from core.env_validation import validate_env
-from core.logging_config import configure_logging
-from grpc_servicer import AgentsServicer
+import grpc  # noqa: E402
+import grpc.aio  # noqa: E402
+from grpc_health.v1 import health_pb2, health_pb2_grpc  # noqa: E402
+from grpc_health.v1.health import HealthServicer  # noqa: E402
+from agents.v1 import agents_pb2_grpc  # noqa: E402
+from core.env_validation import validate_env  # noqa: E402
+from core.logging_config import configure_logging  # noqa: E402
+from grpc_servicer import AgentsServicer  # noqa: E402
 
 # Después de `load_dotenv`, para que LOG_LEVEL del .env cuente en local.
 configure_logging()

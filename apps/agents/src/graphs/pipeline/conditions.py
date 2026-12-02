@@ -31,15 +31,24 @@ def evaluate_condition(op: str, field_value: Any, compare_value: Any) -> bool:
         starts_with → str(field_value) empieza con str(compare_value)
     """
     try:
-        if op == "eq":       return field_value == compare_value
-        if op == "neq":      return field_value != compare_value
-        if op == "gt":       return field_value > compare_value
-        if op == "gte":      return field_value >= compare_value
-        if op == "lt":       return field_value < compare_value
-        if op == "lte":      return field_value <= compare_value
-        if op == "contains": return compare_value in str(field_value)
-        if op == "in":       return field_value in compare_value
-        if op == "starts_with": return str(field_value).startswith(str(compare_value))
+        if op == "eq":
+            return field_value == compare_value
+        if op == "neq":
+            return field_value != compare_value
+        if op == "gt":
+            return field_value > compare_value
+        if op == "gte":
+            return field_value >= compare_value
+        if op == "lt":
+            return field_value < compare_value
+        if op == "lte":
+            return field_value <= compare_value
+        if op == "contains":
+            return compare_value in str(field_value)
+        if op == "in":
+            return field_value in compare_value
+        if op == "starts_with":
+            return str(field_value).startswith(str(compare_value))
     except (TypeError, ValueError):
         return False
 

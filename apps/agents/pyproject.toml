@@ -61,3 +61,7 @@ dev = [
     "ruff (>=0.14.10,<0.15.0)",
     "mypy (>=1.19.1,<2.0.0)"
 ]
+
+[tool.ruff]
+# Stubs de gRPC generados por `make proto`: no se editan a mano.
+extend-exclude = ["src/agents/v1/*_pb2*.py"]

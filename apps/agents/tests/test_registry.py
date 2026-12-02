@@ -12,13 +12,13 @@ import pytest
 import re
 import sys
 from pathlib import Path
-from unittest.mock import patch, Mock, MagicMock
+from unittest.mock import patch, Mock
 
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
-from core.context import TenantContext
-from tools.registry import _filter_tool_functions, load_specific_tool, load_tools
+from core.context import TenantContext  # noqa: E402
+from tools.registry import _filter_tool_functions, load_specific_tool, load_tools  # noqa: E402
 
 
 # ──────────────────────────────────────────────

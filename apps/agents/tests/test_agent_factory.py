@@ -14,8 +14,8 @@ from unittest.mock import patch, Mock
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
-from core.context import TenantContext
-from core.agent_factory import (
+from core.context import TenantContext  # noqa: E402
+from core.agent_factory import (  # noqa: E402
     create_agent_graph,
     get_available_graph_types,
     GRAPH_BUILDERS,

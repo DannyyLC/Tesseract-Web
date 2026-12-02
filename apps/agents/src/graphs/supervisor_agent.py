@@ -58,7 +58,7 @@ from typing import Annotated, Any, Dict, List
 from langgraph.graph import StateGraph, END, START
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
-from langchain_core.messages import SystemMessage, HumanMessage
+from langchain_core.messages import SystemMessage
 from typing_extensions import TypedDict
 
 from core.context import TenantContext
@@ -212,7 +212,10 @@ def _make_supervisor_node(supervisor_agent: str, worker_names: List[str], ctx: T
         base_system_prompt = agent_config.get("system_prompt", "")
 
 
-        # System prompt = rol del supervisor + contexto de tiempo + protocolo
+        # System prompt = rol del supervisor + contexto de tiempo + protocolo. La hora se
+        # calcula en cada turno (como en el worker): antes `time_context` no existía en este
+        # alcance y el supervisor fallaba con NameError en cada turno.
+        time_context = build_time_context(ctx)
         full_system_prompt = base_system_prompt + time_context + protocol_instruction
 
         if not messages or messages[0].type != "system":

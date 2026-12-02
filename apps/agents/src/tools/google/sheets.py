@@ -317,7 +317,7 @@ def load_google_sheets_tools(
         """
         try:
             s_id = _get_spreadsheet_id(spreadsheet_id)
-            res = client.add_sheet(s_id, title)
+            client.add_sheet(s_id, title)
             return f"Pestaña '{title}' añadida correctamente."
         except Exception as e:
             return f"Error adding sheet: {str(e)}"
@@ -333,7 +333,7 @@ def load_google_sheets_tools(
         try:
             s_id = _get_spreadsheet_id(spreadsheet_id)
             client.delete_sheet(s_id, sheet_id)
-            return f"Pestaña eliminada correctamente."
+            return "Pestaña eliminada correctamente."
         except Exception as e:
             return f"Error deleting sheet: {str(e)}"
 

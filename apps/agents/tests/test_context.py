@@ -9,7 +9,7 @@ from pathlib import Path
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
-from core.context import TenantContext
+from core.context import TenantContext  # noqa: E402
 
 
 def make_ctx(**overrides) -> TenantContext:

@@ -14,7 +14,7 @@ Soporta dos tipos de usuarios:
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Literal, ClassVar
+from typing import Any, Literal
 
 # Tipos de usuario soportados
 UserType = Literal['internal', 'external']

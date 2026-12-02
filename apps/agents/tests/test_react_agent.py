@@ -11,15 +11,15 @@ Cubre:
 import pytest
 import sys
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
-from core.context import TenantContext
-from core.llm_errors import LLM_CALL_FAILED, LLMCallError
-from graphs.react_agent import (
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage  # noqa: E402
+from core.context import TenantContext  # noqa: E402
+from core.llm_errors import LLM_CALL_FAILED, LLMCallError  # noqa: E402
+from graphs.react_agent import (  # noqa: E402
     increment_iteration,
     should_continue,
     call_model,

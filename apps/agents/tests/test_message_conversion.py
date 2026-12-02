@@ -2,19 +2,17 @@
 Tests para conversión de mensajes.
 """
 
-import pytest
 import sys
 from pathlib import Path
-from unittest.mock import Mock
 
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
-from core.message_utils import (
+from core.message_utils import (  # noqa: E402
     convert_message_history_to_langchain,
     convert_langchain_messages_to_dict
 )
-from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, ToolMessage
+from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, ToolMessage  # noqa: E402
 
 
 class TestMessageConversion:

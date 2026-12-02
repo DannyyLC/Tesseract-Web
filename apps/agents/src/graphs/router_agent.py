@@ -42,12 +42,12 @@ NOTAS DE DISEÑO:
 """
 
 import logging
-from typing import Annotated, Any, Dict, Literal
+from typing import Annotated, Any, Dict
 
 from langgraph.graph import StateGraph, END, START
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
-from langchain_core.messages import SystemMessage, HumanMessage
+from langchain_core.messages import SystemMessage
 from typing_extensions import TypedDict
 
 from core.context import TenantContext
@@ -329,8 +329,6 @@ def create_router_agent(ctx: TenantContext) -> StateGraph:
             f"[{ctx.workflow_id}] Router graph_config 'routes' must include a 'default' fallback"
         )
 
-    # Obtener los agentes destino únicos (puede haber múltiples intents → mismo agente)
-    destination_agents = list(set(routes_config.values()))
     valid_intents = [k for k in routes_config.keys() if k != "default"]
 
     logger.info(
