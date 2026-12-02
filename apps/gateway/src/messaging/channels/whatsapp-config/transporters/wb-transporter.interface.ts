@@ -70,5 +70,5 @@ export interface IWBTransporter {
  */
 export interface WBTransporterClass {
   readonly api_base_url: string;
-  new (...args: any[]): IWBTransporter;
+  new (...args: never[]): IWBTransporter;
 }

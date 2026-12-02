@@ -9,23 +9,27 @@ import { MetaPayloadConsumer } from './meta.payload-consumer';
 import { IWBPayloadConsumer } from './wb-payload-consumer.interface';
 import { YCloudPayloadConsumer } from './ycloud.payload-consumer';
 
+type YCloudPayload = ConstructorParameters<typeof YCloudPayloadConsumer>[0];
+type MetaPayload = ConstructorParameters<typeof MetaPayloadConsumer>[0];
+
 /**
  * Fábrica de consumers por proveedor. Un consumer guarda el payload que lee, así que no
  * puede ser un singleton: compartido, dos webhooks concurrentes se pisarían el estado.
  */
 const CONSUMER_FACTORIES: Record<
   WhatsAppProvider,
-  (payload: any, logger: Logger, mediaProcessingService: MediaProcessingService, workflowsService: WorkflowsService,
+  (payload: unknown, logger: Logger, mediaProcessingService: MediaProcessingService, workflowsService: WorkflowsService,
     whatsappConfigService: WhatsappConfigService
   ) => Promise<IWBPayloadConsumer>
 > = {
   ycloud: async (payload, logger, mediaProcessingService, workflowsService, whatsappConfigService) => {
-    const instance = new YCloudPayloadConsumer(payload, logger, mediaProcessingService, workflowsService, whatsappConfigService);
+    // El payload es JSON sin validar del proveedor; el consumer conoce su forma.
+    const instance = new YCloudPayloadConsumer(payload as YCloudPayload, logger, mediaProcessingService, workflowsService, whatsappConfigService);
     await instance.initAsyncProcesses()
     return instance;
   },
   meta: async (payload, logger, mediaProcessingService, workflowsService, whatsappConfigService) => {
-    const instance = new MetaPayloadConsumer(payload, logger, mediaProcessingService, workflowsService, whatsappConfigService);
+    const instance = new MetaPayloadConsumer(payload as MetaPayload, logger, mediaProcessingService, workflowsService, whatsappConfigService);
     await instance.initAsyncProcesses()
     return instance;
   },

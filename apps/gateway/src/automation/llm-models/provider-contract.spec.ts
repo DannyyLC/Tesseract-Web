@@ -24,7 +24,8 @@ describe('contrato de parámetros por proveedor ↔ proto', () => {
   };
 
   /** Campos de un mensaje del proto como `{ nombre: tipo }`. */
-  const protoFields = (message: string): Record<string, ProviderParamType | string> => {
+  // `string`: un tipo del proto que el contrato no conoce queda con su nombre crudo.
+  const protoFields = (message: string): Record<string, string> => {
     const type = definition[`tesseract.agents.v1.${message}`] as unknown as {
       type: { field: { name: string; type: string }[] };
     };

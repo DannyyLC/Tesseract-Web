@@ -159,7 +159,7 @@ describe('WorkflowsService', () => {
         { provide: ScheduledEventsContextService, useValue: mockScheduledEventsContext },
         {
           provide: SecretFieldsCipher,
-          useValue: { decryptFields: jest.fn(async (data: unknown) => data) },
+          useValue: { decryptFields: jest.fn((data: unknown) => Promise.resolve(data)) },
         },
         // El validador real, no un mock: los tests de config de abajo existen para
         // ejercer esa lógica, y mockearla los dejaría sin verificar nada.
@@ -712,7 +712,7 @@ describe('WorkflowsService', () => {
           // Copia por llamada: el gateway completa la respuesta del motor en su lugar.
           (mockAgentsService as any).execute = jest
             .fn()
-            .mockImplementation(async () => structuredClone(agentResponse));
+            .mockImplementation(() => Promise.resolve(structuredClone(agentResponse)));
         };
 
         const blocked = {

@@ -99,7 +99,7 @@ function parseRecordFilters(raw?: string): Pick<DatasetSearchRequest, 'select' |
     const select: Record<string, string[]> = {};
     for (const [key, values] of Object.entries(value.select)) {
       if (Array.isArray(values) && values.every((item) => typeof item === 'string')) {
-        select[key] = values as string[];
+        select[key] = values;
       }
     }
     if (Object.keys(select).length > 0) result.select = select;
@@ -112,8 +112,8 @@ function parseRecordFilters(raw?: string): Pick<DatasetSearchRequest, 'select' |
     for (const [key, bounds] of Object.entries(value.range)) {
       if (isRecord(bounds) && isBound(bounds.min) && isBound(bounds.max)) {
         range[key] = {
-          min: bounds.min as DatasetRangeFilter['min'],
-          max: bounds.max as DatasetRangeFilter['max'],
+          min: bounds.min,
+          max: bounds.max,
         };
       }
     }

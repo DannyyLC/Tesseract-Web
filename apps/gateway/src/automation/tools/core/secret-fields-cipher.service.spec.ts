@@ -6,8 +6,10 @@ describe('SecretFieldsCipher', () => {
 
   beforeEach(() => {
     kms = {
-      encrypt: jest.fn(async (plain: string, aad?: string) => `enc(${plain}|${aad})`),
-      decrypt: jest.fn(async (cipherText: string) => cipherText.replace(/^enc\((.*)\|.*\)$/, '$1')),
+      encrypt: jest.fn((plain: string, aad?: string) => Promise.resolve(`enc(${plain}|${aad})`)),
+      decrypt: jest.fn((cipherText: string) =>
+        Promise.resolve(cipherText.replace(/^enc\((.*)\|.*\)$/, '$1')),
+      ),
     };
     cipher = new SecretFieldsCipher(kms as any);
   });

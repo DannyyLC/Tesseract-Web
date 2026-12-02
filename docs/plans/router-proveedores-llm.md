@@ -44,7 +44,7 @@ anterior se rompe y no hay que esperar a que una librería lo implemente.
 - [x] Fase 8 (costo con caché en el gateway) implementada en la rama.
 - [x] Fase 9 (bloqueos de contenido) implementada en la rama.
 - [x] Fase 10 (streaming del panel) implementada en la rama.
-- [ ] Fase 11 (rollout y eliminación de LiteLLM).
+- [ ] Fase 11: LiteLLM ya está fuera; falta verificación en vivo, lint y despliegue (ver Fase 11).
 
 Mitigación vigente en producción: el workflow de **Autos** (agente `general`) está en
 `claude-haiku-5-5` desde el 2026-10-26.
@@ -444,19 +444,49 @@ un error**: no sale como `LLMCallError` ni deja la ejecución en FAILED.
 
 ## Fase 11 — Rollout y eliminación de LiteLLM
 
-- [ ] Suite del motor (`.venv/bin/python -m pytest` desde `apps/agents`); reescribir
-      `tests/test_registry.py` y `tests/test_llm_failures.py`, que parchean `ChatLiteLLM`.
-- [ ] Pruebas de contrato en verde contra la línea base.
+- [x] Suite del motor reescrita sin `ChatLiteLLM` (las pruebas de parámetros y fallbacks usan el
+      conector de OpenAI).
+- [x] LiteLLM fuera (2026-12-01): sin `litellm` ni `langchain-community` en `pyproject.toml` y
+      `poetry sync` (se fueron ~50 paquetes que arrastraba: boto3, huggingface, numpy, aiohttp…).
+      Antes se declararon directas dos dependencias que solo llegaban por él: **`httpx`**, que
+      usan cinco tools en producción y solo estaba en el grupo `dev` (la imagen instala
+      `--only main`), y `pydantic`. Suite completa, imports del servidor y de todas las tools, y
+      prueba en vivo de OpenAI en verde. El lock solo perdió paquetes.
+- [x] Docs: `docs/reference/agent-types.md` describe los conectores en lugar de LiteLLM.
+- [ ] Línea base de LiteLLM (Fase 3): ya no se puede medir en esta rama. Para medirla, un worktree
+      en `52505325` (Fase 4, último commit con LiteLLM atendiendo a todos) con su propio
+      `poetry install`, y `contract_models.py --config` con los mismos configs.
+- [x] Claude en vivo (2026-12-01, `contract_models.py`, 6 conversaciones de dos turnos por caso):
+      Haiku, Haiku con caché y Sonnet sin observaciones. Caché verificada con un system prompt de
+      ~15k tokens: la primera llamada escribió 14 831 tokens y la segunda leyó 14 826 de caché.
+      Fallback forzado OpenAI (llave inválida) → Claude Haiku en un loop con tool: respondió Haiku,
+      llamó la tool y contestó con el resultado.
+- [x] Corrección: `api_base` solo aplica al principal y a los fallbacks de su mismo proveedor (es la
+      URL de un endpoint de ese proveedor); antes viajaba también a un fallback de otro proveedor.
+- [ ] Pruebas de contrato en vivo con los configs reales (Autos, RGM, plantillas).
 - [ ] Escenarios en el panel con cada workflow de cliente (Autos, RGM, plantillas).
-- [ ] Quitar `litellm` de `pyproject.toml`; quitar `langchain-community` si nada más lo usa;
-      `poetry lock` y reconstruir la imagen.
-- [ ] Desplegar: migración → gateway → motor. Vigilar FAILED/`LLM_CALL_FAILED`, costo por ejecución
-      (que no salga en 0), duplicados y respuestas vacías.
-- [ ] Ya con ambos desplegados: borrar la inferencia por prefijo, `fallbacks` y
-      `model_params_json` (proto y código).
-- [ ] Actualizar `docs/architecture/agents-design.md` y CLAUDE.md si cambia el flujo para agregar
-      modelos. Archivar este plan.
-- [ ] Decidir si Autos vuelve a `gpt-6-luna` o se queda en Haiku.
+- [x] Lint en cero (2026-12-01): gateway (ESLint, 80 → 0), motor (ruff, 46 → 0; stubs de gRPC
+      excluidos en `[tool.ruff]`) y panel (ya estaba limpio). Errores reales corregidos de paso:
+      `supervisor_agent.py` usaba `time_context` sin definir (NameError en cada turno; prueba en
+      `tests/test_supervisor_agent.py`), `secret-fields-cipher` y el worker de WhatsApp tenían
+      `!` sin garantía, y el webhook de WhatsApp recibía el body como `any`.
+- [x] Jest del panel: `next-intl` 4 y sus dependencias son ESM y no se transformaban; las 3 suites
+      que lo importan ni cargaban. Ahora cargan (`transformIgnorePatterns`) y `jest.setup.js` da
+      textos reales en español y navegación localizada sobre `next/navigation`.
+- [ ] Esas 3 suites (dashboard del cliente, item de workflow y login) corren pero 76 de sus 108
+      pruebas fallan por estar desactualizadas respecto al código (p. ej. el dashboard usa
+      `useHourlyDistribution` y `useResponseTime`, que su mock no tiene). Pendiente de decidir si
+      se actualizan.
+- [ ] Antes del deploy: consulta de producción de la Fase 2; aplicar y registrar las migraciones
+      `20261130215637_llm_models_prompt_cache_and_max_output` y
+      `20261201234952_execution_content_blocked`; revisar Google Calendar por la subida de
+      `google-auth`.
+- [ ] Desplegar: migraciones → gateway → motor. Vigilar FAILED/`LLM_CALL_FAILED`, costo por
+      ejecución (que no salga en 0), duplicados, respuestas vacías y bloqueos.
+- [ ] Ya con ambos desplegados: borrar la inferencia del proveedor por prefijo, `fallbacks` y
+      `model_params_json` (proto y código), y dejar de validar los fallbacks con los parámetros
+      del agente.
+- [ ] Decidir si Autos vuelve a `gpt-6-luna` o se queda en Haiku. Archivar este plan.
 
 ## Tokens
 

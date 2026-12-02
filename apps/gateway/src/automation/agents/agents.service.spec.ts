@@ -98,7 +98,7 @@ describe('AgentsService', () => {
         await service.execute({
           ...mockRequest,
           agents_config: { general: agent },
-        } as unknown as AgentExecutionRequestDto);
+        });
         return mockGrpcClient.execute.mock.calls[0][0].agents_config.general;
       };
 

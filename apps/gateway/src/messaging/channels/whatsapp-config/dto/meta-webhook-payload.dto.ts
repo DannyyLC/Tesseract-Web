@@ -6,7 +6,8 @@ import type { WBInboundFields } from '../payload-consumers/wb-payload-consumer.i
  * https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/components
  */
 export interface MetaWebhookPayload {
-  object: 'whatsapp_business_account' | string;
+  /** `whatsapp_business_account` para WhatsApp; otro valor = webhook que no es nuestro. */
+  object: string;
   entry?: MetaWebhookEntry[];
 }
 
@@ -18,7 +19,7 @@ export interface MetaWebhookEntry {
 
 export interface MetaWebhookChange {
   /** `messages` para lo entrante (y acuses en `statuses`); `smb_message_echoes` en coexistencia. */
-  field: 'messages' | 'smb_message_echoes' | string;
+  field: string;
   value: MetaWebhookValue;
 }
 

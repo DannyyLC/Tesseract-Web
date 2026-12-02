@@ -10,7 +10,10 @@ import { SecretFieldsCipher } from '@/automation/tools/core/secret-fields-cipher
 import { CreditsService } from '@/billing/credits/credits.service';
 import { EndUsersService } from '@/identity/end-users/end-users.service';
 import { OrganizationsService } from '@/identity/organizations/organizations.service';
-import { IWBPayloadConsumer } from '@/messaging/channels/whatsapp-config/payload-consumers/wb-payload-consumer.interface';
+import {
+  EBMessageType,
+  IWBPayloadConsumer,
+} from '@/messaging/channels/whatsapp-config/payload-consumers/wb-payload-consumer.interface';
 import {
   WHATSAPP_SESSION_SECRET_FIELDS,
   whatsappSessionContext,
@@ -1024,7 +1027,7 @@ export class WorkflowsService {
       // el mismo audio y guardando el texto duplicado en el historial.
       if (preProcessedAttachments) {
         attachments = undefined;
-      } else if (whatsappData.getMessageType() === 'image') {
+      } else if (whatsappData.getMessageType() === EBMessageType.Image) {
         const imageSource = await whatsappData.imageSource();
         const imageLink = imageSource?.url;
         if (imageLink) {
@@ -1037,7 +1040,7 @@ export class WorkflowsService {
             },
           ];
         }
-      } else if (whatsappData.getMessageType() === 'audio') {
+      } else if (whatsappData.getMessageType() === EBMessageType.Audio) {
         const audioSource = await whatsappData.audioSource();
         const audioLink = audioSource?.url;
         if (audioLink) {

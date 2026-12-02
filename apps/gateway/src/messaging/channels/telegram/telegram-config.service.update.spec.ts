@@ -29,19 +29,21 @@ describe('TelegramConfigService.updateConfig — reemplazo de token', () => {
   };
 
   const newBotIs = (username: string) =>
-    callBotApi.mockImplementation(async (_t: string, method: string) =>
-      method === 'getMe' ? { id: 1, username } : true,
+    callBotApi.mockImplementation((_t: string, method: string) =>
+      Promise.resolve(method === 'getMe' ? { id: 1, username } : true),
     );
 
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.DOMAIN_BASE_URL = 'https://api.example.com';
     prisma.telegramConfig.findUnique.mockResolvedValue(registered);
-    prisma.telegramConfig.update.mockImplementation(async ({ data }: any) => ({
-      ...registered,
-      ...data,
-      botToken: data.botToken ?? registered.botToken,
-    }));
+    prisma.telegramConfig.update.mockImplementation(({ data }: any) =>
+      Promise.resolve({
+        ...registered,
+        ...data,
+        botToken: data.botToken ?? registered.botToken,
+      }),
+    );
   });
 
   it('con otro bot: borra el webhook viejo con el token viejo y registra el del nuevo', async () => {
@@ -79,9 +81,9 @@ describe('TelegramConfigService.updateConfig — reemplazo de token', () => {
   });
 
   it('guarda el token aunque Telegram rechace borrar el webhook viejo o registrar el nuevo', async () => {
-    callBotApi.mockImplementation(async (_t: string, method: string) => {
-      if (method === 'getMe') return { id: 1, username: 'new_bot' };
-      throw new Error('Unauthorized');
+    callBotApi.mockImplementation((_t: string, method: string) => {
+      if (method === 'getMe') return Promise.resolve({ id: 1, username: 'new_bot' });
+      return Promise.reject(new Error('Unauthorized'));
     });
 
     await expect(service.updateConfig('c-1', { botToken: 'NEW' })).resolves.toBe(true);
@@ -134,7 +136,9 @@ describe('TelegramConfigService — seguridad', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.telegramConfig.findUnique.mockResolvedValue(approved);
-    prisma.telegramConfig.update.mockImplementation(async ({ data }: any) => ({ ...approved, ...data }));
+    prisma.telegramConfig.update.mockImplementation(({ data }: any) =>
+      Promise.resolve({ ...approved, ...data }),
+    );
   });
 
   it('el cliente que cambia a OTRO bot vuelve a pendiente de aprobación', async () => {

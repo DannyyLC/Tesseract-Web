@@ -593,8 +593,7 @@ export class CreditsService {
     // manual vencida y sin renovar no repone nada por sí sola.
     const subscription = organization.subscription;
     const renewalDate =
-      subscription &&
-      subscription.status === 'ACTIVE' &&
+      subscription?.status === 'ACTIVE' &&
       !subscription.cancelAtPeriodEnd &&
       limits.monthlyCredits > 0 &&
       subscription.currentPeriodEnd > now
