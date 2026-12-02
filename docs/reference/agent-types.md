@@ -40,7 +40,7 @@ El campo `config.graph.type` de un Workflow determina qué tipo de grafo ejecuta
 | ------------------------------ | -------- | ------- | ------------------------------------------------------------ |
 | `max_iterations`               | int      | 10      | Límite de ciclos LLM→tool para prevenir loops infinitos      |
 | `allow_interrupts`             | bool     | false   | Si `true`, pausa antes de ejecutar tools (human-in-the-loop) |
-| `agents.default.model`         | string   | —       | Modelo a usar (cualquier modelo soportado por LiteLLM)       |
+| `agents.default.model`         | string   | —       | Modelo a usar (activo en el catálogo `llm_models`)           |
 | `agents.default.temperature`   | float    | 0.7     | Temperatura del LLM                                          |
 | `agents.default.system_prompt` | string   | —       | Instrucciones base del agente                                |
 | `agents.default.tools`         | string[] | []      | UUIDs de TenantTools habilitadas para este agente            |
@@ -631,7 +631,7 @@ Equipo de análisis de mercado: investigador, analista y redactor coordinados po
 
 ## Configuración avanzada del LLM
 
-Todos los agentes, independientemente del tipo de grafo, usan LiteLLM para inicializar el modelo. Además de `model` y `temperature`, se pueden configurar parámetros avanzados por agente:
+Todos los agentes, independientemente del tipo de grafo, construyen su modelo con el conector propio de su proveedor (OpenAI, Anthropic o Google, sobre el SDK oficial de cada uno; ver `apps/agents/src/core/llm/` y `docs/plans/router-proveedores-llm.md`). El proveedor sale del catálogo (`llm_models.provider`), no del nombre del modelo. Además de `model` y `temperature`, se pueden configurar parámetros avanzados por agente:
 
 ```json
 {
@@ -654,24 +654,24 @@ Todos los agentes, independientemente del tipo de grafo, usan LiteLLM para inici
 
 | Campo           | Tipo     | Default | Descripción                                                                                                                                        |
 | --------------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`         | string   | —       | Modelo a usar; debe estar activo en el catálogo (`llm_models`). LiteLLM detecta el provider por el nombre: `"gpt-6-luna"` → OpenAI, `"claude-sonnet-5-5"` → Anthropic |
+| `model`         | string   | —       | Modelo a usar; debe estar activo en el catálogo (`llm_models`), que dice su proveedor y con él su conector |
 | `temperature`   | float    | null    | Vacío = no se envía (default del proveedor). Solo si el modelo la acepta (`supportsTemperature` en el catálogo); los Claude 5.5 la rechazan y los de razonamiento solo aceptan 1 sin `reasoning_effort: none` |
-| `model_params`  | object   | null    | Parámetros extra del proveedor (p.ej. `reasoning_effort`). Cada llave y valor debe estar permitido en `allowedParams` del modelo |
+| `model_params`  | object   | null    | Parámetros del proveedor, según su contrato (`PROVIDER_PARAMS` en `packages/types`): OpenAI `reasoning_effort` y `verbosity`; Anthropic `prompt_cache` (booleano, apagado si falta); Google `thinking_level`. Cada uno debe estar habilitado para el modelo en el catálogo (`allowedParams`, o `supportsPromptCache` para la caché) |
 | `system_prompt` | string   | —       | Instrucciones base del agente                                                                                                                      |
 | `tools`         | string[] | []      | UUIDs de TenantTools habilitadas para este agente                                                                                                  |
-| `max_tokens`    | int      | null    | Límite de tokens en la respuesta                                                                                                                   |
+| `max_tokens`    | int      | null    | Límite de tokens en la respuesta. Si falta, Anthropic (que exige uno) usa el tope del catálogo (`maxOutputTokens`)                                |
 | `fallbacks`     | string[] | []      | Lista de modelos alternativos si el principal falla o está caído. Se prueban en orden                                                              |
-| `max_retries`   | int      | 2       | Reintentos con exponential backoff ante errores transitorios (rate limits, timeouts)                                                               |
+| `max_retries`   | int      | 2       | Reintentos con exponential backoff ante errores transitorios (rate limits, timeouts); los hace el SDK del proveedor                                |
 | `timeout`       | int      | 60      | Timeout en segundos por request al LLM                                                                                                             |
 | `api_base`      | string   | null    | URL base personalizada. Útil para proxies o endpoints compatibles con OpenAI                                                                       |
 
-**Sobre `fallbacks`:** el motor encadena los fallbacks con LangChain (`with_fallbacks`): si el modelo principal falla después de sus reintentos, se intenta el siguiente de la lista con los mismos mensajes y los **mismos parámetros** (`temperature`, `model_params`). Por eso el validador revisa que cada fallback acepte esos parámetros. Si todos fallan, la ejecución queda FAILED (`LLM_CALL_FAILED`) y la conversación se marca para seguimiento; el cliente no recibe el error.
+**Sobre `fallbacks`:** el motor encadena los fallbacks con LangChain (`with_fallbacks`): si el modelo principal falla después de sus reintentos, se intenta el siguiente de la lista con los mismos mensajes. Cada fallback usa su propio conector, aunque sea de otro proveedor: recibe la `temperature` del agente y, si es del mismo proveedor, sus `model_params`; si es de otro, los defaults del suyo. El validador sigue revisando que cada fallback acepte los parámetros del agente. Si todos fallan, la ejecución queda FAILED (`LLM_CALL_FAILED`) y la conversación se marca para seguimiento; el cliente no recibe el error.
 
 ```json
 "fallbacks": ["gpt-5.6-luna"]
 ```
 
-**Sobre `api_base`:** Necesario cuando se usa un proxy de LLM (ej: LiteLLM Proxy, Azure OpenAI, o endpoints privados compatibles con OpenAI API):
+**Sobre `api_base`:** URL base del SDK del proveedor. Útil para un proxy o un endpoint privado compatible con la API de ese proveedor (ej. Azure OpenAI):
 
 ```json
 "model": "gpt-6-luna",

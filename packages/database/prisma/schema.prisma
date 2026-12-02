@@ -964,7 +964,7 @@ model LlmModel {
 
   // Capacidades: qué parámetros acepta el modelo. El validador de workflows rechaza al
   // guardar un agente que no las respete, y el motor manda tal cual lo que ya pasó por
-  // aquí, sin depender de que LiteLLM conozca el modelo.
+  // aquí (al conector de su proveedor).
   // Los modelos de razonamiento (gpt-5+, claude 5.5) rechazan temperature != default.
   supportsTemperature Boolean @default(true)
   // { "<param>": ["valor", ...] }: lista vacía = cualquier valor. Ej:
