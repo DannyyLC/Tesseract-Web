@@ -70,7 +70,7 @@ versión con malware (1.107.0). Es la razón de fondo para tener conectores prop
 1. **Los workflows en producción siguen funcionando** con su config actual. Lo nuevo entra como
    campos opcionales; lo que hoy no se manda sigue sin mandarse.
 2. **Gateway y motor se despliegan por separado.** Todo cambio al proto es retrocompatible en ambos
-   sentidos. Orden de despliegue: base → gateway → motor.
+   sentidos. Orden de despliegue: base → motor → gateway (el de `cloudbuild.yaml`).
 3. **Sin switches.** Lo nuevo reemplaza a LiteLLM de verdad. El rollback es la revisión anterior de
    Cloud Run del servicio de agentes.
 4. **El costo nunca sale en 0 en silencio.** Las llaves de `usage_by_model` son el nombre del modelo
@@ -481,7 +481,9 @@ un error**: no sale como `LLMCallError` ni deja la ejecución en FAILED.
       `20261130215637_llm_models_prompt_cache_and_max_output` y
       `20261201234952_execution_content_blocked`; revisar Google Calendar por la subida de
       `google-auth`.
-- [ ] Desplegar: migraciones → gateway → motor. Vigilar FAILED/`LLM_CALL_FAILED`, costo por
+- [ ] Desplegar en la próxima versión mayor, con los pasos de
+      [proximo-despliegue.md](./proximo-despliegue.md): migraciones y luego el pipeline, que sube
+      primero el motor y después el gateway. Vigilar FAILED/`LLM_CALL_FAILED`, costo por
       ejecución (que no salga en 0), duplicados, respuestas vacías y bloqueos.
 - [ ] Ya con ambos desplegados: borrar la inferencia del proveedor por prefijo, `fallbacks` y
       `model_params_json` (proto y código), y dejar de validar los fallbacks con los parámetros
