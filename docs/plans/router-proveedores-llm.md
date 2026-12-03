@@ -277,9 +277,11 @@ Notas:
       (respuesta, `classification_pattern`, `output_variable`, specialist outputs), los grafos
       legacy (sequential, router, supervisor), `message_utils` y `contract_models.py`.
 - [x] `message_utils.convert_langchain_messages_to_dict`: un `AIMessage` con tool calls ya no
-      sale como mensaje al cliente. **Cambio de comportamiento:** hasta ahora el gateway enviaba
-      todos los mensajes del asistente del turno, así que el texto que acompaña a una tool call
-      (p. ej. "déjame revisar…" de Claude) llegaba al cliente como mensaje aparte.
+      sale como mensaje al cliente. Los canales siempre enviaron solo el **último** mensaje del
+      asistente, así que el único efecto posible era un turno donde el modelo escribe su cierre
+      junto a la tool call y después no agrega nada: antes salía ese texto. El nodo agente lo
+      conserva como respaldo (`preamble_text`): respuesta final vacía, sin bloqueo y sin ser nodo
+      interno. El streaming del panel no lleva este respaldo.
 - [x] `UsageAccumulator`: cuatro contadores disjuntos (entrada sin caché, caché leída, caché
       escrita, salida) a partir de `input_token_details`. Con LiteLLM la caché queda en 0.
 - [x] Tope de salida del catálogo al motor: `AgentConfig.max_output_tokens = 16` y

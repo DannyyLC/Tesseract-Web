@@ -88,6 +88,7 @@ def build_node(llm, tools, **node_kwargs):
             max_iterations=node_kwargs.pop("max_iterations", 3),
             disable_tools_if=node_kwargs.pop("disable_tools_if", None),
             set_variables_on_tool_call=node_kwargs.pop("set_variables_on_tool_call", None),
+            silent=node_kwargs.pop("silent", False),
         )
 
 
@@ -171,6 +172,64 @@ class TestAgenticLoop:
 # ── disable_tools_if ────────────────────────────────────────────────────────────
 
 GATE = [{"tool": "send_bulk_whatsapp", "field": "variables.handoff_done", "op": "eq", "value": True}]
+
+
+class TestRespuestaFinalVacia:
+    """El modelo escribe su cierre junto a la tool call y después no agrega nada."""
+
+    USAGE = {"input_tokens": 10, "output_tokens": 1, "total_tokens": 11}
+
+    def _run(self, text_with_tool, final, **node_kwargs):
+        call = tool_call_msg("solicitar_asesor")
+        call.content = text_with_tool
+        llm = FakeAgenticLLM([call, final])
+        return run(build_node(llm, [FakeTool("solicitar_asesor")], **node_kwargs))
+
+    def test_sale_el_texto_que_acompano_a_la_tool(self):
+        upd = self._run(
+            "Un asesor le escribe en breve.", AIMessage(content="", usage_metadata=self.USAGE)
+        )
+
+        final = upd["messages"][-1]
+        assert final.content == "Un asesor le escribe en breve."
+        assert not final.tool_calls
+        # El uso de la llamada vacía viaja una sola vez.
+        assert final.usage_metadata == self.USAGE
+        assert "internal_usage" not in upd
+
+    def test_tambien_el_preambulo_de_openai(self):
+        upd = self._run(
+            [{"type": "text", "text": "Un asesor le escribe.", "phase": "commentary"}],
+            AIMessage(content=[]),
+        )
+
+        assert upd["messages"][-1].content == "Un asesor le escribe."
+
+    def test_con_respuesta_final_el_preambulo_no_sale(self):
+        upd = self._run("Déjame revisar.", AIMessage(content="Listo."))
+
+        assert upd["messages"][-1].content == "Listo."
+
+    def test_con_bloqueo_responde_el_mensaje_del_workflow(self):
+        blocked = AIMessage(
+            content="", response_metadata={"blocked": True, "block_reason": "refusal"}
+        )
+        upd = self._run("Déjame revisar.", blocked)
+
+        assert upd["content_blocked"][0]["reason"] == "refusal"
+        assert isinstance(upd["messages"][-1], ToolMessage)
+
+    def test_un_nodo_interno_no_lo_usa(self):
+        upd = self._run(
+            "Déjame revisar.", AIMessage(content=""), silent=True, output_variable="resumen"
+        )
+
+        assert upd["variables"]["resumen"] == ""
+
+    def test_sin_texto_en_ningun_lado_no_inventa_respuesta(self):
+        upd = self._run("", AIMessage(content=""))
+
+        assert isinstance(upd["messages"][-1], ToolMessage)
 
 
 class TestDisableToolsIf:

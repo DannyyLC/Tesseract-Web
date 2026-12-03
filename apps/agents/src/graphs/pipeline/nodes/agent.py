@@ -11,7 +11,7 @@ from typing import Any, Dict, List
 from langchain_core.messages import AIMessage, ToolMessage
 
 from core.context import TenantContext
-from core.llm import block_reason, visible_text
+from core.llm import block_reason, preamble_text, visible_text
 from core.llm_errors import LLMCallError
 from core.prompts import apply_system_prompt, build_time_context
 from tools.scheduled_events import context_block_for as scheduled_events_context_block
@@ -329,6 +329,17 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
             updates["content_blocked"] = [
                 {"node_id": node_id, "agent": agent_name, "reason": blocked_reason}
             ]
+        elif preceding_messages and not silent and not content.strip():
+            # El modelo escribió su cierre junto a la tool call y después no agregó nada: ese
+            # texto es lo único que hay para el cliente, y es mejor que dejarlo sin respuesta.
+            # Con bloqueo no aplica (responde el mensaje del workflow).
+            written = (preamble_text(m) for m in reversed(preceding_messages) if isinstance(m, AIMessage))
+            content = next((text for text in written if text.strip()), content)
+            if content.strip():
+                logger.warning(
+                    f"[{ctx.workflow_id}] Node '{node_id}' ({agent_name}): respuesta final vacía, "
+                    f"se usa el texto que acompañó a la última tool call"
+                )
 
         # ------------------------------------------------------------------
         # Procesar respuesta final: classification_pattern y output_variable

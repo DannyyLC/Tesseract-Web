@@ -123,7 +123,8 @@ respuesta.
 - [ ] **Google Calendar y Sheets.** Con una cuenta conectada, pedirle a un agente que consulte la
       agenda y lea una hoja. La librería `google-auth` subió de 2.41 a 2.63 y las pruebas automáticas
       no usan una cuenta real.
-- [ ] **Mensaje de bloqueo.** Opcional por workflow, en la pestaña de medios del editor.
+- [ ] **Mensaje de bloqueo.** Opcional por workflow: en la pestaña de medios del editor, "Mensajes al
+      usuario" → "Contenido bloqueado por seguridad". Si queda vacío sale el texto genérico.
 - [ ] **Un mensaje real por cliente** en WhatsApp: una sola respuesta, sin preámbulo.
 - [ ] **Vigilar las primeras horas** fallas, costos en 0 y bloqueos:
 

@@ -48,3 +48,23 @@ def visible_text(message_or_content: Any) -> str:
                 continue
             parts.append(block.get("text") or "")
     return "".join(parts)
+
+
+def preamble_text(message: Any) -> str:
+    """Texto que acompañó a una tool call, preámbulo de OpenAI (`commentary`) incluido.
+
+    Normalmente no lo ve el cliente. Solo sirve de respaldo cuando el turno termina sin
+    respuesta (ver el nodo agente).
+    """
+    text = visible_text(message)
+    if text.strip():
+        return text
+    content = getattr(message, "content", None)
+    if not isinstance(content, list):
+        return ""
+    commentary = [
+        b.get("text") or ""
+        for b in content
+        if isinstance(b, dict) and b.get("type") == "text" and b.get("phase") in _HIDDEN_PHASES
+    ]
+    return "".join(commentary)
