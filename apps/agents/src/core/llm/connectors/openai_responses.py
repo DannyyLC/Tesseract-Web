@@ -220,6 +220,8 @@ def to_ai_message(response: Any, configured_model: str) -> AIMessage:
 
     incomplete = getattr(response, "incomplete_details", None)
     refused = any(b.get("type") == "refusal" for b in blocks)
+    if not refused and not tool_calls and not invalid_tool_calls:
+        _promote_commentary(blocks, replay, configured_model)
     return AIMessage(
         content=blocks,
         tool_calls=tool_calls,
@@ -239,6 +241,23 @@ def to_ai_message(response: Any, configured_model: str) -> AIMessage:
             "block_reason": "refusal" if refused else None,
         },
     )
+
+
+def _promote_commentary(blocks: list[dict], replay: list[dict], model: str) -> None:
+    """Si el turno terminó sin respuesta final, el último preámbulo ES la respuesta.
+
+    gpt-6-luna a veces escribe la respuesta completa como `commentary` y manda el `final_answer`
+    vacío (visto con el prompt real de Autos: 4 de 40 respuestas). Descartar el preámbulo ahí
+    dejaba al cliente sin respuesta. Con tool calls no aplica: ese texto sí es un preámbulo.
+    Se cambia también en lo que se reenvía, para que el modelo lo lea como su respuesta.
+    """
+    texts = [b for b in blocks if b.get("type") == "text" and b["text"].strip()]
+    if not texts or any(b.get("phase") != "commentary" for b in texts):
+        return
+    texts[-1]["phase"] = "final_answer"
+    messages = [i for i in replay if i["type"] == "message" and i["content"].strip()]
+    messages[-1]["phase"] = "final_answer"
+    logger.info("%s respondió solo con commentary: se toma como respuesta final", model)
 
 
 def _usage(usage: Any) -> dict | None:

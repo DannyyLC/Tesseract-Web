@@ -13,6 +13,7 @@ from unittest.mock import patch
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
+import pytest  # noqa: E402
 from langchain_core.messages import (  # noqa: E402
     AIMessage,
     HumanMessage,
@@ -233,6 +234,32 @@ class TestRespuesta:
         )
 
         assert visible_text(reply) == "El Versa 2024 sigue disponible."
+
+    @pytest.mark.parametrize("final", [None, "", "  "])
+    def test_respuesta_escrita_como_preambulo_no_se_pierde(self, final):
+        """gpt-6-luna: la respuesta en `commentary` y el `final_answer` vacío o ausente."""
+        items = [message("Hola, soy Gustavo. ¿Te encuentras en Aguascalientes?", "commentary")]
+        if final is not None:
+            items.append(message(final, "final_answer"))
+
+        reply = oa.to_ai_message(response(*items), "gpt-6-luna")
+
+        assert visible_text(reply).strip() == "Hola, soy Gustavo. ¿Te encuentras en Aguascalientes?"
+        assert oa.to_input([reply])[0]["phase"] == "final_answer"
+
+    def test_de_varios_preambulos_sin_respuesta_solo_sale_el_ultimo(self):
+        reply = oa.to_ai_message(
+            response(message("Reviso.", "commentary"), message("Sí está.", "commentary")), "gpt-6-luna"
+        )
+
+        assert visible_text(reply) == "Sí está."
+
+    def test_preambulo_con_tool_call_sigue_oculto(self):
+        reply = oa.to_ai_message(
+            response(message("Déjame revisar.", "commentary"), function_call("x", "{}")), "gpt-6-luna"
+        )
+
+        assert visible_text(reply) == ""
 
     def test_tool_calls(self):
         reply = oa.to_ai_message(
