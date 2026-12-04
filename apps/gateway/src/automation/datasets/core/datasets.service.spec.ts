@@ -3,6 +3,7 @@ import { DatasetField } from '@tesseract/types';
 import { Logger } from 'winston';
 import { EmailService } from '@/messaging/notifications/email/email.service';
 import { PrismaService } from '../../../platform/database/prisma.service';
+import { DatasetImagesService } from './dataset-images.service';
 import { DatasetQueryService } from './dataset-query.service';
 import { DatasetsService } from './datasets.service';
 
@@ -46,6 +47,9 @@ describe('DatasetsService', () => {
       count: jest.fn(),
       createMany: jest.fn(),
       findMany: jest.fn(),
+      findFirst: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
       deleteMany: jest.fn(),
     },
     organization: { findUnique: jest.fn() },
@@ -54,6 +58,19 @@ describe('DatasetsService', () => {
   };
 
   const mockQueryService: any = { search: jest.fn(), fieldValues: jest.fn() };
+  const mockImagesService = {
+    process: jest.fn(),
+    store: jest.fn(),
+    deleteImage: jest.fn(),
+    deleteForRecords: jest.fn(),
+    deleteForDataset: jest.fn(),
+    createImport: jest.fn(),
+    readImport: jest.fn(),
+    stage: jest.fn(),
+    stagedIndexes: jest.fn(),
+    promote: jest.fn(),
+    discardImport: jest.fn(),
+  };
   const mockEmailService: any = { sendServiceRequestEmail: jest.fn() };
   const mockLogger: any = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
@@ -94,6 +111,7 @@ describe('DatasetsService', () => {
     service = new DatasetsService(
       mockPrismaService as PrismaService,
       mockQueryService as DatasetQueryService,
+      mockImagesService as unknown as DatasetImagesService,
       mockEmailService as EmailService,
       mockLogger as Logger,
     );
@@ -281,7 +299,7 @@ describe('DatasetsService', () => {
     });
   });
 
-  describe('importCsv', () => {
+  describe('commitImport sin imágenes', () => {
     beforeEach(() => {
       mockPrismaService.organization.findUnique.mockResolvedValue({
         plan: 'FREE',
@@ -299,7 +317,7 @@ describe('DatasetsService', () => {
 
       // Sin excluir las calculadas del mapeo, este archivo pasaría el filtro e importaría filas
       // enteramente vacías: `precio_final` no se captura nunca.
-      await expect(service.importCsv(ORG_ID, DATASET_ID, 'precio_final\n123')).rejects.toThrow(
+      await expect(service.commitImport(ORG_ID, DATASET_ID, 'precio_final\n123')).rejects.toThrow(
         BadRequestException,
       );
     });
@@ -309,7 +327,7 @@ describe('DatasetsService', () => {
         datasetWith([PRECIO_BASE, PORCENTAJE, PRECIO_FINAL]),
       );
 
-      const result = await service.importCsv(
+      const result = await service.commitImport(
         ORG_ID,
         DATASET_ID,
         'precio_base,porcentaje,precio_final\n100,10,999999',
@@ -318,7 +336,12 @@ describe('DatasetsService', () => {
       expect(result.imported).toBe(1);
       expect(mockPrismaService.datasetRecord.createMany).toHaveBeenCalledWith({
         data: [
-          { datasetId: DATASET_ID, data: { precio_base: 100, porcentaje: 10, precio_final: 110 } },
+          {
+            // El id se genera antes de guardar: de él cuelgan las imágenes de la fila.
+            id: expect.any(String),
+            datasetId: DATASET_ID,
+            data: { precio_base: 100, porcentaje: 10, precio_final: 110 },
+          },
         ],
       });
     });
@@ -326,7 +349,7 @@ describe('DatasetsService', () => {
     it('acepta el encabezado con otras mayúsculas y espacios en el borde', async () => {
       mockPrismaService.dataset.findFirst.mockResolvedValue(datasetWith([PRECIO_BASE, PORCENTAJE]));
 
-      const result = await service.importCsv(
+      const result = await service.commitImport(
         ORG_ID,
         DATASET_ID,
         '  Precio_Base , PORCENTAJE \n100,10',
@@ -341,7 +364,7 @@ describe('DatasetsService', () => {
 
       // "precio base" con espacio no es `precio_base`: se ignora, y el cliente tiene que enterarse
       // o se queda con una importación "exitosa" que dejó la columna vacía.
-      const result = await service.importCsv(ORG_ID, DATASET_ID, 'precio base,porcentaje\n100,10');
+      const result = await service.commitImport(ORG_ID, DATASET_ID, 'precio base,porcentaje\n100,10');
 
       expect(result.imported).toBe(1);
       expect(result.ignoredColumns).toEqual(['precio base']);
@@ -353,8 +376,235 @@ describe('DatasetsService', () => {
       // Un .xlsx llega como el mojibake de leer un zip. Sin el corte por formato, el mensaje
       // hablaría de columnas que no coinciden y mandaría a revisar el encabezado equivocado.
       await expect(
-        service.importCsv(ORG_ID, DATASET_ID, 'PK\x03\x04algo-binario-aqui'),
+        service.commitImport(ORG_ID, DATASET_ID, 'PK\x03\x04algo-binario-aqui'),
       ).rejects.toThrow(/no parece un CSV de texto/);
+    });
+  });
+
+  describe('columnas de imagen', () => {
+    const NOMBRE = field({ key: 'nombre', type: 'text', order: 0, label: 'Nombre' });
+    const FOTO = field({ key: 'foto', type: 'image', order: 1, label: 'Foto' });
+    const IMAGE_ID = '33333333-3333-4333-8333-333333333333';
+    const IMPORT_ID = '55555555-5555-4555-8555-555555555555';
+
+    beforeEach(() => {
+      mockPrismaService.dataset.findFirst.mockResolvedValue(datasetWith([NOMBRE, FOTO]));
+      mockPrismaService.organization.findUnique.mockResolvedValue({
+        plan: 'FREE',
+        customMaxDatasets: null,
+        customMaxDatasetRows: -1,
+      });
+      mockPrismaService.datasetRecord.count.mockResolvedValue(0);
+      mockPrismaService.datasetRecord.createMany.mockResolvedValue({ count: 1 });
+    });
+
+    it('al crear una fila ignora lo que venga en la celda de imagen', async () => {
+      mockPrismaService.datasetRecord.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({
+          id: 'r1',
+          ...data,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
+      );
+
+      await service.createRecord(ORG_ID, DATASET_ID, { nombre: 'Hilux', foto: IMAGE_ID });
+
+      // Si se aceptara, cualquiera podría apuntar su celda a la imagen de otra fila.
+      expect(mockPrismaService.datasetRecord.create.mock.calls[0][0].data.data).toEqual({
+        nombre: 'Hilux',
+      });
+    });
+
+    it('al editar una fila conserva su imagen aunque el formulario mande otra cosa', async () => {
+      mockPrismaService.datasetRecord.findFirst.mockResolvedValue({
+        id: 'r1',
+        data: { nombre: 'Hilux', foto: IMAGE_ID },
+      });
+      mockPrismaService.datasetRecord.update.mockImplementation(({ data }: any) =>
+        Promise.resolve({
+          id: 'r1',
+          ...data,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
+      );
+
+      await service.updateRecord(ORG_ID, DATASET_ID, 'r1', { nombre: 'Hilux 2025', foto: 'otra' });
+
+      expect(mockPrismaService.datasetRecord.update.mock.calls[0][0].data.data).toEqual({
+        nombre: 'Hilux 2025',
+        foto: IMAGE_ID,
+      });
+    });
+
+    it('vaciar el catálogo borra también sus imágenes', async () => {
+      mockPrismaService.datasetRecord.deleteMany.mockResolvedValue({ count: 3 });
+
+      await service.clearRecords(ORG_ID, DATASET_ID);
+
+      expect(mockImagesService.deleteForDataset).toHaveBeenCalledWith(ORG_ID, DATASET_ID);
+    });
+
+    it('un catálogo sin columnas de imagen no toca el almacenamiento al vaciarse', async () => {
+      mockPrismaService.dataset.findFirst.mockResolvedValue(datasetWith([NOMBRE]));
+      mockPrismaService.datasetRecord.deleteMany.mockResolvedValue({ count: 3 });
+
+      await service.clearRecords(ORG_ID, DATASET_ID);
+
+      expect(mockImagesService.deleteForDataset).not.toHaveBeenCalled();
+    });
+
+    describe('importación', () => {
+      const csv =
+        'Nombre,Foto\nHilux,hilux.jpg\nRanger,imagenes/RANGER.JPG\nTacoma,falta.jpg\nSierra,\n';
+
+      it('revisa antes de subir: qué archivos pedir y qué celdas no se van a poder llenar', async () => {
+        mockImagesService.createImport.mockResolvedValue(IMPORT_ID);
+
+        const result = await service.prepareImport(ORG_ID, DATASET_ID, csv, [
+          { name: 'imagenes/hilux.jpg', size: 1000 },
+          { name: 'imagenes/ranger.jpg', size: 2000 },
+          { name: 'imagenes/no-se-usa.jpg', size: 10 },
+        ]);
+
+        expect(result.validRows).toBe(4);
+        // Solo lo que nombra una celda; lo demás del paquete nunca sale del navegador.
+        expect(result.imagesToUpload).toEqual(['hilux.jpg', 'ranger.jpg']);
+        expect(mockImagesService.createImport).toHaveBeenCalledWith(ORG_ID, DATASET_ID, [
+          'hilux.jpg',
+          'ranger.jpg',
+        ]);
+        expect(result.imageIssues).toEqual([
+          { row: 4, column: 'Foto', name: 'falta.jpg', message: 'No viene en el paquete' },
+        ]);
+        // Nada se guarda en este paso.
+        expect(mockPrismaService.datasetRecord.createMany).not.toHaveBeenCalled();
+      });
+
+      it('avisa antes de subir lo que pesa de más', async () => {
+        const result = await service.prepareImport(
+          ORG_ID,
+          DATASET_ID,
+          'Nombre,Foto\nHilux,a.jpg\n',
+          [{ name: 'a.jpg', size: 11 * 1024 * 1024 }],
+        );
+
+        expect(result.imagesToUpload).toEqual([]);
+        expect(result.importId).toBeNull();
+        expect(result.imageIssues[0].message).toMatch(/10 MB/);
+      });
+
+      it('revisa el límite de filas antes de que se suba una sola imagen', async () => {
+        mockPrismaService.organization.findUnique.mockResolvedValue({
+          plan: 'FREE',
+          customMaxDatasets: null,
+          customMaxDatasetRows: 2,
+        });
+
+        await expect(
+          service.prepareImport(ORG_ID, DATASET_ID, csv, [{ name: 'hilux.jpg', size: 10 }]),
+        ).rejects.toThrow(/permite 2 filas/);
+        expect(mockImagesService.createImport).not.toHaveBeenCalled();
+      });
+
+      it('no acepta un archivo que la importación no pidió', async () => {
+        mockImagesService.readImport.mockResolvedValue(['hilux.jpg']);
+
+        await expect(
+          service.uploadImportImage(ORG_ID, DATASET_ID, IMPORT_ID, 'otro.jpg', Buffer.from('x')),
+        ).rejects.toThrow(/no forma parte/);
+        expect(mockImagesService.process).not.toHaveBeenCalled();
+      });
+
+      it('sube a la espera, ya procesada, en la posición que le dio el manifiesto', async () => {
+        mockImagesService.readImport.mockResolvedValue(['hilux.jpg', 'ranger.jpg']);
+        mockImagesService.process.mockResolvedValue(Buffer.from('jpeg'));
+
+        await service.uploadImportImage(
+          ORG_ID,
+          DATASET_ID,
+          '66666666-6666-4666-8666-666666666666',
+          'imagenes/Ranger.jpg',
+          Buffer.from('original'),
+        );
+
+        expect(mockImagesService.stage).toHaveBeenCalledWith(
+          ORG_ID,
+          DATASET_ID,
+          '66666666-6666-4666-8666-666666666666',
+          1,
+          Buffer.from('jpeg'),
+        );
+      });
+
+      it('al confirmar: copia lo que sí llegó, deja vacío y reporta lo demás, y guarda todo junto', async () => {
+        mockImagesService.readImport.mockResolvedValue(['hilux.jpg', 'ranger.jpg']);
+        // ranger.jpg no pasó la revisión al subir: no está en la espera.
+        mockImagesService.stagedIndexes.mockResolvedValue(new Set([0]));
+        mockImagesService.promote.mockResolvedValue(IMAGE_ID);
+
+        const result = await service.commitImport(ORG_ID, DATASET_ID, csv, IMPORT_ID);
+
+        const rows = mockPrismaService.datasetRecord.createMany.mock.calls[0][0].data;
+        expect(rows).toHaveLength(4);
+        expect(rows[0].data).toEqual({ nombre: 'Hilux', foto: IMAGE_ID });
+        expect(rows[1].data).toEqual({ nombre: 'Ranger' });
+        // La imagen cuelga de la fila que se va a crear: el id se generó antes de copiar.
+        expect(mockImagesService.promote).toHaveBeenCalledWith(
+          ORG_ID,
+          DATASET_ID,
+          IMPORT_ID,
+          0,
+          rows[0].id,
+        );
+        expect(result.imported).toBe(4);
+        expect(result.images).toEqual({
+          imported: 1,
+          failed: 2,
+          issues: [
+            expect.objectContaining({
+              row: 3,
+              name: 'imagenes/RANGER.JPG',
+              message: expect.stringMatching(/No se pudo subir/),
+            }),
+            expect.objectContaining({
+              row: 4,
+              name: 'falta.jpg',
+              message: 'No viene en el paquete',
+            }),
+          ],
+        });
+        expect(mockImagesService.discardImport).toHaveBeenCalledWith(ORG_ID, DATASET_ID, IMPORT_ID);
+      });
+
+      it('si la base falla al guardar, borra las imágenes ya copiadas', async () => {
+        mockImagesService.readImport.mockResolvedValue(['hilux.jpg']);
+        mockImagesService.stagedIndexes.mockResolvedValue(new Set([0]));
+        mockImagesService.promote.mockResolvedValue(IMAGE_ID);
+        mockPrismaService.datasetRecord.createMany.mockRejectedValue(new Error('base caída'));
+
+        await expect(service.commitImport(ORG_ID, DATASET_ID, csv, IMPORT_ID)).rejects.toThrow(
+          'base caída',
+        );
+
+        const rowId = mockImagesService.promote.mock.calls[0][4];
+        expect(mockImagesService.deleteForRecords).toHaveBeenCalledWith(ORG_ID, DATASET_ID, [
+          rowId,
+        ]);
+      });
+
+      it('un CSV solo (sin paquete) importa las filas y reporta las imágenes que nombra', async () => {
+        const result = await service.commitImport(
+          ORG_ID,
+          DATASET_ID,
+          'Nombre,Foto\nHilux,hilux.jpg\n',
+        );
+
+        expect(mockImagesService.readImport).not.toHaveBeenCalled();
+        expect(result.imported).toBe(1);
+        expect(result.images?.failed).toBe(1);
+      });
     });
   });
 
@@ -557,9 +807,7 @@ describe('DatasetsService', () => {
       const csv = await collect(chunks);
 
       expect(name).toBe('Vehículos');
-      expect(csv).toBe(
-        '\uFEFFPrecio base,Porcentaje,Precio final\r\n100,10,110\r\n200,,\r\n',
-      );
+      expect(csv).toBe('\uFEFFPrecio base,Porcentaje,Precio final\r\n100,10,110\r\n200,,\r\n');
       // Ida y vuelta: el archivo exportado entra tal cual y la calculada se recalcula.
       mockPrismaService.organization.findUnique.mockResolvedValue({
         plan: 'FREE',
@@ -569,7 +817,7 @@ describe('DatasetsService', () => {
       mockPrismaService.datasetRecord.count.mockResolvedValue(0);
       mockPrismaService.datasetRecord.createMany.mockResolvedValue({ count: 2 });
 
-      const result = await service.importCsv(ORG_ID, DATASET_ID, csv);
+      const result = await service.commitImport(ORG_ID, DATASET_ID, csv);
 
       expect(result).toMatchObject({ imported: 2, failed: 0, ignoredColumns: [] });
       expect(mockPrismaService.datasetRecord.createMany.mock.calls[0][0].data[0].data).toEqual({

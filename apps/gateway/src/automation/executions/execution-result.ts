@@ -1,4 +1,5 @@
 import { Prisma } from '@tesseract/database';
+import type { MessageImage } from '@tesseract/types';
 import { InteractiveMessage } from '@/messaging/interactive-options/interactive-options';
 
 /**
@@ -11,6 +12,8 @@ export interface StoredExecutionResult {
   metadata?: { execution_time_ms?: number; [key: string]: unknown };
   /** Botones/lista a enviar en lugar del texto. Solo WhatsApp con la bandera del workflow. */
   interactive?: InteractiveMessage;
+  /** Imágenes de catálogo ya validadas, para enviar después del texto en cualquier canal. */
+  images?: MessageImage[];
   [key: string]: unknown;
 }
 

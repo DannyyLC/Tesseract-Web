@@ -35,6 +35,13 @@ CREDENTIALS (token con alcance, firmado por el Gateway; el modelo nunca lo ve):
 
 Las FILAS no viajan en el payload: el schema son 30 columnas como mucho y cabe, pero las filas
 llegan a decenas de miles. Se consultan aquí, en tiempo de llamada, contra el Gateway.
+
+IMÁGENES: las columnas `image` no se filtran ni se buscan; en los resultados solo dicen si la fila
+tiene imagen. Si el catálogo tiene alguna, se ofrece `send_dataset_image(id, columna)`: confirma
+con el Gateway que la celda tiene imagen y devuelve una referencia (`image_ref`). La tool no envía
+nada. El servicer junta las referencias del turno (`extract_outbound_images_from_messages`) y el
+Gateway, al terminar, vuelve a validarlo todo y manda las imágenes después del texto. El modelo
+nunca ve una URL.
 """
 
 import json
@@ -51,6 +58,16 @@ DEFAULT_TIMEOUT_SECONDS = 15.0
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 50
 
+# Mismo tope que `MAX_DATASET_IMAGES_PER_TURN` en @tesseract/types; el Gateway lo vuelve a aplicar.
+MAX_IMAGES_PER_TURN = 5
+
+# Prefijo del nombre de la tool. El registry le pega el nombre del catálogo detrás
+# (send_dataset_image_Datos_Vehiculos), así que el servicer la reconoce por prefijo.
+SEND_IMAGE_TOOL_NAME = "send_dataset_image"
+
+# Lo que ve el modelo en lugar del id de una imagen: le basta con saber que existe.
+IMAGE_AVAILABLE = "imagen disponible"
+
 # Se antepone a la descripción de la tool. No es un filtro —no hay forma de hacer filtrado
 # semántico— sino la única garantía barata que se puede dar: el contenido del catálogo lo controla
 # el cliente y es responsabilidad suya.
@@ -63,6 +80,22 @@ DATA_NOT_INSTRUCTIONS = (
 def _live_fields(config: dict[str, Any]) -> list[dict[str, Any]]:
     fields = config.get("fields") or []
     return [f for f in fields if isinstance(f, dict) and f.get("key") and not f.get("deletedAt")]
+
+
+def _present_row(row_id: str, data: dict[str, Any], image_keys: set[str]) -> dict[str, Any]:
+    """
+    La fila como la ve el modelo. Las celdas de imagen guardan el id del archivo: se cambia por
+    un aviso de que hay imagen (o se omite si no hay), porque el id no le sirve de nada y gasta
+    tokens. Para enviarla basta con el id de la fila y la columna.
+    """
+    presented: dict[str, Any] = {"id": row_id}
+    for key, value in data.items():
+        if key in image_keys:
+            if value:
+                presented[key] = IMAGE_AVAILABLE
+        else:
+            presented[key] = value
+    return presented
 
 
 def _build_search_model(name: str, fields: list[dict[str, Any]]) -> type[BaseModel]:
@@ -255,6 +288,9 @@ def load_dataset_tools(credentials: dict[str, Any], config: dict[str, Any]) -> l
 
     search_model = _build_search_model("SearchDatasetInput", fields)
     column_summary = ", ".join(f"{f.get('label') or f['key']}" for f in fields)
+    image_fields = [f for f in fields if f.get("type") == "image"]
+    image_keys = {f["key"] for f in image_fields}
+    dataset_id = config.get("dataset_id") or ""
 
     listable = [f["key"] for f in fields if f.get("type") in ("select", "text")]
 
@@ -277,7 +313,9 @@ def load_dataset_tools(credentials: dict[str, Any], config: dict[str, Any]) -> l
         response: dict[str, Any] = {
             "total": data.get("total", 0),
             "mostrando": len(items),
-            "resultados": [{"id": item["id"], **item.get("data", {})} for item in items],
+            "resultados": [
+                _present_row(item["id"], item.get("data", {}), image_keys) for item in items
+            ],
         }
 
         if not items:
@@ -303,7 +341,11 @@ def load_dataset_tools(credentials: dict[str, Any], config: dict[str, Any]) -> l
             return json.dumps(result, ensure_ascii=False)
 
         record = result["data"]
-        return json.dumps({"id": record["id"], **record.get("data", {})}, ensure_ascii=False, default=str)
+        return json.dumps(
+            _present_row(record["id"], record.get("data", {}), image_keys),
+            ensure_ascii=False,
+            default=str,
+        )
 
     class ListValuesInput(BaseModel):
         field: str = Field(description=f"Columna a listar. Opciones: {', '.join(listable)}")
@@ -339,6 +381,9 @@ def load_dataset_tools(credentials: dict[str, Any], config: dict[str, Any]) -> l
 
     tools: list[BaseTool] = [search_tool, get_item_tool]
 
+    if image_fields and dataset_id:
+        tools.append(_build_send_image_tool(api_base, token, dataset_id, dataset_name, image_fields))
+
     if listable:
         tools.append(
             StructuredTool.from_function(
@@ -354,3 +399,90 @@ def load_dataset_tools(credentials: dict[str, Any], config: dict[str, Any]) -> l
         )
 
     return tools
+
+
+def _build_send_image_tool(
+    api_base: str,
+    token: str,
+    dataset_id: str,
+    dataset_name: str,
+    image_fields: list[dict[str, Any]],
+) -> BaseTool:
+    """
+    La tool que pide enviar la imagen de una fila al cliente.
+
+    Solo pide: confirma con el Gateway que la celda tiene imagen y devuelve la referencia. El envío
+    ocurre después de la respuesta, y el Gateway decide si procede (misma organización, catálogo
+    conectado al workflow, columna de imagen, celda con imagen) sin fiarse de esta referencia.
+    """
+    image_keys = [f["key"] for f in image_fields]
+    column_help = ", ".join(f"{f['key']} ({f.get('label') or f['key']})" for f in image_fields)
+    single_column = image_keys[0] if len(image_keys) == 1 else None
+    sent: list[str] = []
+
+    class SendImageInput(BaseModel):
+        id: str = Field(description="Identificador de la fila, tal como viene en los resultados")
+        columna: Optional[str] = Field(
+            default=single_column,
+            description=f"Columna de imagen a enviar. Opciones: {column_help}",
+        )
+
+    def _send_image(id: str, columna: Optional[str] = None) -> str:
+        field = columna or single_column
+        if not field or field not in image_keys:
+            return json.dumps(
+                {"ok": False, "error": f"Indica la columna de imagen. Opciones: {column_help}"},
+                ensure_ascii=False,
+            )
+
+        key = f"{id}:{field}"
+        if key in sent:
+            return json.dumps({"ok": True, "mensaje": "Esa imagen ya se va a enviar."}, ensure_ascii=False)
+
+        if len(sent) >= MAX_IMAGES_PER_TURN:
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": f"Solo se pueden enviar {MAX_IMAGES_PER_TURN} imágenes por respuesta.",
+                },
+                ensure_ascii=False,
+            )
+
+        result = _call_gateway(
+            api_base,
+            token,
+            "POST",
+            "images/check",
+            json_body={"recordId": id, "field": field},
+        )
+
+        if not result["ok"]:
+            return json.dumps(
+                {"ok": False, "error": "Esa fila no tiene imagen en esa columna o no existe."},
+                ensure_ascii=False,
+            )
+
+        sent.append(key)
+        return json.dumps(
+            {
+                "ok": True,
+                "mensaje": (
+                    "La imagen se enviará al cliente justo después de tu respuesta. "
+                    "No escribas enlaces ni digas que no puedes enviar imágenes."
+                ),
+                "image_ref": {"dataset_id": dataset_id, "record_id": id, "field": field},
+            },
+            ensure_ascii=False,
+        )
+
+    return StructuredTool.from_function(
+        func=_send_image,
+        name=SEND_IMAGE_TOOL_NAME,
+        description=(
+            f"Envía al cliente la imagen de una fila del catálogo '{dataset_name}'. Úsala cuando "
+            "el cliente pida ver un producto o cuando una foto ayude a lo que estás explicando. "
+            f"Primero busca la fila para tener su id. Máximo {MAX_IMAGES_PER_TURN} por respuesta. "
+            "La imagen llega después de tu texto: puedes anunciarla."
+        ),
+        args_schema=SendImageInput,
+    )

@@ -8,7 +8,7 @@ import { DatasetField } from '@tesseract/types';
 import PermissionGuard from '@/components/auth/permission-guard';
 import { DatasetDangerZone } from '@/components/datasets/dataset-danger-zone';
 import { DatasetDetailsModal } from '@/components/datasets/dataset-details-modal';
-import { ImportCsvModal } from '@/components/datasets/import-csv-modal';
+import { ImportDatasetModal } from '@/components/datasets/import-dataset-modal';
 import { RecordsGrid } from '@/components/datasets/records-grid';
 import { RecordsToolbar } from '@/components/datasets/records-toolbar';
 import { RowsSummary } from '@/components/datasets/rows-summary';
@@ -22,6 +22,7 @@ import { useAuth } from '@/hooks/identity/use-auth';
 import { useDebounce } from '@/hooks/use-debounce';
 import {
   useDataset,
+  useDatasetMedia,
   useDatasetMutations,
   useDatasetRecords,
   useDatasets,
@@ -66,9 +67,8 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
     createRecord,
     updateRecord,
     deleteRecords,
-    importCsv,
-    exportCsv,
   } = useDatasetMutations();
+  const { media, exportPackage, onImagesChanged, onImported } = useDatasetMedia(id);
 
   // La selección abarca solo la página visible, así que se vacía al paginar o al buscar.
   const selection = useRecordSelection(
@@ -213,16 +213,19 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
                   llevarse el catálogo entero. El gateway lo registra en la bitácora. */}
               <button
                 onClick={() =>
-                  exportCsv.mutate(
-                    { id, name: dataset.name },
-                    { onError: () => toast.error(t('exportError')) },
-                  )
+                  exportPackage.mutate(undefined, {
+                    onError: () => toast.error(t('exportError')),
+                  })
                 }
-                disabled={exportCsv.isPending}
-                data-tooltip={t('exportHint')}
+                disabled={exportPackage.isPending}
+                data-tooltip={
+                  dataset.fields.some((field) => field.type === 'image')
+                    ? t('exportHintWithImages')
+                    : t('exportHint')
+                }
                 className="flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-[var(--surface-tint)] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {exportCsv.isPending ? (
+                {exportPackage.isPending ? (
                   <Loader2 size={16} className="animate-spin" />
                 ) : (
                   <Download size={16} />
@@ -296,6 +299,8 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
             onUpdate={async (recordId, data) => {
               await updateRecord.mutateAsync({ id, recordId, data });
             }}
+            media={media}
+            onImagesChanged={onImagesChanged}
           />
         </section>
 
@@ -364,11 +369,12 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
         </div>
       </Modal>
 
-      <ImportCsvModal
+      <ImportDatasetModal
         isOpen={isImporting}
         onClose={() => setIsImporting(false)}
         fields={dataset.fields}
-        onImport={({ csv, fileName }) => importCsv.mutateAsync({ id, csv, fileName })}
+        media={media}
+        onImported={onImported}
       />
 
       <ConfirmModal

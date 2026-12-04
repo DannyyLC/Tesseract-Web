@@ -21,7 +21,7 @@ import {
   datasetClaimsOf,
 } from '../../core/dataset-access.guard';
 import { DatasetsService } from '../../core/datasets.service';
-import { SearchDatasetDto } from '../../dto/search-dataset.dto';
+import { CheckDatasetImageDto, SearchDatasetDto } from '../../dto/search-dataset.dto';
 
 /**
  * Lo que consulta la tool del agente en tiempo de llamada.
@@ -70,6 +70,25 @@ export class DatasetQueryController {
       datasetId,
       field,
       limit ? Number(limit) : 100,
+    );
+  }
+
+  /**
+   * Lo que llama la tool `send_dataset_image` antes de prometer una imagen: confirma que la fila es
+   * de este catálogo, que la columna es de imagen y que la celda tiene una. No envía nada; el envío
+   * lo decide el Gateway al terminar el turno, revalidando todo (ver `resolveOutbound`).
+   */
+  @Post('images/check')
+  async checkImage(
+    @Req() request: DatasetRequest,
+    @Body() body: CheckDatasetImageDto,
+  ): Promise<{ ok: true; column: string }> {
+    const { organizationId, datasetId } = datasetClaimsOf(request);
+    return this.datasetsService.checkRecordImage(
+      organizationId,
+      datasetId,
+      body.recordId,
+      body.field,
     );
   }
 

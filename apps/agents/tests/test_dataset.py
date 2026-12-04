@@ -228,3 +228,109 @@ class TestDescripcion:
 
         assert "Autos" in description
         assert "Marca" in description and "Precio" in description
+
+
+IMAGE_CONFIG = {
+    **CONFIG,
+    "dataset_id": "3f1c2b9a-0000-4000-8000-000000000001",
+    "fields": [
+        {"key": "nombre", "label": "Nombre", "type": "text"},
+        {"key": "foto", "label": "Foto", "type": "image"},
+    ],
+}
+
+
+class TestImagenes:
+    def test_sin_columnas_de_imagen_no_se_ofrece_enviar(self):
+        assert "send_dataset_image" not in {tool.name for tool in make_tools()}
+
+    def test_con_columna_de_imagen_se_ofrece_enviar(self):
+        names = {tool.name for tool in make_tools(IMAGE_CONFIG)}
+        assert "send_dataset_image" in names
+
+    def test_los_resultados_no_exponen_el_id_de_la_imagen(self):
+        payload = {
+            "total": 2,
+            "items": [
+                {"id": "r1", "data": {"nombre": "Hilux", "foto": "a3f9c2e1-0000-4000-8000-000000000000"}},
+                {"id": "r2", "data": {"nombre": "Ranger", "foto": None}},
+            ],
+        }
+        with patch("tools.dataset.httpx.request", return_value=fake_response(payload)):
+            result = json.loads(by_name(make_tools(IMAGE_CONFIG), "search_dataset").invoke({}))
+
+        # El modelo solo necesita saber que hay foto; el id del archivo no le sirve y gasta tokens.
+        assert result["resultados"][0] == {"id": "r1", "nombre": "Hilux", "foto": "imagen disponible"}
+        assert result["resultados"][1] == {"id": "r2", "nombre": "Ranger"}
+
+    def test_enviar_confirma_con_el_gateway_y_devuelve_la_referencia(self):
+        tool = by_name(make_tools(IMAGE_CONFIG), "send_dataset_image")
+
+        with patch(
+            "tools.dataset.httpx.request", return_value=fake_response({"ok": True, "column": "Foto"})
+        ) as request:
+            result = json.loads(tool.invoke({"id": "r1"}))
+
+        assert request.call_args.kwargs["json"] == {"recordId": "r1", "field": "foto"}
+        assert request.call_args.args[1].endswith("/internal/datasets/images/check")
+        assert result["image_ref"] == {
+            "dataset_id": IMAGE_CONFIG["dataset_id"],
+            "record_id": "r1",
+            "field": "foto",
+        }
+
+    def test_una_fila_sin_imagen_no_devuelve_referencia(self):
+        import httpx
+
+        tool = by_name(make_tools(IMAGE_CONFIG), "send_dataset_image")
+        response = Mock(status_code=404)
+        with patch(
+            "tools.dataset.httpx.request",
+            side_effect=httpx.HTTPStatusError("no", request=Mock(), response=response),
+        ):
+            result = json.loads(tool.invoke({"id": "r1"}))
+
+        assert result["ok"] is False
+        assert "image_ref" not in result
+
+    def test_no_pasa_de_cinco_por_respuesta(self):
+        tool = by_name(make_tools(IMAGE_CONFIG), "send_dataset_image")
+
+        with patch("tools.dataset.httpx.request", return_value=fake_response({"ok": True})):
+            results = [json.loads(tool.invoke({"id": f"r{i}"})) for i in range(6)]
+
+        assert all("image_ref" in result for result in results[:5])
+        assert results[5]["ok"] is False
+
+
+class TestExtraccionDeImagenes:
+    def _tool_message(self, name, content):
+        from langchain_core.messages import ToolMessage
+
+        return ToolMessage(content=content, name=name, tool_call_id="x")
+
+    def test_junta_solo_las_aceptadas_sin_repetir(self):
+        from core.message_utils import extract_outbound_images_from_messages
+
+        ref = {"dataset_id": "d", "record_id": "r1", "field": "foto"}
+        messages = [
+            self._tool_message("send_dataset_image_Autos", json.dumps({"ok": True, "image_ref": ref})),
+            self._tool_message("send_dataset_image_Autos", json.dumps({"ok": True, "image_ref": ref})),
+            self._tool_message("send_dataset_image_Autos", json.dumps({"ok": False, "error": "x"})),
+            self._tool_message("search_dataset_Autos", json.dumps({"image_ref": ref})),
+        ]
+
+        assert extract_outbound_images_from_messages(messages) == [ref]
+
+    def test_corta_en_cinco(self):
+        from core.message_utils import extract_outbound_images_from_messages
+
+        messages = [
+            self._tool_message(
+                "send_dataset_image",
+                json.dumps({"image_ref": {"dataset_id": "d", "record_id": f"r{i}", "field": "f"}}),
+            )
+            for i in range(8)
+        ]
+
+        assert len(extract_outbound_images_from_messages(messages)) == 5

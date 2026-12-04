@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { DatasetField } from '@tesseract/types';
 import { DatasetDangerZone } from '@/components/datasets/dataset-danger-zone';
 import { DatasetDetailsModal } from '@/components/datasets/dataset-details-modal';
-import { ImportCsvModal } from '@/components/datasets/import-csv-modal';
+import { ImportDatasetModal } from '@/components/datasets/import-dataset-modal';
 import { RecordsGrid } from '@/components/datasets/records-grid';
 import { RecordsToolbar } from '@/components/datasets/records-toolbar';
 import { RowsSummary } from '@/components/datasets/rows-summary';
@@ -21,6 +21,7 @@ import { Modal } from '@/components/ui/modal';
 import { useDebounce } from '@/hooks/use-debounce';
 import {
   useAdminDataset,
+  useAdminDatasetMedia,
   useAdminDatasetMutations,
   useAdminDatasetRecords,
   useAdminDatasets,
@@ -78,9 +79,11 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
     createRecord,
     updateRecord,
     deleteRecords,
-    importCsv,
-    exportCsv,
   } = useAdminDatasetMutations();
+  const { media, exportPackage, onImagesChanged, onImported } = useAdminDatasetMedia(
+    organizationId,
+    datasetId,
+  );
 
   const selection = useRecordSelection(
     (records?.items ?? []).map((record) => record.id),
@@ -228,16 +231,19 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
           </button>
           <button
             className={btnGhost}
-            disabled={exportCsv.isPending}
-            data-tooltip={t('exportHint')}
+            disabled={exportPackage.isPending}
+            data-tooltip={
+              dataset.fields.some((field) => field.type === 'image')
+                ? t('exportHintWithImages')
+                : t('exportHint')
+            }
             onClick={() =>
-              exportCsv.mutate(
-                { organizationId, id: datasetId, name: dataset.name },
-                { onError: () => toast.error(t('exportError')) },
-              )
+              exportPackage.mutate(undefined, {
+                onError: () => toast.error(t('exportError')),
+              })
             }
           >
-            {exportCsv.isPending ? (
+            {exportPackage.isPending ? (
               <Loader2 size={14} className="animate-spin" />
             ) : (
               <Download size={14} />
@@ -304,6 +310,8 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
           onUpdate={async (recordId, data) => {
             await updateRecord.mutateAsync({ organizationId, id: datasetId, recordId, data });
           }}
+          media={media}
+          onImagesChanged={onImagesChanged}
         />
       </section>
 
@@ -367,13 +375,12 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
         </div>
       </Modal>
 
-      <ImportCsvModal
+      <ImportDatasetModal
         isOpen={isImporting}
         onClose={() => setIsImporting(false)}
         fields={dataset.fields}
-        onImport={({ csv, fileName }) =>
-          importCsv.mutateAsync({ organizationId, id: datasetId, csv, fileName })
-        }
+        media={media}
+        onImported={onImported}
       />
 
       <ConfirmModal

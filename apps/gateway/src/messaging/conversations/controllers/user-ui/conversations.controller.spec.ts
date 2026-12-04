@@ -1,3 +1,4 @@
+import { DatasetImagesService } from '@/automation/datasets/core/dataset-images.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConversationsController } from './conversations.controller';
 import { ConversationsService } from '../../conversations.service';
@@ -45,6 +46,7 @@ describe('ConversationsController', () => {
       providers: [
         { provide: ConversationsService, useValue: mockConversationsService },
         { provide: MediaProcessingService, useValue: mockMediaProcessingService },
+        { provide: DatasetImagesService, useValue: { openSent: jest.fn() } },
       ],
     }).compile();
 

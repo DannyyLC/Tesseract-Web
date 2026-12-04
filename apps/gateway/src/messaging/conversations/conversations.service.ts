@@ -20,7 +20,7 @@ import {
   UserRole,
 } from '@tesseract/types';
 import { CursorPaginatedResponseUtils } from '@/platform/common/responses/cursor-paginated-response';
-import { PaginatedResponse } from '@tesseract/types';
+import { MessageImage, PaginatedResponse } from '@tesseract/types';
 import {
   ConversationChannel,
   ConversationStatus,
@@ -145,6 +145,29 @@ export class ConversationsService {
     }
 
     return new Date(baseDate.getTime() + inactivityHours * 60 * 60 * 1000);
+  }
+
+  /**
+   * Las imágenes de catálogo que acompañaron un mensaje, con el mismo alcance que `findOne`:
+   * conversación de esta organización, no borrada y que no sea de un workflow interno.
+   */
+  async findMessageImages(
+    organizationId: string,
+    conversationId: string,
+    messageId: string,
+  ): Promise<MessageImage[]> {
+    const message = await this.prisma.message.findFirst({
+      where: {
+        id: messageId,
+        conversationId,
+        organizationId,
+        conversation: { organizationId, deletedAt: null, isInternalWorkflow: false },
+      },
+      select: { metadata: true },
+    });
+
+    const images = (message?.metadata as { images?: unknown } | null)?.images;
+    return Array.isArray(images) ? (images as MessageImage[]) : [];
   }
 
   private async getAutoCloseContext(organizationId: string, id: string) {

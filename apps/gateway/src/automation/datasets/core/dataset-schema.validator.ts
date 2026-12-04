@@ -66,6 +66,19 @@ export function fieldsOfType(fields: DatasetField[], type: DatasetFieldType): Da
   return liveFields(fields).filter((field) => field.type === type);
 }
 
+/** Las celdas de imagen de una fila, tal como están guardadas, para conservarlas al editarla. */
+export function imageCellsOf(
+  fields: DatasetField[],
+  data: Record<string, unknown> | null | undefined,
+): Record<string, string | null> {
+  const cells: Record<string, string | null> = {};
+  for (const field of fieldsOfType(fields, 'image')) {
+    const value = data?.[field.key];
+    cells[field.key] = typeof value === 'string' ? value : null;
+  }
+  return cells;
+}
+
 // `slugifyKey` vive en `@tesseract/types`: la UI la necesita para proponer, ya en el borrador y
 // antes de guardar, la `key` de una columna nueva (para poder referenciarla en una fórmula sin
 // haber guardado todavía), y tiene que ser exactamente el mismo algoritmo que usa este módulo al
@@ -332,7 +345,11 @@ export function validateRecord(
     // Se ignora en silencio en lugar de fallar porque la rejilla del front manda la fila completa,
     // incluidas las celdas calculadas que ella misma pinta como solo lectura, y porque una columna
     // de más en un CSV no debe tumbar la importación entera.
-    if (field.formula) {
+    //
+    // Una de imagen tampoco se escribe aquí: su valor es el id de un archivo que solo el Gateway
+    // asigna al subirlo. Aceptarlo de `data` dejaría a cualquiera apuntar su celda a la imagen
+    // de otra fila. Quien escribe la fila conserva o asigna esas celdas por su cuenta.
+    if (field.formula || field.type === 'image') {
       continue;
     }
 

@@ -91,6 +91,7 @@ export function SchemaBuilder({ fields, onChange, savedFields = [] }: SchemaBuil
     number: t('type_number'),
     select: t('type_select'),
     date: t('type_date'),
+    image: t('type_image'),
   };
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const lockedKeys = new Set(savedFields.map((field) => field.key));

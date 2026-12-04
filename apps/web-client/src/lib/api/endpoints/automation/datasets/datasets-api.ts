@@ -4,7 +4,6 @@ import {
   DatasetDto,
   DatasetField,
   DatasetFieldValuesResponse,
-  DatasetImportResultDto,
   DatasetRecordDto,
   DatasetSearchRequest,
   DatasetSearchResponse,
@@ -208,44 +207,6 @@ class DatasetsApi {
       `${DatasetsApi.BASE_URL}/${id}/records`,
     );
     return result.data.data ?? { deleted: 0 };
-  }
-
-  /**
-   * POST /datasets/:id/import
-   *
-   * El archivo viaja como texto: el navegador lo lee con `FileReader`, así que no hace falta
-   * multipart ni infraestructura de subida en el Gateway. El nombre va aparte solo para que el
-   * Gateway pueda rechazar la extensión equivocada.
-   *
-   * Timeout propio, como `updateFields`: importar el máximo de filas valida una por una, evalúa las
-   * fórmulas y hace un `createMany`, y puede pasarse de los 30s por defecto. Cortar aquí no cancela
-   * la transacción del servidor, así que el usuario vería un error sobre filas que **sí** se
-   * guardaron y al reintentar las duplicaría.
-   */
-  /**
-   * GET /datasets/:id/export — el catálogo completo en CSV (OWNER y ADMIN).
-   *
-   * Como blob y no con un `<a href>`: el endpoint exige el token de sesión, que va en la cabecera.
-   */
-  public async exportCsv(id: string): Promise<Blob> {
-    const result = await this.apiRequestManager.get<Blob>(`${DatasetsApi.BASE_URL}/${id}/export`, {
-      responseType: 'blob',
-      timeout: 300_000,
-    });
-    return result.data;
-  }
-
-  public async importCsv(
-    id: string,
-    csv: string,
-    fileName?: string,
-  ): Promise<DatasetImportResultDto | null> {
-    const result = await this.apiRequestManager.post<ApiResponse<DatasetImportResultDto>>(
-      `${DatasetsApi.BASE_URL}/${id}/import`,
-      { csv, ...(fileName ? { fileName } : {}) },
-      { timeout: 300_000 },
-    );
-    return result.data.data ?? null;
   }
 
   // ─── Consulta (mismo motor que usa el agente) ──────────────────────────────

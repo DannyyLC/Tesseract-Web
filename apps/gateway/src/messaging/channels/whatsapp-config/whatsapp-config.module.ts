@@ -1,3 +1,4 @@
+import { DatasetsModule } from '@/automation/datasets/datasets.module';
 import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
 import { UtilityModule } from '@/platform/utility/utility.module';
@@ -23,7 +24,7 @@ import { NotificationsModule } from '@/messaging/notifications/notifications.mod
 @Module({
   // `ToolsModule` va por `SecretFieldsCipher`: las credenciales de `sessionData` se guardan cifradas con KMS.
   // `EndUsersModule` va por la lista negra: el webhook descarta lo que mande un contacto bloqueado.
-  imports: [UtilityModule, HttpModule, ToolsModule, WorkflowsModule, MediaProcessingModule, GoogleDriveModule, 
+  imports: [DatasetsModule, UtilityModule, HttpModule, ToolsModule, WorkflowsModule, MediaProcessingModule, GoogleDriveModule, 
     ConversationsModule, WebhookDedupModule, CloudTasksModule, EndUsersModule, NotificationsModule],
   providers: [
     WhatsappConfigService,

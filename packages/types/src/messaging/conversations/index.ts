@@ -1,3 +1,5 @@
+import type { MessageImage } from '../../automation/datasets/images';
+
 export interface MessageMetadata {
   is_hitl_bypass?: boolean;
   original_user_id?: string;
@@ -8,6 +10,11 @@ export interface MessageMetadata {
    * `interactive-options.ts`).
    */
   interactive?: MessageInteractive;
+  /**
+   * Imágenes del catálogo que el agente mandó después de este texto, en orden. Las escribe el
+   * gateway al validar lo que pidió el agente (`DatasetImagesService.resolveOutbound`).
+   */
+  images?: MessageImage[];
 }
 
 export interface MessageInteractiveOption {

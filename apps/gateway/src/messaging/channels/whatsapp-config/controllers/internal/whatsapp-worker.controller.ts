@@ -1,4 +1,6 @@
 import { InteractiveMessage } from '@/messaging/interactive-options/interactive-options';
+import { DatasetImagesService } from '@/automation/datasets/core/dataset-images.service';
+import { sendCatalogImages } from '../../../shared/send-catalog-images';
 import { readExecutionResult } from '@/automation/executions/execution-result';
 import { AgentLlmFailedException, WorkflowInactiveException } from '@/platform/common/exceptions';
 import {
@@ -94,6 +96,7 @@ export class WhatsappWorkerController {
     private readonly conversationsService: ConversationsService,
     private readonly cloudTasks: CloudTasksService,
     private readonly payloadConsumerResolver: WBPayloadConsumerResolver,
+      private readonly datasetImagesService: DatasetImagesService,
   ) {}
 
   @Post('process-window')
@@ -399,6 +402,17 @@ export class WhatsappWorkerController {
       // A partir de aquí el usuario ya tiene su respuesta: la ventana se cierra pase
       // lo que pase, para que un reintento no vuelva a ejecutar el workflow.
       await this.commit(drained.processingKey);
+
+      // Las imágenes de catálogo que pidió el agente, después del texto y ya confirmada la
+      // ventana: un reintento nunca vuelve a mandar ni el texto ni las imágenes.
+      await sendCatalogImages(
+        organizationId,
+        result?.images,
+        this.datasetImagesService,
+        (files) => this.whatsappConfigService.sendImageLinks(agentPhoneNumber, clientPhoneNumber, files),
+        this.logger,
+        logContext,
+      );
 
       try {
         const conversation = await this.conversationsService.findOne(

@@ -1,7 +1,9 @@
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import RootApi from '@/lib/api/endpoints/root-api';
 import { DEFAULT_PAGE_SIZE, DatasetField, DatasetSearchRequest } from '@tesseract/types';
-import { downloadBlob, safeFileName } from '@/lib/download-file';
+import { DatasetMediaApi } from '@/lib/api/endpoints/automation/datasets/dataset-media-api';
+import { downloadFromUrl } from '@/lib/download-file';
 
 const api = () => RootApi.getInstance().getDatasetsApi();
 
@@ -141,24 +143,6 @@ export function useDatasetMutations() {
     },
   });
 
-  const importCsv = useMutation({
-    mutationFn: async ({ id, csv, fileName }: { id: string; csv: string; fileName?: string }) =>
-      api().importCsv(id, csv, fileName),
-    onSuccess: (_result, variables) => {
-      invalidateRecords(variables.id);
-      invalidateList();
-    },
-  });
-
-  /**
-   * Descarga el catálogo en CSV. Se baja con el cliente HTTP (lleva el token en la cabecera) y se
-   * entrega al navegador desde un blob temporal.
-   */
-  const exportCsv = useMutation({
-    mutationFn: async ({ id, name }: { id: string; name: string }) =>
-      downloadBlob(await api().exportCsv(id), safeFileName(name, 'csv')),
-  });
-
   const linkWorkflow = useMutation({
     mutationFn: async ({ id, workflowId }: { id: string; workflowId: string }) =>
       api().linkWorkflow(id, workflowId),
@@ -197,11 +181,45 @@ export function useDatasetMutations() {
     updateRecord,
     deleteRecord,
     deleteRecords,
-    importCsv,
-    exportCsv,
     linkWorkflow,
     unlinkWorkflow,
     requestWorkflowConnection,
     search,
+  };
+}
+
+// ─── Imágenes, importación y exportación ──────────────────────────────────────
+
+/**
+ * Lo que tiene archivos: imágenes de las celdas, importación en pasos y exportación. Ver
+ * `DatasetMediaApi`.
+ */
+export function useDatasetMedia(id: string) {
+  const queryClient = useQueryClient();
+  const media = useMemo(() => new DatasetMediaApi(`/datasets/${id}`), [id]);
+
+  const invalidateRecords = () =>
+    queryClient.invalidateQueries({ queryKey: ['datasets', 'records', id] });
+
+  /**
+   * Antes de navegar a la descarga se hace una petición normal: si la sesión venció, el cliente
+   * HTTP la renueva ahí. La navegación no pasa por él, y sin esto el navegador mostraría un 401
+   * en lugar de bajar el archivo.
+   */
+  const exportPackage = useMutation({
+    mutationFn: async () => {
+      await api().getById(id);
+      downloadFromUrl(media.exportUrl());
+    },
+  });
+
+  return {
+    media,
+    exportPackage,
+    onImagesChanged: invalidateRecords,
+    onImported: () => {
+      void invalidateRecords();
+      void queryClient.invalidateQueries({ queryKey: ['datasets', 'list'] });
+    },
   };
 }

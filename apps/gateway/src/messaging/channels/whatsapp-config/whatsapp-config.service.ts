@@ -882,6 +882,20 @@ export class WhatsappConfigService {
     }
   }
 
+  /** Manda imágenes por enlace, en orden. Una que falle se registra y no detiene a las demás. */
+  async sendImageLinks(
+    fromPhoneNumber: string,
+    toPhoneNumber: string,
+    files: { name: string; link: string }[],
+  ): Promise<void> {
+    const { transporter, sender } = await this.resolveTransporter(fromPhoneNumber);
+    await transporter.sendFiles(
+      sender,
+      toPhoneNumber,
+      files.map((file) => ({ type: 'image' as const, name: file.name, link: file.link })),
+    );
+  }
+
   private async sendFolderMediaToUser(
     folderUrl: string,
     fromPhoneNumber: string,

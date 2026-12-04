@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl';
 import { ArrowDown, ArrowUp, ChevronDown, Plus, Sigma } from 'lucide-react';
 import { DatasetField, DatasetRecordDto } from '@tesseract/types';
 import { Checkbox } from '@/components/ui/checkbox';
+import type { DatasetMediaApi } from '@/lib/api/endpoints/automation/datasets/dataset-media-api';
+import { ImageField, ImageThumb } from './dataset-image-cell';
 import { ColumnFilter } from './column-filter';
 import { RecordsSelection } from './use-record-selection';
 import { isFilterable, RecordFiltersState } from './use-record-filters';
@@ -30,6 +32,9 @@ import { isFilterable, RecordFiltersState } from './use-record-filters';
  * las columnas que no son de texto llevan un embudo con su filtro. El texto ya lo cubre la
  * búsqueda libre de la barra.
  *
+ * Una columna de imagen tampoco entra al borrador: la imagen se sube o se quita en el panel de la
+ * fila y se guarda en el momento, porque un archivo no viaja en el JSON de la fila.
+ *
  * El borrado no vive aquí. Se marcan filas con la casilla de la izquierda y se borran desde la
  * barra de la página, con confirmación: un botón de papelera por fila borraba al primer clic, sin
  * red, y obligaba a repetirlo una vez por fila.
@@ -53,6 +58,10 @@ interface RecordsGridProps {
   filtered?: boolean;
   onCreate: (data: Record<string, unknown>) => Promise<void>;
   onUpdate: (recordId: string, data: Record<string, unknown>) => Promise<void>;
+  /** Para mostrar y cambiar las imágenes. Sin él, las columnas de imagen se ven vacías. */
+  media?: DatasetMediaApi;
+  /** Tras subir o quitar una imagen, para volver a pedir las filas. */
+  onImagesChanged?: () => void;
 }
 
 type RowDraft = Record<string, string>;
@@ -64,14 +73,18 @@ type RowDraft = Record<string, string>;
  */
 const CELL_MAX_WIDTH = 'max-w-[12rem]';
 
+/** Ni las calculadas ni las de imagen se capturan en el formulario de la fila. */
+const isTyped = (field: DatasetField) => !field.formula && field.type !== 'image';
+
 /**
  * Las columnas calculadas se quedan fuera del borrador: su valor lo pone la fórmula al guardar.
- * El servidor las ignora de todos modos, pero mandarlas sería decir que se pueden capturar.
+ * Las de imagen, también: se suben aparte. El servidor ignora las dos de todos modos, pero
+ * mandarlas sería decir que se pueden capturar.
  */
 const toDraft = (fields: DatasetField[], record?: DatasetRecordDto): RowDraft =>
   Object.fromEntries(
     fields
-      .filter((field) => !field.formula)
+      .filter(isTyped)
       .map((field) => [
         field.key,
         record?.data?.[field.key] != null ? String(record.data[field.key]) : '',
@@ -124,6 +137,8 @@ export function RecordsGrid({
   filtered,
   onCreate,
   onUpdate,
+  media,
+  onImagesChanged,
 }: RecordsGridProps) {
   const t = useTranslations('Datasets');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -195,6 +210,20 @@ export function RecordsGrid({
         >
           {saved != null ? String(saved) : '—'}
         </span>
+      );
+    }
+
+    if (field.type === 'image') {
+      return record && media ? (
+        <ImageField
+          record={record}
+          field={field}
+          media={media}
+          canEdit
+          onChanged={() => onImagesChanged?.()}
+        />
+      ) : (
+        <span className="block px-2 py-1 text-xs text-text-tertiary">{t('imageAfterCreate')}</span>
       );
     }
 
@@ -282,6 +311,14 @@ export function RecordsGrid({
             <dd className="min-w-0 text-sm text-text-primary">
               {editing ? (
                 renderEditor(field, record)
+              ) : field.type === 'image' && record && media ? (
+                <ImageField
+                  record={record}
+                  field={field}
+                  media={media}
+                  canEdit={!readOnly}
+                  onChanged={() => onImagesChanged?.()}
+                />
               ) : (
                 <span className="block whitespace-pre-wrap break-words pt-1">
                   {displayValue(record?.data?.[field.key])}
@@ -328,7 +365,7 @@ export function RecordsGrid({
                   className="whitespace-nowrap px-4 py-3 font-medium text-text-secondary"
                 >
                   <span className="inline-flex items-center gap-1">
-                    {filterState ? (
+                    {filterState && field.type !== 'image' ? (
                       <button
                         type="button"
                         onClick={() => filterState.toggleSort(field.key)}
@@ -386,6 +423,18 @@ export function RecordsGrid({
                     {fields.map((field) => {
                       // Mientras se edita, la fila refleja el borrador y los editores están en el
                       // panel de abajo. Las calculadas no están en el borrador: se queda lo guardado.
+                      if (field.type === 'image') {
+                        return (
+                          <td key={field.key} className="px-4 py-1.5 align-middle">
+                            {media ? (
+                              <ImageThumb record={record} field={field} media={media} />
+                            ) : (
+                              <span className="text-text-tertiary">—</span>
+                            )}
+                          </td>
+                        );
+                      }
+
                       const value = displayValue(
                         editing && !field.formula ? draft[field.key] : record.data?.[field.key],
                       );

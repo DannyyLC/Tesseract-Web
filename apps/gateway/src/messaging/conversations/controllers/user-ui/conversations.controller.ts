@@ -20,8 +20,11 @@ import {
   Res,
   UseGuards,
   DefaultValuePipe,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { DatasetImagesService } from '@/automation/datasets/core/dataset-images.service';
+import { sendStoredImage } from '@/automation/datasets/core/image-response';
 import { Request, Response } from 'express';
 import { MediaProcessingService } from '@/automation/media-processing/media-processing.service';
 import { DEFAULT_MEDIA_POLICY, MediaPolicy } from '@/automation/media-processing/media-policy';
@@ -62,6 +65,7 @@ function parseChannels(raw: string | undefined): ConversationChannel[] | undefin
 import {
   ApiResponse,
   ApiResponseBuilder,
+  type MessageImage,
   type MessageInteractive,
   PaginatedResponse,
   UserRole,
@@ -79,6 +83,7 @@ export class ConversationsController {
   constructor(
     private readonly conversationsService: ConversationsService,
     private readonly mediaProcessingService: MediaProcessingService,
+    private readonly datasetImagesService: DatasetImagesService,
   ) {}
 
   /**
@@ -266,14 +271,21 @@ export class ConversationsController {
       messages: conversation.messages.map((msg) => {
         // De la metadata solo sale lo que el panel pinta: los botones o la lista con que el
         // mensaje llegó por WhatsApp. El resto (origen, marcas de intervención) es interno.
+        // Las imágenes de catálogo salen solo con su descripción: el panel las pide por su
+        // posición a `GET :id/messages/:messageId/images/:index`, que vuelve a validar todo.
         const interactive = interactiveOf(msg.metadata);
+        const images = imagesOf(msg.metadata);
+        const metadata = {
+          ...(interactive && { interactive }),
+          ...(images.length > 0 && { images: images.map((image) => ({ caption: image.caption })) }),
+        };
         return {
           id: msg.id,
           role: msg.role,
           content: msg.content,
           createdAt: msg.createdAt,
           attachments: msg.attachments,
-          ...(interactive && { metadata: { interactive } }),
+          ...(Object.keys(metadata).length > 0 && { metadata }),
         };
       }),
     };
@@ -284,6 +296,33 @@ export class ConversationsController {
       .setSuccess(true);
 
     return res.status(200).json(apiResponse.build());
+  }
+
+  /**
+   * Una imagen de catálogo que el agente envió en este mensaje, para el historial. Si ya no está
+   * en el catálogo (se reemplazó, se borró la fila o se vació), responde 404 y el panel lo dice.
+   */
+  @Get(':id/messages/:messageId/images/:index')
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.VIEWER)
+  @Throttle({ default: { limit: 600, ttl: 60000 } })
+  async messageImage(
+    @CurrentUser() user: UserPayload,
+    @Param('id') id: string,
+    @Param('messageId') messageId: string,
+    @Param('index', ParseIntPipe) index: number,
+    @Res() res: Response,
+  ): Promise<void> {
+    const images = await this.conversationsService.findMessageImages(
+      user.organizationId,
+      id,
+      messageId,
+    );
+    const image = images[index];
+    if (!image) {
+      throw new NotFoundException('Imagen no encontrada');
+    }
+
+    sendStoredImage(res, await this.datasetImagesService.openSent(user.organizationId, image));
   }
 
   @Patch(':id')
@@ -323,6 +362,13 @@ export class ConversationsController {
 
     return res.status(200).json(apiResponse.build());
   }
+}
+
+/** `metadata.images` del mensaje: las imágenes de catálogo que mandó el agente. */
+function imagesOf(metadata: unknown): MessageImage[] {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return [];
+  const images = (metadata as { images?: unknown }).images;
+  return Array.isArray(images) ? (images as MessageImage[]) : [];
 }
 
 /** `metadata.interactive` del mensaje, si la tiene. La forma la valida el panel al pintarla. */

@@ -78,6 +78,7 @@ describe('MessengerWorkerController', () => {
       mockMediaProcessingService,
       mockConversationsService,
       mockCloudTasks,
+      { signedUrl: jest.fn() } as any,
     );
 
     // Buffer vacío: `deferIfStillTyping` no reagenda y la ventana se procesa de inmediato.

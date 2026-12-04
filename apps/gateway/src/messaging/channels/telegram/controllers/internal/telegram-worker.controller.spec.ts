@@ -71,6 +71,7 @@ describe('TelegramWorkerController', () => {
     queue as any,
     conversationsService as any,
     cloudTasks as any,
+    { signedUrl: jest.fn() } as any,
   );
 
   const run = async (b = body()) => {

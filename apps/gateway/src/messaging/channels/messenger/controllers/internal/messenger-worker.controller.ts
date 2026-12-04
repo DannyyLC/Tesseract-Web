@@ -8,6 +8,8 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { DatasetImagesService } from '@/automation/datasets/core/dataset-images.service';
+import { sendCatalogImages } from '../../../shared/send-catalog-images';
 import { SkipThrottle } from '@nestjs/throttler';
 import {
   ChatRole,
@@ -99,6 +101,7 @@ export class MessengerWorkerController {
     private readonly mediaProcessingService: MediaProcessingService,
     private readonly conversationsService: ConversationsService,
     private readonly cloudTasks: CloudTasksService,
+      private readonly datasetImagesService: DatasetImagesService,
   ) {}
 
   @Post('process-window')
@@ -349,6 +352,17 @@ export class MessengerWorkerController {
       // A partir de aquí el usuario ya tiene su respuesta: la ventana se cierra pase
       // lo que pase, para que un reintento no vuelva a ejecutar el workflow.
       await this.commit(drained.processingKey);
+
+      // Las imágenes de catálogo que pidió el agente, después del texto y ya confirmada la
+      // ventana: un reintento nunca vuelve a mandar ni el texto ni las imágenes.
+      await sendCatalogImages(
+        organizationId,
+        result?.images,
+        this.datasetImagesService,
+        (files) => this.messengerConfigService.sendImageLinks(account, senderId, files),
+        this.logger,
+        logContext,
+      );
 
       try {
         const conversation = await this.conversationsService.findOne(

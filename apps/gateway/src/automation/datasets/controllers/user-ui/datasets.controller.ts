@@ -6,28 +6,32 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  ParseUUIDPipe,
   Post,
   Put,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiResponseBuilder, DatasetField, MAX_PAGE_SIZE, UserRole } from '@tesseract/types';
 import { HttpStatusCode } from 'axios';
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '@/identity/auth/decorators/current-user.decorator';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '@/identity/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { UserPayload } from '@/platform/common/types/jwt-payload.type';
-import { sendCsvExport } from '../../core/csv-export.response';
+import { sendCsvExport, sendZipExport } from '../../core/csv-export.response';
+import { sendStoredImage, uploadedImageOf } from '../../core/image-response';
 import { DatasetsService } from '../../core/datasets.service';
 import { DatasetFieldsDto } from '../../dto/dataset-field.dto';
 import {
   BulkDeleteDatasetRecordsDto,
+  CommitDatasetImportDto,
   CreateDatasetDto,
-  ImportDatasetCsvDto,
+  PrepareDatasetImportDto,
   ListDatasetRecordsQueryDto,
   RequestWorkflowConnectionDto,
   UpdateDatasetDto,
@@ -386,31 +390,185 @@ export class DatasetsController {
     @Param('id') id: string,
     @Res() res: Response,
   ) {
+    // Con columnas de imagen sale un ZIP (CSV + imágenes), que es lo que acepta la importación.
+    const zip = await this.datasetsService.exportPackage(user.organizationId, id);
+    if (zip) {
+      await sendZipExport(res, zip.name, zip.stream);
+      return;
+    }
+
     const { name, chunks } = await this.datasetsService.exportCsv(user.organizationId, id);
     await sendCsvExport(res, name, chunks);
   }
 
-  @Post(':id/import')
-  @Audit('import', 'datasets/records')
+  /**
+   * Importación en tres pasos cuando hay imágenes: revisar, subir cada imagen, confirmar. Ver
+   * `DatasetsService.prepareImport`. Sin imágenes, el navegador confirma directo tras revisar.
+   */
+  @Post(':id/import/prepare')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
-  async importCsv(
+  async prepareImport(
     @CurrentUser() user: UserPayload,
     @Param('id') id: string,
-    @Body() body: ImportDatasetCsvDto,
+    @Body() body: PrepareDatasetImportDto,
     @Res() res: Response,
   ) {
-    const result = await this.datasetsService.importCsv(user.organizationId, id, body.csv);
+    const result = await this.datasetsService.prepareImport(
+      user.organizationId,
+      id,
+      body.csv,
+      body.files,
+    );
 
-    const apiResponse = new ApiResponseBuilder<typeof result>()
-      .setData(result)
-      .setMessage(
-        result.failed > 0
-          ? `Se importaron ${result.imported} filas y se rechazaron ${result.failed}`
-          : `Se importaron ${result.imported} filas`,
-      )
-      .setSuccess(true);
+    return res
+      .status(HttpStatusCode.Ok)
+      .json(
+        new ApiResponseBuilder<typeof result>()
+          .setData(result)
+          .setMessage('Import prepared')
+          .setSuccess(true)
+          .build(),
+      );
+  }
 
-    return res.status(HttpStatusCode.Ok).json(apiResponse.build());
+  /**
+   * Una imagen de la importación, como cuerpo binario. El límite global de 20 peticiones por
+   * minuto cortaría una importación de 200 fotos a la mitad, así que esta ruta tiene el suyo.
+   */
+  @Put(':id/import/:importId/images')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  @Throttle({ default: { limit: 600, ttl: 60000 } })
+  async uploadImportImage(
+    @CurrentUser() user: UserPayload,
+    @Param('id') id: string,
+    @Param('importId', ParseUUIDPipe) importId: string,
+    @Query('name') name: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    await this.datasetsService.uploadImportImage(
+      user.organizationId,
+      id,
+      importId,
+      name ?? '',
+      uploadedImageOf(req),
+    );
+
+    return res
+      .status(HttpStatusCode.Ok)
+      .json(new ApiResponseBuilder<null>().setData(null).setMessage('Image staged').setSuccess(true).build());
+  }
+
+  @Post(':id/import/commit')
+  @Audit('import', 'datasets/records')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  async commitImport(
+    @CurrentUser() user: UserPayload,
+    @Param('id') id: string,
+    @Body() body: CommitDatasetImportDto,
+    @Res() res: Response,
+  ) {
+    const result = await this.datasetsService.commitImport(
+      user.organizationId,
+      id,
+      body.csv,
+      body.importId,
+    );
+
+    return res
+      .status(HttpStatusCode.Ok)
+      .json(
+        new ApiResponseBuilder<typeof result>()
+          .setData(result)
+          .setMessage(`Se importaron ${result.imported} filas`)
+          .setSuccess(true)
+          .build(),
+      );
+  }
+
+  /** Pone o reemplaza la imagen de una celda. El archivo llega como cuerpo binario. */
+  @Put(':id/records/:recordId/images/:fieldKey')
+  @Audit('update', 'datasets/records')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  async setRecordImage(
+    @CurrentUser() user: UserPayload,
+    @Param('id') id: string,
+    @Param('recordId') recordId: string,
+    @Param('fieldKey') fieldKey: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const record = await this.datasetsService.setRecordImage(
+      user.organizationId,
+      id,
+      recordId,
+      fieldKey,
+      uploadedImageOf(req),
+    );
+
+    return res
+      .status(HttpStatusCode.Ok)
+      .json(
+        new ApiResponseBuilder<typeof record>()
+          .setData(record)
+          .setMessage('Image saved')
+          .setSuccess(true)
+          .build(),
+      );
+  }
+
+  @Delete(':id/records/:recordId/images/:fieldKey')
+  @Audit('update', 'datasets/records')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  async removeRecordImage(
+    @CurrentUser() user: UserPayload,
+    @Param('id') id: string,
+    @Param('recordId') recordId: string,
+    @Param('fieldKey') fieldKey: string,
+    @Res() res: Response,
+  ) {
+    const record = await this.datasetsService.removeRecordImage(
+      user.organizationId,
+      id,
+      recordId,
+      fieldKey,
+    );
+
+    return res
+      .status(HttpStatusCode.Ok)
+      .json(
+        new ApiResponseBuilder<typeof record>()
+          .setData(record)
+          .setMessage('Image removed')
+          .setSuccess(true)
+          .build(),
+      );
+  }
+
+  /**
+   * La imagen de una celda, para el `<img>` del panel (la cookie de sesión viaja sola). La URL
+   * lleva el id de la imagen, que cambia si se reemplaza, así que el navegador la guarda en caché
+   * para siempre. Una página de la rejilla pide decenas a la vez: de ahí su propio límite.
+   */
+  @Get(':id/records/:recordId/images/:fieldKey/:imageId')
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.VIEWER)
+  @Throttle({ default: { limit: 1200, ttl: 60000 } })
+  async recordImage(
+    @CurrentUser() user: UserPayload,
+    @Param('id') id: string,
+    @Param('recordId') recordId: string,
+    @Param('fieldKey') fieldKey: string,
+    @Param('imageId') imageId: string,
+    @Res() res: Response,
+  ) {
+    const stream = await this.datasetsService.openRecordImage(
+      user.organizationId,
+      id,
+      recordId,
+      fieldKey,
+      imageId,
+    );
+    sendStoredImage(res, stream);
   }
 
   /**

@@ -98,6 +98,9 @@ message ExecutionMetadata {
   map<string, ModelUsage> usage_by_model          = 7;
   HumanHandoff            human_handoff_requested = 8;
   string                  variables_json          = 9;  // JSON string genérico: estado a persistir por el workflow
+  // JSON array: las imágenes de catálogo que el agente pidió enviar en este turno, como
+  // [{dataset_id, record_id, field}]. Es lo que pidió el modelo: el Gateway lo revalida todo.
+  string                  outbound_images_json    = 10;
 }
 
 message ModelUsage {

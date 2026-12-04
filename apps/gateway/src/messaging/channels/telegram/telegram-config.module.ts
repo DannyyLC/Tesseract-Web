@@ -1,3 +1,4 @@
+import { DatasetsModule } from '@/automation/datasets/datasets.module';
 import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
 import { ToolsModule } from '@/automation/tools/core/tools.module';
@@ -16,7 +17,7 @@ import { TelegramConfigService } from './telegram-config.service';
 import { TelegramMessageQueueService } from './telegram-message-queue.service';
 
 @Module({
-  imports: [
+  imports: [DatasetsModule, 
     UtilityModule,
     HttpModule,
     WorkflowsModule,

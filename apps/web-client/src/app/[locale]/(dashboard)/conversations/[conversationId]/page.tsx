@@ -38,6 +38,10 @@ import {
   WhatsappOptionsPreview,
   readWhatsappInteractive,
 } from '../_components/whatsapp-options-preview';
+import {
+  CatalogImagesPreview,
+  readCatalogImageCaptions,
+} from '../_components/catalog-images-preview';
 import ConversationEventsModal from '../_components/conversation-events-modal';
 import { useConversationEvents } from '@/hooks/automation/use-scheduled-events';
 import { toApiError } from '@/lib/api/api-error';
@@ -53,6 +57,8 @@ interface Message {
   timestamp: string;
   /** Botones o lista con que salió por WhatsApp; ver `readWhatsappInteractive`. */
   interactive?: MessageInteractive;
+  /** Descripciones de las imágenes de catálogo que mandó el agente, en orden. */
+  images?: string[];
 }
 
 /**
@@ -215,6 +221,7 @@ export default function WorkflowChatPage() {
         role: (msg.role as string).toLowerCase() as 'user' | 'assistant',
         content: msg.content,
         interactive: readWhatsappInteractive(msg.metadata, conversationData.channel, msg.role),
+        images: readCatalogImageCaptions(msg.metadata, msg.role),
         timestamp: msg.createdAt
           ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           : '',
@@ -949,6 +956,13 @@ export default function WorkflowChatPage() {
                         )}
                         {/* Fuera del bloque `prose`, que les pondría viñetas y márgenes. */}
                         {msg.interactive && <WhatsappOptionsPreview interactive={msg.interactive} />}
+                        {msg.images && (
+                          <CatalogImagesPreview
+                            conversationId={conversationId}
+                            messageId={msg.id}
+                            captions={msg.images}
+                          />
+                        )}
                       </div>
                       {msg.timestamp && (
                         <span

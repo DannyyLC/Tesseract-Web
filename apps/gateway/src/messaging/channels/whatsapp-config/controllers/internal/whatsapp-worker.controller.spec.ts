@@ -30,6 +30,7 @@ describe('WhatsappWorkerController · processWindow', () => {
     updateConnectionStatus: jest.fn(),
     updatePhoneNumber: jest.fn(),
     handleActionsDerivatedFromMetadata: jest.fn(),
+    sendImageLinks: jest.fn(),
   };
   const mockLogger: any = {
     info: jest.fn(),
@@ -97,6 +98,8 @@ describe('WhatsappWorkerController · processWindow', () => {
     result: { messages: [{ role: 'assistant', content }], conversationId: 'conv-1' },
   });
 
+  const mockDatasetImagesService: any = { signedUrl: jest.fn() };
+
   const buildResponse = () => {
     const res: any = {};
     res.status = jest.fn().mockReturnValue(res);
@@ -119,6 +122,7 @@ describe('WhatsappWorkerController · processWindow', () => {
       mockConversationsService,
       mockCloudTasks,
       mockPayloadConsumerResolver,
+      mockDatasetImagesService,
     );
 
     // Buffer vacío: `deferIfStillTyping` no reagenda y la ventana se procesa de inmediato.
@@ -400,7 +404,9 @@ describe('WhatsappWorkerController · processWindow', () => {
         mediaPolicy: policy,
         presenceIndicators: false,
       });
-      mockWorkflowsService.execute.mockResolvedValue(successfulExecution('Claro, con gusto te ayudo.'));
+      mockWorkflowsService.execute.mockResolvedValue(
+        successfulExecution('Claro, con gusto te ayudo.'),
+      );
 
       await controller.processWindow(body, buildResponse());
 
@@ -413,8 +419,12 @@ describe('WhatsappWorkerController · processWindow', () => {
     });
 
     it('[corregido] un fallo al marcar como leído (transporter caído, credencial mala) ya NO aborta la ventana: se registra y se sigue', async () => {
-      mockWhatsappConfigService.markMessagesAsRead.mockRejectedValue(new Error('transporter caído'));
-      mockWorkflowsService.execute.mockResolvedValue(successfulExecution('Claro, con gusto te ayudo.'));
+      mockWhatsappConfigService.markMessagesAsRead.mockRejectedValue(
+        new Error('transporter caído'),
+      );
+      mockWorkflowsService.execute.mockResolvedValue(
+        successfulExecution('Claro, con gusto te ayudo.'),
+      );
       const res = buildResponse();
 
       await controller.processWindow(body, res);
@@ -456,7 +466,10 @@ describe('WhatsappWorkerController · processWindow', () => {
 
       await controller.processWindow(body, buildResponse());
 
-      expect(mockWhatsappConfigService.updateConnectionStatus).toHaveBeenCalledWith('wa-1', 'CONNECTED');
+      expect(mockWhatsappConfigService.updateConnectionStatus).toHaveBeenCalledWith(
+        'wa-1',
+        'CONNECTED',
+      );
     });
 
     it('no toca el estado si ya estaba CONNECTED', async () => {
@@ -478,7 +491,10 @@ describe('WhatsappWorkerController · processWindow', () => {
 
       await controller.processWindow(body, buildResponse());
 
-      expect(mockWhatsappConfigService.updatePhoneNumber).toHaveBeenCalledWith('wa-1', body.agentPhoneNumber);
+      expect(mockWhatsappConfigService.updatePhoneNumber).toHaveBeenCalledWith(
+        'wa-1',
+        body.agentPhoneNumber,
+      );
     });
   });
 
@@ -511,21 +527,39 @@ describe('WhatsappWorkerController · processWindow', () => {
 
       await controller.processWindow(body, buildResponse());
 
-      expect(mockPayloadConsumerResolver.forProvider).toHaveBeenCalledWith('meta', expect.anything());
+      expect(mockPayloadConsumerResolver.forProvider).toHaveBeenCalledWith(
+        'meta',
+        expect.anything(),
+      );
     });
 
     it('[corregido] con una ráfaga de varios mensajes, construye UN consumer POR mensaje, cada uno con su propio evento', async () => {
       const m1 = textMessage('hola', 'm-1');
       const m2 = textMessage('cómo estás', 'm-2');
       const m3 = textMessage('gracias', 'm-3');
-      mockQueueService.drainWindow.mockResolvedValue({ messages: [m1, m2, m3], processingKey: 'proc-1' });
+      mockQueueService.drainWindow.mockResolvedValue({
+        messages: [m1, m2, m3],
+        processingKey: 'proc-1',
+      });
 
       await controller.processWindow(body, buildResponse());
 
       expect(mockPayloadConsumerResolver.forProvider).toHaveBeenCalledTimes(3);
-      expect(mockPayloadConsumerResolver.forProvider).toHaveBeenNthCalledWith(1, 'ycloud', m1.event);
-      expect(mockPayloadConsumerResolver.forProvider).toHaveBeenNthCalledWith(2, 'ycloud', m2.event);
-      expect(mockPayloadConsumerResolver.forProvider).toHaveBeenNthCalledWith(3, 'ycloud', m3.event);
+      expect(mockPayloadConsumerResolver.forProvider).toHaveBeenNthCalledWith(
+        1,
+        'ycloud',
+        m1.event,
+      );
+      expect(mockPayloadConsumerResolver.forProvider).toHaveBeenNthCalledWith(
+        2,
+        'ycloud',
+        m2.event,
+      );
+      expect(mockPayloadConsumerResolver.forProvider).toHaveBeenNthCalledWith(
+        3,
+        'ycloud',
+        m3.event,
+      );
       expect(mockPayloadConsumer.getInterpretedMessage).toHaveBeenCalledTimes(3);
     });
 
@@ -560,7 +594,9 @@ describe('WhatsappWorkerController · processWindow', () => {
     it('[corregido] el payload consumer que se le pasa a execute() sigue siendo el del primer mensaje ("dueño" de la ventana)', async () => {
       const first = mockPayloadConsumer;
       const second = { getInterpretedMessage: jest.fn().mockResolvedValue({ text: 'cómo estás' }) };
-      mockPayloadConsumerResolver.forProvider.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+      mockPayloadConsumerResolver.forProvider
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(second);
       mockQueueService.drainWindow.mockResolvedValue({
         messages: [textMessage('hola', 'm-1'), textMessage('cómo estás', 'm-2')],
         processingKey: 'proc-1',
@@ -636,7 +672,9 @@ describe('WhatsappWorkerController · processWindow', () => {
     });
 
     it('si hubo un aviso de política (p.ej. imagen deshabilitada), no duplica con el de formato no soportado', async () => {
-      mockPayloadConsumer.getInterpretedMessage.mockResolvedValue({ notice: policy.messages.imageDisabled });
+      mockPayloadConsumer.getInterpretedMessage.mockResolvedValue({
+        notice: policy.messages.imageDisabled,
+      });
       const res = buildResponse();
 
       await controller.processWindow(body, res);
@@ -718,11 +756,9 @@ describe('WhatsappWorkerController · processWindow', () => {
 
       await controller.processWindow(body, buildResponse());
 
-      expect(mockConversationsService.findOrCreateConversationFromWhatsAppMessage).toHaveBeenCalledWith(
-        'wf-1',
-        body.agentPhoneNumber,
-        body.clientPhoneNumber,
-      );
+      expect(
+        mockConversationsService.findOrCreateConversationFromWhatsAppMessage,
+      ).toHaveBeenCalledWith('wf-1', body.agentPhoneNumber, body.clientPhoneNumber);
       expect(mockConversationsService.addMessage).toHaveBeenCalledWith(
         'conv-new',
         'USER',
@@ -753,7 +789,10 @@ describe('WhatsappWorkerController · processWindow', () => {
         processingKey: 'proc-1',
       });
       mockPayloadConsumer.getInterpretedMessage
-        .mockResolvedValueOnce({ notice: policy.messages.unsupportedFormat, placeholder: '[Sticker]' })
+        .mockResolvedValueOnce({
+          notice: policy.messages.unsupportedFormat,
+          placeholder: '[Sticker]',
+        })
         .mockResolvedValueOnce({ text: '¿cuánto cuesta?' });
       mockWorkflowsService.execute.mockResolvedValue(successfulExecution());
 
@@ -776,7 +815,10 @@ describe('WhatsappWorkerController · processWindow', () => {
 
   describe('respuesta del workflow', () => {
     it('no responde y lo reporta cuando `messages` viene ausente del resultado', async () => {
-      mockWorkflowsService.execute.mockResolvedValue({ id: 'exec-1', result: { conversationId: 'conv-1' } });
+      mockWorkflowsService.execute.mockResolvedValue({
+        id: 'exec-1',
+        result: { conversationId: 'conv-1' },
+      });
       const res = buildResponse();
 
       await controller.processWindow(body, res);
@@ -814,7 +856,9 @@ describe('WhatsappWorkerController · processWindow', () => {
     });
 
     it('responde, comita la ventana y ejecuta las acciones post-turno en el camino feliz', async () => {
-      mockWorkflowsService.execute.mockResolvedValue(successfulExecution('Claro, con gusto te ayudo.'));
+      mockWorkflowsService.execute.mockResolvedValue(
+        successfulExecution('Claro, con gusto te ayudo.'),
+      );
       const res = buildResponse();
 
       await controller.processWindow(body, res);
@@ -834,6 +878,83 @@ describe('WhatsappWorkerController · processWindow', () => {
         'wf-1',
       );
       expect(res.send).toHaveBeenCalledWith({ processed: true });
+    });
+
+    describe('imágenes de catálogo', () => {
+      const image = (recordId: string) => ({
+        datasetId: 'ds-1',
+        recordId,
+        fieldKey: 'foto',
+        imageId: `img-${recordId}`,
+        caption: `Foto · ${recordId}`,
+      });
+
+      it('las manda después del texto y de confirmar la ventana, con enlaces firmados', async () => {
+        const execution = successfulExecution('Le comparto las fotos.');
+        mockWorkflowsService.execute.mockResolvedValue({
+          ...execution,
+          result: { ...execution.result, images: [image('r1'), image('r2')] },
+        });
+        mockDatasetImagesService.signedUrl.mockImplementation((img: { recordId: string }) =>
+          Promise.resolve(`https://firmada/${img.recordId}`),
+        );
+        const order: string[] = [];
+        mockWhatsappConfigService.sendTextMessage.mockImplementation(() => {
+          order.push('texto');
+          return Promise.resolve();
+        });
+        mockQueueService.commitWindow.mockImplementation(() => {
+          order.push('commit');
+          return Promise.resolve();
+        });
+        mockWhatsappConfigService.sendImageLinks.mockImplementation(() => {
+          order.push('imagenes');
+          return Promise.resolve();
+        });
+
+        await controller.processWindow(body, buildResponse());
+
+        expect(order).toEqual(['texto', 'commit', 'imagenes']);
+        expect(mockDatasetImagesService.signedUrl).toHaveBeenCalledWith(image('r1'), 'org-1');
+        expect(mockWhatsappConfigService.sendImageLinks).toHaveBeenCalledWith(
+          body.agentPhoneNumber,
+          body.clientPhoneNumber,
+          [
+            { name: 'Foto · r1', link: 'https://firmada/r1' },
+            { name: 'Foto · r2', link: 'https://firmada/r2' },
+          ],
+        );
+      });
+
+      it('si una no se puede firmar, manda las demás y la respuesta sigue siendo un éxito', async () => {
+        const execution = successfulExecution();
+        mockWorkflowsService.execute.mockResolvedValue({
+          ...execution,
+          result: { ...execution.result, images: [image('r1'), image('r2')] },
+        });
+        mockDatasetImagesService.signedUrl
+          .mockRejectedValueOnce(new Error('IAM caído'))
+          .mockResolvedValueOnce('https://firmada/r2');
+        const res = buildResponse();
+
+        await controller.processWindow(body, res);
+
+        expect(mockWhatsappConfigService.sendImageLinks).toHaveBeenCalledWith(
+          body.agentPhoneNumber,
+          body.clientPhoneNumber,
+          [{ name: 'Foto · r2', link: 'https://firmada/r2' }],
+        );
+        expect(res.send).toHaveBeenCalledWith({ processed: true });
+      });
+
+      it('sin imágenes no firma ni manda nada', async () => {
+        mockWorkflowsService.execute.mockResolvedValue(successfulExecution());
+
+        await controller.processWindow(body, buildResponse());
+
+        expect(mockDatasetImagesService.signedUrl).not.toHaveBeenCalled();
+        expect(mockWhatsappConfigService.sendImageLinks).not.toHaveBeenCalled();
+      });
     });
 
     it('un fallo en las acciones post-turno no cambia la respuesta ya enviada al cliente', async () => {
@@ -929,7 +1050,9 @@ describe('WhatsappWorkerController · processWindow', () => {
     });
 
     it('sigue devolviendo 500 (fallo genuinamente transitorio) si forProvider falla por una causa distinta a un proveedor no soportado', async () => {
-      mockPayloadConsumerResolver.forProvider.mockRejectedValue(new Error('timeout resolviendo el consumer'));
+      mockPayloadConsumerResolver.forProvider.mockRejectedValue(
+        new Error('timeout resolviendo el consumer'),
+      );
       const res = buildResponse();
 
       await controller.processWindow(body, res);

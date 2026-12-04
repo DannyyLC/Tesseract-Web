@@ -1,3 +1,4 @@
+import { DatasetsModule } from '@/automation/datasets/datasets.module';
 import { Module } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
 import { JwtModule } from '@nestjs/jwt';
@@ -20,7 +21,14 @@ import { MediaProcessingModule } from '@/automation/media-processing/media-proce
  * módulo.
  */
 @Module({
-  imports: [UtilityModule, MediaProcessingModule, HttpModule, ToolsModule, JwtModule.register({})],
+  imports: [
+    UtilityModule,
+    MediaProcessingModule,
+    HttpModule,
+    ToolsModule,
+    JwtModule.register({}),
+    DatasetsModule,
+  ],
   providers: [ConversationsService, InterventionTokenService, InterventionAccessGuard],
   exports: [ConversationsService, InterventionTokenService],
   controllers: [ConversationsController, ConversationsAdminController, InterventionController],

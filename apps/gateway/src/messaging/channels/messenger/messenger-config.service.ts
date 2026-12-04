@@ -794,6 +794,28 @@ export class MessengerConfigService {
     }
   }
 
+  /** Manda imágenes por enlace, en orden. Una que falle se registra y no detiene a las demás. */
+  async sendImageLinks(
+    config: Pick<MessengerConfig, 'pageId' | 'pageAccessToken'>,
+    recipientId: string,
+    files: { name: string; link: string }[],
+  ): Promise<void> {
+    for (const file of files) {
+      try {
+        await this.callSendApi(config, {
+          recipient: { id: recipientId },
+          messaging_type: 'RESPONSE',
+          message: {
+            attachment: { type: 'image', payload: { url: file.link, is_reusable: false } },
+          },
+        });
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      } catch (error) {
+        this.logger.error(`Error enviando imagen ${file.name}: ${httpErrorDetail(error)}`);
+      }
+    }
+  }
+
   /**
    * Convierte el Markdown que genera el agente a texto plano.
    *

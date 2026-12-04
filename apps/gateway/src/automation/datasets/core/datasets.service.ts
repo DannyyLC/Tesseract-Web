@@ -6,8 +6,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  DATASET_EXPORT_CSV_NAME,
+  DATASET_EXPORT_IMAGES_DIR,
+  DATASET_IMAGE_UPLOAD_MAX_BYTES,
   DatasetDto,
   DatasetField,
+  DatasetImportImageIssue,
+  DatasetImportPrepareResponse,
   DatasetFieldValuesResponse,
   DatasetImportResultDto,
   DatasetImportRowError,
@@ -18,7 +23,12 @@ import {
   DatasetSummaryDto,
   DatasetUsageDto,
   getPlanLimits,
+  normalizeDatasetImageName,
 } from '@tesseract/types';
+import { randomUUID } from 'crypto';
+import { once } from 'events';
+import { PassThrough, Readable } from 'stream';
+import { ZipFile } from 'yazl';
 import { Prisma, ToolConnectionStatus } from '@tesseract/database';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
@@ -26,10 +36,13 @@ import { EmailService } from '@/messaging/notifications/email/email.service';
 import { maskEmail } from '@/platform/common/utils/mask-email';
 import { PrismaService } from '../../../platform/database/prisma.service';
 import { fromCsvCell, looksLikeCsvText, matchCsvHeader, parseCsv, toCsvLine } from './csv.util';
+import { DatasetImagesService, isImageId } from './dataset-images.service';
 import { DatasetQueryService } from './dataset-query.service';
 import {
   ComputePlan,
   buildComputePlan,
+  fieldsOfType,
+  imageCellsOf,
   liveFields,
   mergeFields,
   slugifyKey,
@@ -68,6 +81,33 @@ const RECOMPUTE_BATCH_SIZE = 1000;
  * de nada sirve una transacción que sobreviva a la request que la abrió.
  */
 const RECOMPUTE_TRANSACTION_OPTIONS = { timeout: 540_000, maxWait: 10_000 };
+
+/** Imágenes que se copian a la vez al confirmar una importación. Son copias dentro de GCS. */
+const PROMOTE_CONCURRENCY = 16;
+
+/** Cuántos avisos de imagen se devuelven. Igual que con las filas, los primeros bastan. */
+const MAX_REPORTED_ISSUES = 50;
+
+/** Una fila del archivo ya validada, con lo que traían sus celdas de imagen (sin resolver). */
+interface ParsedImportRow {
+  /** Número de fila del archivo, 1-indexado y contando el encabezado. */
+  row: number;
+  data: Record<string, string | number | null>;
+  imageRefs: { field: DatasetField; name: string }[];
+}
+
+interface ParsedImport {
+  valid: ParsedImportRow[];
+  errors: DatasetImportRowError[];
+  ignoredColumns: string[];
+  /** `true` si el archivo trae alguna columna de imagen del catálogo. */
+  hasImageColumns: boolean;
+}
+
+/** `true` si el catálogo tiene o tuvo columnas de imagen; solo entonces hay archivos que borrar. */
+function hasImageFields(fields: DatasetField[]): boolean {
+  return fields.some((field) => field.type === 'image');
+}
 
 /** `toolName` con el que la tool de datasets vive en `ToolCatalog`. */
 export const DATASET_TOOL_NAME = 'dataset';
@@ -128,6 +168,7 @@ export class DatasetsService {
   constructor(
     private readonly prismaService: PrismaService,
     private readonly datasetQueryService: DatasetQueryService,
+    private readonly datasetImagesService: DatasetImagesService,
     private readonly emailService: EmailService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
   ) {}
@@ -1026,7 +1067,12 @@ export class DatasetsService {
       throw new NotFoundException('Fila no encontrada');
     }
 
-    const normalized = validateRecord(dataset.fields as unknown as DatasetField[], data);
+    const fields = dataset.fields as unknown as DatasetField[];
+    // Las celdas de imagen no se editan desde aquí (ver `validateRecord`): se conservan tal cual.
+    const normalized = {
+      ...validateRecord(fields, data),
+      ...imageCellsOf(fields, existing.data as Record<string, unknown>),
+    };
 
     const record = await this.prismaService.datasetRecord.update({
       where: { id: recordId },
@@ -1042,7 +1088,7 @@ export class DatasetsService {
   }
 
   async deleteRecord(organizationId: string, datasetId: string, recordId: string): Promise<void> {
-    await this.loadOwned(organizationId, datasetId);
+    const dataset = await this.loadOwned(organizationId, datasetId);
 
     const deleted = await this.prismaService.datasetRecord.deleteMany({
       where: { id: recordId, datasetId },
@@ -1050,6 +1096,10 @@ export class DatasetsService {
 
     if (deleted.count === 0) {
       throw new NotFoundException('Fila no encontrada');
+    }
+
+    if (hasImageFields(dataset.fields as unknown as DatasetField[])) {
+      await this.datasetImagesService.deleteForRecords(organizationId, datasetId, [recordId]);
     }
   }
 
@@ -1068,11 +1118,17 @@ export class DatasetsService {
     datasetId: string,
     recordIds: string[],
   ): Promise<{ deleted: number }> {
-    await this.loadOwned(organizationId, datasetId);
+    const dataset = await this.loadOwned(organizationId, datasetId);
 
     const { count } = await this.prismaService.datasetRecord.deleteMany({
       where: { id: { in: recordIds }, datasetId },
     });
+
+    // Las imágenes cuelgan de `datasets/{org}/{este dataset}/{fila}/`: un id ajeno no tiene nada
+    // bajo ese prefijo, así que no hace falta filtrar antes cuáles eran de este catálogo.
+    if (hasImageFields(dataset.fields as unknown as DatasetField[])) {
+      await this.datasetImagesService.deleteForRecords(organizationId, datasetId, recordIds);
+    }
 
     return { deleted: count };
   }
@@ -1083,31 +1139,215 @@ export class DatasetsService {
    * para recibir una captura o importación nueva.
    */
   async clearRecords(organizationId: string, datasetId: string): Promise<{ deleted: number }> {
-    await this.loadOwned(organizationId, datasetId);
+    const dataset = await this.loadOwned(organizationId, datasetId);
 
     const { count } = await this.prismaService.datasetRecord.deleteMany({
       where: { datasetId },
     });
 
+    // Vaciar es vaciar: las imágenes se van con sus filas. Se espera a que terminen porque Cloud
+    // Run deja sin CPU lo que siga corriendo después de responder.
+    if (hasImageFields(dataset.fields as unknown as DatasetField[])) {
+      await this.datasetImagesService.deleteForDataset(organizationId, datasetId);
+    }
+
     return { deleted: count };
   }
 
+  // ==========================================
+  // Imágenes de una celda
+  // ==========================================
+
+  private imageFieldOf(dataset: { fields: unknown }, fieldKey: string): DatasetField {
+    const field = fieldsOfType(dataset.fields as DatasetField[], 'image').find(
+      (candidate) => candidate.key === fieldKey,
+    );
+    if (!field) {
+      throw new BadRequestException(`La columna "${fieldKey}" no es una columna de imagen`);
+    }
+    return field;
+  }
+
+  private toRecordDto(record: {
+    id: string;
+    data: unknown;
+    createdAt: Date;
+    updatedAt: Date;
+  }): DatasetRecordDto {
+    return {
+      id: record.id,
+      data: record.data as Record<string, string | number | null>,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+    };
+  }
+
   /**
-   * Importación desde CSV.
-   *
-   * El archivo llega como texto en el body: el navegador lo lee y lo manda, así que no hace falta
-   * infraestructura de subida de archivos que el Gateway hoy no tiene.
-   *
-   * Las filas válidas se guardan y las inválidas se reportan con su número de línea, en vez de
-   * abortar todo el archivo por un dato mal escrito en la fila 180.
+   * Pone (o reemplaza) la imagen de una celda. La celda se escribe con una sola sentencia que toca
+   * solo esa llave del JSON: si alguien edita otra celda de la misma fila al mismo tiempo, ninguno
+   * de los dos pisa al otro.
    */
-  async importCsv(
+  async setRecordImage(
     organizationId: string,
     datasetId: string,
-    csv: string,
-  ): Promise<DatasetImportResultDto> {
+    recordId: string,
+    fieldKey: string,
+    file: Buffer,
+  ): Promise<DatasetRecordDto> {
     const dataset = await this.loadOwned(organizationId, datasetId);
-    const fields = liveFields(dataset.fields as unknown as DatasetField[]);
+    const field = this.imageFieldOf(dataset, fieldKey);
+
+    const existing = await this.prismaService.datasetRecord.findFirst({
+      where: { id: recordId, datasetId },
+      select: { data: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Fila no encontrada');
+    }
+
+    const jpeg = await this.datasetImagesService.process(file);
+    const imageId = await this.datasetImagesService.store(
+      organizationId,
+      datasetId,
+      recordId,
+      jpeg,
+    );
+
+    const [updated] = await this.prismaService.$queryRaw<
+      { id: string; data: unknown; createdAt: Date; updatedAt: Date }[]
+    >(Prisma.sql`
+      UPDATE "dataset_records"
+      SET "data" = "data" || jsonb_build_object(${field.key}::text, ${imageId}::text),
+          "updatedAt" = NOW()
+      WHERE "id" = ${recordId} AND "datasetId" = ${datasetId}
+      RETURNING "id", "data", "createdAt", "updatedAt"
+    `);
+
+    if (!updated) {
+      // La borraron mientras se procesaba la imagen: la imagen nueva sobra.
+      await this.datasetImagesService.deleteImage(organizationId, datasetId, recordId, imageId);
+      throw new NotFoundException('Fila no encontrada');
+    }
+
+    const previous = (existing.data as Record<string, unknown> | null)?.[field.key];
+    if (isImageId(previous)) {
+      await this.datasetImagesService.deleteImage(organizationId, datasetId, recordId, previous);
+    }
+
+    return this.toRecordDto(updated);
+  }
+
+  async removeRecordImage(
+    organizationId: string,
+    datasetId: string,
+    recordId: string,
+    fieldKey: string,
+  ): Promise<DatasetRecordDto> {
+    const dataset = await this.loadOwned(organizationId, datasetId);
+    const field = this.imageFieldOf(dataset, fieldKey);
+
+    const existing = await this.prismaService.datasetRecord.findFirst({
+      where: { id: recordId, datasetId },
+      select: { data: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Fila no encontrada');
+    }
+
+    const [updated] = await this.prismaService.$queryRaw<
+      { id: string; data: unknown; createdAt: Date; updatedAt: Date }[]
+    >(Prisma.sql`
+      UPDATE "dataset_records"
+      SET "data" = "data" || jsonb_build_object(${field.key}::text, NULL),
+          "updatedAt" = NOW()
+      WHERE "id" = ${recordId} AND "datasetId" = ${datasetId}
+      RETURNING "id", "data", "createdAt", "updatedAt"
+    `);
+
+    if (!updated) {
+      throw new NotFoundException('Fila no encontrada');
+    }
+
+    const previous = (existing.data as Record<string, unknown> | null)?.[field.key];
+    if (isImageId(previous)) {
+      await this.datasetImagesService.deleteImage(organizationId, datasetId, recordId, previous);
+    }
+
+    return this.toRecordDto(updated);
+  }
+
+  /**
+   * Comprueba, para la tool del agente, que una celda tiene imagen. Los mensajes van dirigidos al
+   * modelo: le dicen qué corregir.
+   */
+  async checkRecordImage(
+    organizationId: string,
+    datasetId: string,
+    recordId: string,
+    fieldKey: string,
+  ): Promise<{ ok: true; column: string }> {
+    const dataset = await this.loadOwned(organizationId, datasetId);
+    const imageFields = fieldsOfType(dataset.fields as unknown as DatasetField[], 'image');
+    const field = imageFields.find((candidate) => candidate.key === fieldKey);
+
+    if (!field) {
+      throw new BadRequestException(
+        `"${fieldKey}" no es una columna de imagen. Columnas de imagen: ${imageFields
+          .map((candidate) => candidate.key)
+          .join(', ')}`,
+      );
+    }
+
+    const record = await this.prismaService.datasetRecord.findFirst({
+      where: { id: recordId, datasetId },
+      select: { data: true },
+    });
+
+    if (!record) {
+      throw new NotFoundException('No existe una fila con ese id en este catálogo');
+    }
+
+    if (!isImageId((record.data as Record<string, unknown> | null)?.[field.key])) {
+      throw new NotFoundException(`Esa fila no tiene imagen en "${field.label}"`);
+    }
+
+    return { ok: true, column: field.label };
+  }
+
+  /**
+   * El archivo de una celda, para verlo en el panel. Solo si la celda sigue apuntando a esa
+   * imagen: así la URL (que lleva el id) se puede guardar en caché para siempre.
+   */
+  async openRecordImage(
+    organizationId: string,
+    datasetId: string,
+    recordId: string,
+    fieldKey: string,
+    imageId: string,
+  ): Promise<Readable> {
+    const dataset = await this.loadOwned(organizationId, datasetId);
+    const field = this.imageFieldOf(dataset, fieldKey);
+
+    const record = await this.prismaService.datasetRecord.findFirst({
+      where: { id: recordId, datasetId },
+      select: { data: true },
+    });
+    const current = (record?.data as Record<string, unknown> | null)?.[field.key];
+
+    if (!isImageId(imageId) || current !== imageId) {
+      throw new NotFoundException('Imagen no encontrada');
+    }
+
+    return this.datasetImagesService.openStream(organizationId, datasetId, recordId, imageId);
+  }
+
+  /**
+   * Lee y valida el archivo sin guardar nada. Es el mismo análisis para la revisión previa y para
+   * la confirmación, así que lo que el cliente vio antes de subir sus imágenes es lo que se guarda.
+   */
+  private parseImport(dataset: { fields: unknown }, csv: string): ParsedImport {
+    const allFields = dataset.fields as DatasetField[];
+    const fields = liveFields(allFields);
 
     // Antes de parsear: un .xlsx llega como el mojibake de leer un zip en UTF-8 y, sin este corte,
     // recorrería toda la importación para morir en "ninguna columna coincide" — un mensaje que
@@ -1149,23 +1389,28 @@ export class DatasetsService {
     }
 
     // Las fórmulas se compilan una vez para todo el archivo, no una vez por fila.
-    const plan = buildComputePlan(dataset.fields as unknown as DatasetField[]);
+    const plan = buildComputePlan(allFields);
 
     const errors: DatasetImportRowError[] = [];
-    const valid: Record<string, string | number | null>[] = [];
+    const valid: ParsedImportRow[] = [];
 
     body.forEach((cells, index) => {
       const raw: Record<string, unknown> = {};
+      const imageRefs: ParsedImportRow['imageRefs'] = [];
 
       columns.forEach((field, columnIndex) => {
-        if (field) {
-          // `fromCsvCell`: deshace el apóstrofo con el que la exportación neutraliza fórmulas.
-          raw[field.key] = fromCsvCell(cells[columnIndex] ?? '');
+        if (!field) return;
+        // `fromCsvCell`: deshace el apóstrofo con el que la exportación neutraliza fórmulas.
+        const value = fromCsvCell(cells[columnIndex] ?? '');
+        if (field.type === 'image') {
+          if (value.trim()) imageRefs.push({ field, name: value.trim() });
+        } else {
+          raw[field.key] = value;
         }
       });
 
       try {
-        valid.push(validateRecord(dataset.fields as unknown as DatasetField[], raw, plan));
+        valid.push({ row: index + 2, data: validateRecord(allFields, raw, plan), imageRefs });
       } catch (error) {
         errors.push({
           // +2: el encabezado es la fila 1 y el índice arranca en 0.
@@ -1175,16 +1420,248 @@ export class DatasetsService {
       }
     });
 
+    return {
+      valid,
+      errors,
+      ignoredColumns: match.unknownHeaders,
+      hasImageColumns: match.recognized.some((field) => field.type === 'image'),
+    };
+  }
+
+  /**
+   * Primer paso de una importación: revisa el archivo y decide qué imágenes hay que subir.
+   *
+   * No guarda ninguna fila. Lo que sí deja es el manifiesto de la importación: la lista de los
+   * únicos archivos que se van a aceptar después, que son los que nombra alguna celda de imagen
+   * de una fila válida, vienen en el paquete y no pesan de más. Todo lo demás del ZIP o de la
+   * carpeta nunca sale de la computadora del cliente.
+   *
+   * El límite de filas se revisa aquí, antes de que el cliente espere a que suban 200 fotos para
+   * enterarse de que no le cabían.
+   */
+  async prepareImport(
+    organizationId: string,
+    datasetId: string,
+    csv: string,
+    files: { name: string; size: number }[] = [],
+  ): Promise<DatasetImportPrepareResponse> {
+    const dataset = await this.loadOwned(organizationId, datasetId);
+    const parsed = this.parseImport(dataset, csv);
+
+    if (parsed.valid.length > 0) {
+      await this.assertRowsFit(organizationId, parsed.valid.length);
+    }
+
+    const sizes = new Map<string, number>();
+    for (const file of files) {
+      const name = normalizeDatasetImageName(file.name);
+      // Si el paquete trae dos archivos con el mismo nombre (cambia solo en mayúsculas), cuenta
+      // el primero, igual que en el navegador.
+      if (name && !sizes.has(name)) sizes.set(name, file.size);
+    }
+
+    const issues: DatasetImportImageIssue[] = [];
+    const toUpload = new Set<string>();
+
+    for (const row of parsed.valid) {
+      for (const ref of row.imageRefs) {
+        const name = normalizeDatasetImageName(ref.name);
+        const issue = (message: string) =>
+          issues.push({ row: row.row, column: ref.field.label, name: ref.name, message });
+
+        if (!name) {
+          issue(`Las imágenes se buscan solo dentro de la carpeta ${DATASET_EXPORT_IMAGES_DIR}/`);
+        } else if (!sizes.has(name)) {
+          issue('No viene en el paquete');
+        } else if ((sizes.get(name) ?? 0) > DATASET_IMAGE_UPLOAD_MAX_BYTES) {
+          issue('Pesa más de 10 MB');
+        } else {
+          toUpload.add(name);
+        }
+      }
+    }
+
+    const imagesToUpload = [...toUpload];
+    const importId =
+      imagesToUpload.length > 0
+        ? await this.datasetImagesService.createImport(organizationId, datasetId, imagesToUpload)
+        : null;
+
+    return {
+      importId,
+      validRows: parsed.valid.length,
+      failedRows: parsed.errors.length,
+      errors: parsed.errors.slice(0, MAX_REPORTED_ISSUES),
+      ignoredColumns: parsed.ignoredColumns,
+      imagesToUpload,
+      imageIssues: issues.slice(0, MAX_REPORTED_ISSUES),
+      imageIssueCount: issues.length,
+    };
+  }
+
+  /**
+   * Segundo paso: una imagen de la importación. Solo se acepta si su nombre está en el manifiesto,
+   * y se revisa y se vuelve a generar antes de dejarla en espera. Ninguna fila cambia todavía.
+   */
+  async uploadImportImage(
+    organizationId: string,
+    datasetId: string,
+    importId: string,
+    name: string,
+    file: Buffer,
+  ): Promise<void> {
+    await this.loadOwned(organizationId, datasetId);
+
+    const names = await this.importNames(organizationId, datasetId, importId);
+    const normalized = normalizeDatasetImageName(name);
+    const index = normalized ? names.indexOf(normalized) : -1;
+
+    if (index === -1) {
+      throw new BadRequestException('Este archivo no forma parte de la importación');
+    }
+
+    const jpeg = await this.datasetImagesService.process(file);
+    await this.datasetImagesService.stage(organizationId, datasetId, importId, index, jpeg);
+  }
+
+  /**
+   * El manifiesto se lee en cada imagen que sube el navegador; con cientos de imágenes por
+   * importación, una caché corta en memoria ahorra igual número de descargas de GCS.
+   */
+  private readonly importNamesCache = new Map<string, { names: string[]; at: number }>();
+
+  private async importNames(
+    organizationId: string,
+    datasetId: string,
+    importId: string,
+  ): Promise<string[]> {
+    const key = `${organizationId}:${datasetId}:${importId}`;
+    const cached = this.importNamesCache.get(key);
+    if (cached && Date.now() - cached.at < 60_000) {
+      return cached.names;
+    }
+
+    const names = await this.datasetImagesService.readImport(organizationId, datasetId, importId);
+    this.importNamesCache.set(key, { names, at: Date.now() });
+    if (this.importNamesCache.size > 20) {
+      const oldest = this.importNamesCache.keys().next();
+      if (!oldest.done) this.importNamesCache.delete(oldest.value);
+    }
+    return names;
+  }
+
+  /**
+   * Último paso: guarda las filas, todas en una sola sentencia, con las imágenes que sí llegaron.
+   *
+   * El archivo se vuelve a leer y a validar entero: el navegador lo manda otra vez y nada de lo
+   * que diga se da por bueno. Una celda de imagen solo se llena con un archivo que esta misma
+   * importación subió y pasó la revisión; si no, la fila entra igual y la celda queda vacía y
+   * reportada, para que una foto mal nombrada no impida actualizar precios.
+   *
+   * Las imágenes se copian a sus filas **antes** de crear las filas. Si la base falla, las copias
+   * se borran y no queda nada a medias; si el cliente nunca confirma, nada cambió.
+   */
+  async commitImport(
+    organizationId: string,
+    datasetId: string,
+    csv: string,
+    importId?: string,
+  ): Promise<DatasetImportResultDto> {
+    const dataset = await this.loadOwned(organizationId, datasetId);
+    const parsed = this.parseImport(dataset, csv);
+    const { valid, errors } = parsed;
+
+    const issues: DatasetImportImageIssue[] = [];
+    let imagesImported = 0;
+
     if (valid.length > 0) {
       await this.assertRowsFit(organizationId, valid.length);
 
-      await this.prismaService.datasetRecord.createMany({
-        data: valid.map((data) => ({ datasetId, data })),
+      const names = importId
+        ? await this.datasetImagesService.readImport(organizationId, datasetId, importId)
+        : [];
+      const staged = importId
+        ? await this.datasetImagesService.stagedIndexes(organizationId, datasetId, importId)
+        : new Set<number>();
+      const indexByName = new Map(names.map((name, index) => [name, index]));
+
+      // Los ids se generan aquí y no en la base: la ruta de cada imagen cuelga de su fila, así que
+      // hay que conocerlos antes de copiar.
+      const rows = valid.map((row) => ({ id: randomUUID(), data: { ...row.data } }));
+      const copies: { rowIndex: number; field: DatasetField; index: number; name: string }[] = [];
+
+      valid.forEach((row, rowIndex) => {
+        for (const ref of row.imageRefs) {
+          const name = normalizeDatasetImageName(ref.name);
+          const index = name ? indexByName.get(name) : undefined;
+
+          if (index !== undefined && staged.has(index)) {
+            copies.push({ rowIndex, field: ref.field, index, name: ref.name });
+          } else {
+            issues.push({
+              row: row.row,
+              column: ref.field.label,
+              name: ref.name,
+              message:
+                index === undefined
+                  ? 'No viene en el paquete'
+                  : 'No se pudo subir: no es una imagen válida o se interrumpió la subida',
+            });
+          }
+        }
       });
+
+      const promoted: { rowIndex: number; recordId: string }[] = [];
+      // Solo hay copias si la importación trae imágenes subidas, y eso implica un `importId`.
+      const stagingId = importId ?? '';
+      for (let start = 0; start < copies.length; start += PROMOTE_CONCURRENCY) {
+        await Promise.all(
+          copies.slice(start, start + PROMOTE_CONCURRENCY).map(async (copy) => {
+            const record = rows[copy.rowIndex];
+            try {
+              record.data[copy.field.key] = await this.datasetImagesService.promote(
+                organizationId,
+                datasetId,
+                stagingId,
+                copy.index,
+                record.id,
+              );
+              promoted.push({ rowIndex: copy.rowIndex, recordId: record.id });
+              imagesImported += 1;
+            } catch (error) {
+              this.logger.error(
+                `Importación ${importId}: no se pudo copiar la imagen ${copy.index}: ${(error as Error).message}`,
+              );
+              issues.push({
+                row: valid[copy.rowIndex].row,
+                column: copy.field.label,
+                name: copy.name,
+                message: 'No se pudo guardar la imagen',
+              });
+            }
+          }),
+        );
+      }
+
+      try {
+        await this.prismaService.datasetRecord.createMany({
+          data: rows.map((row) => ({ id: row.id, datasetId, data: row.data })),
+        });
+      } catch (error) {
+        await this.datasetImagesService.deleteForRecords(organizationId, datasetId, [
+          ...new Set(promoted.map((entry) => entry.recordId)),
+        ]);
+        throw error;
+      }
+    }
+
+    if (importId) {
+      await this.datasetImagesService.discardImport(organizationId, datasetId, importId);
     }
 
     this.logger.info(
-      `Importación en dataset ${datasetId}: ${valid.length} filas, ${errors.length} rechazadas`,
+      `Importación en dataset ${datasetId}: ${valid.length} filas, ${errors.length} rechazadas, ` +
+        `${imagesImported} imágenes, ${issues.length} imágenes sin poner`,
     );
 
     return {
@@ -1192,8 +1669,15 @@ export class DatasetsService {
       failed: errors.length,
       // Un archivo mal mapeado genera un error por fila; mostrar las primeras basta para
       // entender qué se rompió sin devolver 5000 mensajes iguales.
-      errors: errors.slice(0, 50),
-      ignoredColumns: match.unknownHeaders,
+      errors: errors.slice(0, MAX_REPORTED_ISSUES),
+      ignoredColumns: parsed.ignoredColumns,
+      ...((parsed.hasImageColumns || imagesImported > 0) && {
+        images: {
+          imported: imagesImported,
+          failed: issues.length,
+          issues: issues.sort((a, b) => a.row - b.row).slice(0, MAX_REPORTED_ISSUES),
+        },
+      }),
     };
   }
 
@@ -1217,6 +1701,110 @@ export class DatasetsService {
     return { name: dataset.name, chunks: this.exportChunks(datasetId, fields) };
   }
 
+  /**
+   * Exportación con imágenes: un ZIP con `datos.csv` y `imagenes/<id>.jpg`, que es exactamente lo
+   * que acepta la importación. `null` si el catálogo no tiene columnas de imagen: entonces se
+   * exporta el CSV de siempre.
+   *
+   * Cada celda de imagen sale con el nombre de su archivo dentro del ZIP. El nombre es el id de la
+   * imagen, así que nunca hay dos iguales, y viaja con su fila aunque el cliente reordene el CSV.
+   *
+   * Nada se arma en memoria: las filas se leen por lotes y cada imagen se lee de GCS justo cuando
+   * le toca entrar al ZIP. Las imágenes ya son JPEG, así que van sin comprimir (comprimirlas solo
+   * gastaría CPU para ganar nada).
+   */
+  async exportPackage(
+    organizationId: string,
+    datasetId: string,
+  ): Promise<{ name: string; stream: Readable } | null> {
+    const dataset = await this.loadOwned(organizationId, datasetId);
+    const fields = liveFields(dataset.fields as unknown as DatasetField[]);
+
+    if (!fields.some((field) => field.type === 'image')) {
+      return null;
+    }
+
+    const zip = new ZipFile();
+    const csv = new PassThrough();
+    zip.addReadStream(csv, DATASET_EXPORT_CSV_NAME);
+
+    const addImage = (recordId: string, imageId: string) => {
+      zip.addReadStreamLazy(
+        `${DATASET_EXPORT_IMAGES_DIR}/${imageId}.jpg`,
+        { compress: false },
+        (callback) => {
+          // Si un archivo falta en GCS, su entrada sale vacía en vez de cortar el ZIP entero a la
+          // mitad de la descarga. Al reimportarlo se reporta como imagen inválida.
+          const output = new PassThrough();
+          const source = this.datasetImagesService.openStream(
+            organizationId,
+            datasetId,
+            recordId,
+            imageId,
+          );
+          source.on('error', (error: Error) => {
+            this.logger.error(
+              `Exportación de ${datasetId}: falta la imagen ${imageId}: ${error.message}`,
+            );
+            output.end();
+          });
+          source.pipe(output);
+          callback(null, output);
+        },
+      );
+    };
+
+    const fill = async () => {
+      if (!csv.write(UTF8_BOM + toCsvLine(fields.map((field) => field.label)))) {
+        await once(csv, 'drain');
+      }
+
+      let cursor: string | undefined;
+      for (;;) {
+        const records = await this.prismaService.datasetRecord.findMany({
+          where: { datasetId },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          take: EXPORT_BATCH_SIZE,
+          ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+          select: { id: true, data: true },
+        });
+        if (records.length === 0) break;
+
+        const lines = records.map((record) => {
+          const data = (record.data ?? {}) as Record<string, string | number | null>;
+          return toCsvLine(
+            fields.map((field) => {
+              const value = data[field.key];
+              if (field.type !== 'image') return value;
+              if (!isImageId(value)) return null;
+              addImage(record.id, value);
+              return `${value}.jpg`;
+            }),
+          );
+        });
+
+        if (!csv.write(lines.join(''))) {
+          await once(csv, 'drain');
+        }
+
+        if (records.length < EXPORT_BATCH_SIZE) break;
+        cursor = records[records.length - 1].id;
+      }
+
+      csv.end();
+      zip.end();
+    };
+
+    const output = zip.outputStream as unknown as Readable;
+
+    fill().catch((error: Error) => {
+      this.logger.error(`Exportación de ${datasetId} interrumpida: ${error.message}`);
+      output.destroy(error);
+    });
+
+    return { name: dataset.name, stream: output };
+  }
+
   private async *exportChunks(datasetId: string, fields: DatasetField[]): AsyncGenerator<string> {
     yield UTF8_BOM + toCsvLine(fields.map((field) => field.label));
 
@@ -1236,7 +1824,15 @@ export class DatasetsService {
       yield records
         .map((record) => {
           const data = (record.data ?? {}) as Record<string, string | number | null>;
-          return toCsvLine(fields.map((field) => data[field.key]));
+          return toCsvLine(
+            fields.map((field) =>
+              field.type === 'image'
+                ? isImageId(data[field.key])
+                  ? `${data[field.key]}.jpg`
+                  : null
+                : data[field.key],
+            ),
+          );
         })
         .join('');
 

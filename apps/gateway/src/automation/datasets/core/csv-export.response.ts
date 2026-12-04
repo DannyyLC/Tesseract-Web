@@ -1,4 +1,6 @@
 import { once } from 'node:events';
+import { pipeline } from 'node:stream/promises';
+import { Readable } from 'node:stream';
 import { HttpStatus } from '@nestjs/common';
 import { Response } from 'express';
 
@@ -35,11 +37,32 @@ export async function sendCsvExport(
  * `Content-Disposition` con el nombre del catálogo. `filename` lleva una versión ASCII para
  * navegadores viejos y `filename*` el nombre real con acentos (RFC 6266).
  */
-export function csvContentDisposition(datasetName: string): string {
+export function csvContentDisposition(datasetName: string, extension = 'csv'): string {
   const base = datasetName.trim() || 'dataset';
   const ascii = base
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^\w .-]/g, '_');
-  return `attachment; filename="${ascii}.csv"; filename*=UTF-8''${encodeURIComponent(`${base}.csv`)}`;
+  return `attachment; filename="${ascii}.${extension}"; filename*=UTF-8''${encodeURIComponent(`${base}.${extension}`)}`;
+}
+
+/**
+ * La exportación con imágenes: el ZIP sale tal como se va armando. Si algo falla a la mitad, la
+ * conexión se corta para que el navegador no guarde un ZIP incompleto como si estuviera bien.
+ */
+export async function sendZipExport(
+  res: Response,
+  datasetName: string,
+  stream: Readable,
+): Promise<void> {
+  res.status(HttpStatus.OK);
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', csvContentDisposition(datasetName, 'zip'));
+  res.setHeader('Cache-Control', 'no-store');
+
+  try {
+    await pipeline(stream, res);
+  } catch (error) {
+    res.destroy(error instanceof Error ? error : undefined);
+  }
 }

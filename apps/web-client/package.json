@@ -22,6 +22,7 @@
     "@tesseract/types": "workspace:*",
     "@types/three": "^0.182.0",
     "@vercel/analytics": "^2.0.1",
+    "@zip.js/zip.js": "^2.25.1",
     "axios": "^1.20.0",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
