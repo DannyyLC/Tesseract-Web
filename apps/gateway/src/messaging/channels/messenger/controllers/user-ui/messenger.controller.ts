@@ -397,18 +397,11 @@ export class MessengerController {
       return { messageId, ignored: 'missing-workflow' };
     }
 
-    // Con el flujo apagado nadie más lleva la conversación al día: se registra el mensaje
-    // sea cual sea su origen (usuario o página) para que el historial no se quede corto.
+    // Desactivar el workflow lo apaga para todos y no guarda nada, ni del usuario ni de la
+    // página: con lo guardado, al reactivarlo el agente contestaba a pláticas que nunca
+    // fueron suyas. Intervenir una conversación es lo que sí lleva el historial (ver la
+    // rama del eco). Mismo criterio que `WhatsappConfigController`.
     if (!workflowAssociated.isActive) {
-      await this.recordMessageOutsideFlow(
-        account.id,
-        account.defaultWorkflowId,
-        pageId,
-        senderId,
-        event.messaging,
-        isEcho,
-        'inactive-workflow',
-      );
       this.logger.warn(
         `Received message for Messenger config with inactive workflow: ${account.defaultWorkflowId}`,
       );
@@ -481,10 +474,9 @@ export class MessengerController {
   }
 
   /**
-   * Deja constancia en la conversación de un mensaje que el flujo no va a procesar: ya
-   * sea un eco de la página (evento `message_echoes`) o, con el workflow apagado, el
-   * mensaje mismo del usuario. El llamador decide cuándo corresponde —workflow inactivo,
-   * o eco con la conversación intervenida (`isHumanInTheLoop`)—; este método solo escribe.
+   * Deja constancia en la conversación de un eco de la página (evento `message_echoes`) que
+   * el flujo no va a procesar. El llamador decide cuándo corresponde —eco con la conversación
+   * intervenida (`isHumanInTheLoop`)—; este método solo escribe.
    *
    * Análogo a `recordMessageOutsideFlow` de `WhatsappConfigController`.
    */

@@ -57,12 +57,11 @@ interface CreateCompactionInput {
   error?: string;
 }
 
-/** Por qué un mensaje ASSISTANT no pasó por el workflow. Ver `markMessageOutsideWorkflow`. */
 /**
  * Por qué un mensaje ASSISTANT no lo generó el workflow. `human-takeover`: alguien contestó
  * desde la app de WhatsApp Business con el bot activo, y con eso la conversación se intervino.
  */
-export type OutsideWorkflowReason = 'inactive-workflow' | 'human-in-the-loop' | 'human-takeover';
+export type OutsideWorkflowReason = 'human-in-the-loop' | 'human-takeover';
 
 interface MessageAttachmentInput {
   type: 'IMAGE' | 'AUDIO';

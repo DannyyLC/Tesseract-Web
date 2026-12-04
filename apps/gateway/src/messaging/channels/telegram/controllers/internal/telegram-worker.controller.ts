@@ -2,6 +2,7 @@ import { readExecutionResult } from '@/automation/executions/execution-result';
 import { MediaPolicy } from '@/automation/media-processing/media-policy';
 import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { ConversationsService } from '@/messaging/conversations/conversations.service';
+import { WorkflowInactiveException } from '@/platform/common/exceptions';
 import { CloudTasksOidcGuard } from '@/platform/tasks/cloud-tasks-oidc.guard';
 import { CloudTasksService } from '@/platform/tasks/cloud-tasks.service';
 import {
@@ -170,6 +171,24 @@ export class TelegramWorkerController {
         return { status: HttpStatus.OK, body: { processed: false, reason: 'missing-config' } };
       }
 
+      // El webhook ya descarta lo que llega con el workflow apagado; esto cubre la ventana que
+      // se agendó con el flujo activo y lo apagaron antes de que corriera. Desactivado no
+      // responde ni guarda nada, así que se descarta aquí, antes de los efectos visibles
+      // (visto, escribiendo) y de transcribir. Sin esta guardia, `execute()` lanzaba, el
+      // worker devolvía 500 y Cloud Tasks reintentaba hasta que caducara el buffer.
+      const routing = await this.workflowsService.getRoutingState(
+        organizationId,
+        account.defaultWorkflowId,
+      );
+      if (!routing?.isActive) {
+        this.logger.warn('Workflow apagado o inexistente; la ventana se descarta', logContext);
+        await this.commit(drained.processingKey);
+        return {
+          status: HttpStatus.OK,
+          body: { processed: false, reason: routing ? 'inactive-workflow' : 'missing-workflow' },
+        };
+      }
+
       // Si un humano ya tomó la conversación, el bot no emite nada en todo el turno.
       // `execute()` vuelve a comprobarlo y sigue siendo la guardia autoritativa.
       const conversation = await this.conversationsService.findActiveTelegramConversation(
@@ -301,6 +320,14 @@ export class TelegramWorkerController {
 
       return { status: HttpStatus.OK, body: { processed: true } };
     } catch (error) {
+      if (error instanceof WorkflowInactiveException) {
+        // Lo apagaron entre la guardia de arriba y `execute()`: mismo criterio que la guardia,
+        // se descarta sin reintento.
+        await this.commit(drained.processingKey);
+        this.logger.warn('Workflow apagado al ejecutar; la ventana se descarta', logContext);
+        return { status: HttpStatus.OK, body: { processed: false, reason: 'inactive-workflow' } };
+      }
+
       if (error instanceof ForbiddenException) {
         await this.commit(drained.processingKey);
         this.logger.warn('Ejecución bloqueada, ventana confirmada sin reintento', {

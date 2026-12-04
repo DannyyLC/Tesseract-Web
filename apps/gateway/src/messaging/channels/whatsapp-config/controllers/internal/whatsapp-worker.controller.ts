@@ -1,6 +1,6 @@
 import { InteractiveMessage } from '@/messaging/interactive-options/interactive-options';
 import { readExecutionResult } from '@/automation/executions/execution-result';
-import { AgentLlmFailedException } from '@/platform/common/exceptions';
+import { AgentLlmFailedException, WorkflowInactiveException } from '@/platform/common/exceptions';
 import {
   ProcessedAttachment
 } from '@/automation/media-processing/media-processing.service';
@@ -192,6 +192,24 @@ export class WhatsappWorkerController {
         this.logger.error('Falta defaultWorkflowId; no se puede responder', logContext);
         await this.commit(drained.processingKey);
         return { status: HttpStatus.OK, body: { processed: false, reason: 'missing-config' } };
+      }
+
+      // El webhook ya descarta lo que llega con el workflow apagado; esto cubre la ventana que
+      // se agendó con el flujo activo y lo apagaron antes de que corriera. Desactivado no
+      // responde ni guarda nada, así que se descarta aquí, antes de los efectos visibles
+      // (visto, escribiendo) y de transcribir. Sin esta guardia, `execute()` lanzaba, el
+      // worker devolvía 500 y Cloud Tasks reintentaba hasta que caducara el buffer.
+      const routing = await this.workflowsService.getRoutingState(
+        organizationId,
+        account.defaultWorkflowId,
+      );
+      if (!routing?.isActive) {
+        this.logger.warn('Workflow apagado o inexistente; la ventana se descarta', logContext);
+        await this.commit(drained.processingKey);
+        return {
+          status: HttpStatus.OK,
+          body: { processed: false, reason: routing ? 'inactive-workflow' : 'missing-workflow' },
+        };
       }
 
       // `account.provider` es un dato de la base, no algo que este flujo controle: un
@@ -406,6 +424,14 @@ export class WhatsappWorkerController {
 
       return { status: HttpStatus.OK, body: { processed: true } };
     } catch (error) {
+      if (error instanceof WorkflowInactiveException) {
+        // Lo apagaron entre la guardia de arriba y `execute()`: mismo criterio que la guardia,
+        // se descarta sin reintento.
+        await this.commit(drained.processingKey);
+        this.logger.warn('Workflow apagado al ejecutar; la ventana se descarta', logContext);
+        return { status: HttpStatus.OK, body: { processed: false, reason: 'inactive-workflow' } };
+      }
+
       if (error instanceof ForbiddenException) {
         // Bloqueo de negocio (sin crédito o sin suscripción activa): reintentar no lo va a
         // arreglar, así que la ventana SÍ se confirma —igual que un `no-text`— para que Cloud

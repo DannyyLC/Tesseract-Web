@@ -1,5 +1,5 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common';
-import { AgentLlmFailedException } from '@/platform/common/exceptions';
+import { AgentLlmFailedException, WorkflowInactiveException } from '@/platform/common/exceptions';
 import { TriggerType } from '@tesseract/database';
 import {
   TURN_MAX_WAIT_SECONDS,
@@ -37,7 +37,11 @@ describe('WhatsappWorkerController · processWindow', () => {
     error: jest.fn(),
     debug: jest.fn(),
   };
-  const mockWorkflowsService: any = { getChannelPolicy: jest.fn(), execute: jest.fn() };
+  const mockWorkflowsService: any = {
+    getChannelPolicy: jest.fn(),
+    getRoutingState: jest.fn(),
+    execute: jest.fn(),
+  };
   const mockQueueService: any = {
     peekLastBufferedAt: jest.fn(),
     drainWindow: jest.fn(),
@@ -134,6 +138,7 @@ describe('WhatsappWorkerController · processWindow', () => {
       phoneNumber: body.agentPhoneNumber,
       provider: 'ycloud',
     });
+    mockWorkflowsService.getRoutingState.mockResolvedValue({ isActive: true });
     mockWorkflowsService.getChannelPolicy.mockResolvedValue({
       mediaPolicy: policy,
       presenceIndicators: true,
@@ -252,6 +257,31 @@ describe('WhatsappWorkerController · processWindow', () => {
       // La refactorización multi-proveedor quitó el gate de Y_CLOUD_API_KEY: ya no debe
       // condicionar el procesamiento de una cuenta 'meta' a que exista esa env var.
       expect(mockWorkflowsService.getChannelPolicy).not.toHaveBeenCalled();
+    });
+
+    it('con el workflow apagado después de agendar, descarta la ventana sin visto, sin ejecutar y sin reintento', async () => {
+      mockWorkflowsService.getRoutingState.mockResolvedValue({ isActive: false });
+      const res = buildResponse();
+
+      await controller.processWindow(body, res);
+
+      expect(mockQueueService.commitWindow).toHaveBeenCalledWith('proc-1');
+      expect(mockWhatsappConfigService.markMessagesAsRead).not.toHaveBeenCalled();
+      expect(mockWorkflowsService.execute).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(HttpStatus.OK);
+      expect(res.send).toHaveBeenCalledWith({ processed: false, reason: 'inactive-workflow' });
+    });
+
+    it('si lo apagan entre la guardia y la ejecución, confirma la ventana sin reintento', async () => {
+      mockWorkflowsService.execute.mockRejectedValue(new WorkflowInactiveException('wf-1'));
+      const res = buildResponse();
+
+      await controller.processWindow(body, res);
+
+      expect(mockQueueService.commitWindow).toHaveBeenCalledWith('proc-1');
+      expect(mockWhatsappConfigService.sendTextMessage).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(HttpStatus.OK);
+      expect(res.send).toHaveBeenCalledWith({ processed: false, reason: 'inactive-workflow' });
     });
   });
 

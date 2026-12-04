@@ -346,9 +346,8 @@ export class WhatsappConfigController {
     // Meta/YCloud por la multimedia y, en el peor caso, el STT: hacerlo aquí, antes del
     // ACK, es lo que hacía que un audio se transcribiera dos veces (una para nada, ya
     // que el flujo normal ni siquiera usa el resultado) y arriesgaba que el proveedor
-    // diera por fallido el webhook si la transcripción tardaba. Solo dos ramas de abajo
-    // (echo con humano interviniendo, workflow apagado) necesitan el texto para dejar
-    // registro; se resuelve ahí, no aquí. El flujo normal solo encola el `body` crudo y
+    // diera por fallido el webhook si la transcripción tardaba. Solo la rama del echo
+    // necesita el texto para dejar registro; se resuelve ahí, no aquí. El flujo normal solo encola el `body` crudo y
     // deja que `interpretMessages()` del worker lo interprete ya fuera del ciclo del
     // webhook.
     let cachedMessageText: string | undefined;
@@ -364,11 +363,8 @@ export class WhatsappConfigController {
       return cachedMessageText;
     };
 
-    // Lista negra, ANTES de resolver el workflow. El orden importa: con el flujo apagado la
-    // rama de abajo registra el mensaje, y si la comprobación fuera después, un contacto
-    // bloqueado empezaría a acumular mensajes guardados cada vez que alguien apague el
-    // workflow — justo lo que el bloqueo venía a evitar. El bloqueo es sobre la persona y
-    // gana sobre cualquier estado del flujo.
+    // Lista negra, ANTES de resolver el workflow: el bloqueo es sobre la persona y gana sobre
+    // cualquier estado del flujo.
     //
     // Solo aplica a lo que ENTRA: un echo es un mensaje que el negocio decidió mandar desde
     // su propio teléfono, y la lista negra nunca fue sobre lo que sale.
@@ -412,19 +408,13 @@ export class WhatsappConfigController {
       return { received: true, ignored: 'missing-workflow' };
     }
 
-    // Con el flujo apagado nadie más lleva la conversación al día: se registra el
-    // mensaje sea cual sea su origen (cliente o negocio) para que el historial no se
-    // quede corto.
+    // Desactivar el workflow lo apaga para todos sus contactos, y apagado no guarda nada,
+    // venga del cliente o del negocio (echo). Es lo que lo distingue de intervenir una
+    // conversación: ahí el equipo atiende y el historial sí se lleva, para que el agente
+    // retome con contexto. Con el flujo apagado, en cambio, guardar dejaba al agente
+    // contestando, al reactivarlo, a pláticas que nunca fueron suyas (y los echoes quedaban
+    // como si él los hubiera escrito); además, son datos que no le sirven a nadie.
     if (!workflow.isActive) {
-      await this.recordMessageOutsideFlow(
-        account.id,
-        account.defaultWorkflowId,
-        agentPhoneNumber,
-        clientPhoneNumber,
-        isEcho,
-        await getMessageText(),
-        'inactive-workflow',
-      );
       this.logger.warn('Received message for WhatsApp config with inactive workflow', {
         reason: 'inactive-workflow',
         whatsappConfigId: account.id,
@@ -436,7 +426,7 @@ export class WhatsappConfigController {
     // Los echoes reflejan mensajes que alguien del negocio mandó desde la app de WhatsApp
     // Business (coexistencia), fuera de nuestra API: no hay nada que ejecutar, pero se
     // guardan siempre. Lo que el bot manda por API no genera echo, así que no se duplica
-    // nada. Va después de la rama del flujo apagado, que registra también los echoes.
+    // nada. Va después de la rama del flujo apagado, que no guarda ni los echoes.
     //
     // Si la conversación no estaba intervenida, una persona acaba de tomarla de facto: se
     // interviene para que el bot no siga contestando encima. Si el bot estaba generando en

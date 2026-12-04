@@ -47,7 +47,7 @@ describe('TelegramWorkerController', () => {
     handleActionsDerivatedFromMetadata: jest.fn(),
   };
   const logger = { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() };
-  const workflowsService = { getChannelPolicy: jest.fn(), execute: jest.fn() };
+  const workflowsService = { getChannelPolicy: jest.fn(), getRoutingState: jest.fn(), execute: jest.fn() };
   const queue = {
     peekLastBufferedAt: jest.fn(),
     acquireTurn: jest.fn(),
@@ -87,6 +87,7 @@ describe('TelegramWorkerController', () => {
     queue.drainWindow.mockResolvedValue({ messages: [textMsg('Hola')], processingKey: 'pk-1' });
     telegramConfigService.getTelegramConfigById.mockResolvedValue(account);
     conversationsService.findActiveTelegramConversation.mockResolvedValue(null);
+    workflowsService.getRoutingState.mockResolvedValue({ isActive: true });
     workflowsService.getChannelPolicy.mockResolvedValue({ mediaPolicy: policy, presenceIndicators: true });
     workflowsService.execute.mockResolvedValue({
       id: 'ex-1',
