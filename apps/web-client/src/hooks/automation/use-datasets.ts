@@ -91,11 +91,6 @@ export function useDatasetMutations() {
     },
   });
 
-  const deleteDataset = useMutation({
-    mutationFn: async (id: string) => api().remove(id),
-    onSuccess: invalidateList,
-  });
-
   const clearRecords = useMutation({
     mutationFn: async (id: string) => api().clearRecords(id),
     onSuccess: (_result, id) => {
@@ -197,7 +192,6 @@ export function useDatasetMutations() {
     createDataset,
     updateDataset,
     updateFields,
-    deleteDataset,
     clearRecords,
     createRecord,
     updateRecord,

@@ -37,7 +37,6 @@ export type AppPermission =
   | 'datasets:read'
   | 'datasets:create'
   | 'datasets:update'
-  | 'datasets:delete'
   | 'notifications:read'
   | 'notifications:update'
   | 'notifications:delete'
@@ -108,7 +107,6 @@ export const ROLE_PERMISSIONS: Record<string, AppPermission[]> = {
     'datasets:read',
     'datasets:create',
     'datasets:update',
-    'datasets:delete',
 
     'notifications:read',
     'notifications:update',
@@ -188,7 +186,6 @@ export const ROLE_PERMISSIONS: Record<string, AppPermission[]> = {
     'datasets:read',
     'datasets:create',
     'datasets:update',
-    'datasets:delete',
 
     'notifications:read',
     'notifications:update',

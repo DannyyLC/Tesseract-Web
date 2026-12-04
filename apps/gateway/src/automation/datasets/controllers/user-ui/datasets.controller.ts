@@ -145,18 +145,10 @@ export class DatasetsController {
     return res.status(HttpStatusCode.Ok).json(apiResponse.build());
   }
 
-  @Delete(':id')
-  @Audit('delete', 'datasets')
-  @Roles(UserRole.OWNER, UserRole.ADMIN)
-  async remove(@CurrentUser() user: UserPayload, @Param('id') id: string, @Res() res: Response) {
-    await this.datasetsService.remove(user.organizationId, id);
-
-    const apiResponse = new ApiResponseBuilder<null>()
-      .setMessage('Dataset deleted successfully')
-      .setSuccess(true);
-
-    return res.status(HttpStatusCode.Ok).json(apiResponse.build());
-  }
+  // Sin DELETE `:id` a propósito: el cliente no elimina catálogos, solo vacía sus datos. Un
+  // catálogo borrado se desconecta de sus workflows y uno nuevo no se reconecta solo (con varios
+  // agentes no hay forma de saber a cuál), así que sustituirlo lo hace el equipo desde el panel de
+  // super admin (`DatasetsAdminController`).
 
   /**
    * No enlaza nada: le avisa a soporte por correo para que lo haga a mano. Acepta varios IDs para

@@ -107,14 +107,6 @@ class DatasetsApi {
     return result.data.data ?? null;
   }
 
-  /** DELETE /datasets/:id */
-  public async remove(id: string): Promise<boolean> {
-    const result = await this.apiRequestManager.delete<ApiResponse<null>>(
-      `${DatasetsApi.BASE_URL}/${id}`,
-    );
-    return result.data.success;
-  }
-
   // ─── Enlace con workflows ──────────────────────────────────────────────────
 
   public async linkWorkflow(id: string, workflowId: string): Promise<boolean> {
