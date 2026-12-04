@@ -44,7 +44,6 @@ describe('WhatsappConfigService', () => {
       mockConversationsService,
       mockCipher,
       mockLogger,
-      { sendServiceRequestEmail: jest.fn().mockResolvedValue(true) } as any,
     );
   });
 

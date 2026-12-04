@@ -43,6 +43,8 @@ export interface WhatsAppConfig {
    * número de destino que lo desambigüe solo, a diferencia del webhook de WhatsApp).
    */
   isDefaultForOutbound: boolean;
+  /** WABA del número. Solo lo tienen los números dados de alta por Embedded Signup. */
+  wabaId: string | null;
   organizationId: string;
   createdAt: Date;
   updatedAt: Date;
@@ -61,4 +63,54 @@ export interface WhatsAppTemplate {
   whatsAppConfigId: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+// ─── Embedded Signup (YCloud Partner Direct Link) ─────────────────────────
+
+/**
+ * Modos de alta de YCloud (`onboardingType`):
+ * - `WHATSAPP_BUSINESS_PLATFORM`: número solo para la API.
+ * - `WHATSAPP_BUSINESS_APP`: coexistencia; el negocio sigue usando la app de WhatsApp Business.
+ */
+export const WHATSAPP_ONBOARDING_TYPES = ['WHATSAPP_BUSINESS_PLATFORM', 'WHATSAPP_BUSINESS_APP'] as const;
+export type WhatsAppOnboardingType = (typeof WHATSAPP_ONBOARDING_TYPES)[number];
+
+export type WhatsAppOnboardingStatus = 'PENDING' | 'CONNECTED' | 'FAILED';
+
+/** Idiomas que acepta la página de alta de YCloud; cualquier otro valor da 400. */
+export const YCLOUD_ONBOARDING_LOCALES = ['en_US', 'zh_CN', 'es_ES', 'pt_BR', 'id_ID', 'ru_RU'] as const;
+export type YCloudOnboardingLocale = (typeof YCLOUD_ONBOARDING_LOCALES)[number];
+
+export interface CreateEmbeddedSignupLinkDto {
+  workflowId: string;
+  onboardingType: WhatsAppOnboardingType;
+  locale?: YCloudOnboardingLocale;
+}
+
+/**
+ * Lo que el SDK de YCloud entrega al navegador en `onStatus` con `CONNECTED`. Se reporta a la
+ * sesión para ligar la WABA con ella; el webhook firmado es quien lo confirma.
+ */
+export interface ClaimOnboardingWabaDto {
+  wabaId: string;
+  phoneNumberId?: string;
+}
+
+/** Link listo para `YCloudOnboarding.open`. Es una credencial temporal: no se loguea ni se comparte. */
+export interface WhatsAppEmbeddedSignupLink {
+  sessionId: string;
+  onboardingUrl: string;
+  /** ISO 8601. */
+  expiresAt: string;
+}
+
+/** Estado de un intento de alta, tal como lo consulta la UI mientras espera el webhook. */
+export interface WhatsAppOnboardingSessionView {
+  id: string;
+  onboardingType: WhatsAppOnboardingType;
+  status: WhatsAppOnboardingStatus;
+  wabaId: string | null;
+  linkedPhoneNumbers: string[];
+  error: string | null;
+  completedAt: string | null;
 }

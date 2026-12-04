@@ -1,5 +1,13 @@
 import { unwrapData } from '@/lib/api/unwrap-data';
-import { ApiResponse, CreateConfigDto, WhatsAppConfig, WhatsAppTemplate } from '@tesseract/types';
+import {
+  ApiResponse,
+  ClaimOnboardingWabaDto,
+  CreateEmbeddedSignupLinkDto,
+  WhatsAppConfig,
+  WhatsAppEmbeddedSignupLink,
+  WhatsAppOnboardingSessionView,
+  WhatsAppTemplate,
+} from '@tesseract/types';
 import ApiRequestManager from '../../../api-request-manager';
 
 /**
@@ -39,15 +47,40 @@ class WhatsappConfigApi {
     this.apiRequestManager = ApiRequestManager.getInstance();
   }
 
-  async addWhatsappConfiguration(whatsappConfig: CreateConfigDto): Promise<boolean> {
-    const result = await this.apiRequestManager.post<ApiResponse<boolean>>(
-      `${WhatsappConfigApi.BASE_URL}/create-config`,
-      {
-        workflowId: whatsappConfig.workflowId,
-        phoneNumber: whatsappConfig.phoneNumber,
-      },
+  // ─── Embedded Signup (YCloud) ─────────────────────────────────────────
+
+  /** Abre un intento de alta y devuelve el link para `YCloudOnboarding.open`. */
+  async createEmbeddedSignupLink(
+    input: CreateEmbeddedSignupLinkDto,
+  ): Promise<WhatsAppEmbeddedSignupLink> {
+    const result = await this.apiRequestManager.post<ApiResponse<WhatsAppEmbeddedSignupLink>>(
+      `${WhatsappConfigApi.BASE_URL}/embedded-signup/links`,
+      input,
     );
-    return result.data.data || false;
+    return unwrapData(result);
+  }
+
+  /**
+   * Reporta la WABA que el SDK entregó al navegador con `CONNECTED`. Sin esto el gateway no puede
+   * saber a qué sesión pertenece la vinculación que confirma el webhook.
+   */
+  async claimEmbeddedSignupWaba(
+    sessionId: string,
+    claim: ClaimOnboardingWabaDto,
+  ): Promise<WhatsAppOnboardingSessionView> {
+    const result = await this.apiRequestManager.post<ApiResponse<WhatsAppOnboardingSessionView>>(
+      `${WhatsappConfigApi.BASE_URL}/embedded-signup/sessions/${sessionId}/claim`,
+      claim,
+    );
+    return unwrapData(result);
+  }
+
+  /** Estado del intento de alta: pasa a CONNECTED/FAILED cuando llega el webhook de YCloud. */
+  async getEmbeddedSignupSession(sessionId: string): Promise<WhatsAppOnboardingSessionView> {
+    const result = await this.apiRequestManager.get<ApiResponse<WhatsAppOnboardingSessionView>>(
+      `${WhatsappConfigApi.BASE_URL}/embedded-signup/sessions/${sessionId}`,
+    );
+    return unwrapData(result);
   }
 
   async updateWhatsappConfiguration(

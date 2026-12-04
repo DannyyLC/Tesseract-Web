@@ -12,3 +12,9 @@ export const WEBHOOK_PROVIDER_YCLOUD = 'ycloud';
 
 /** Identificador de la Cloud API de Meta en la tabla de deduplicación de webhooks. */
 export const WEBHOOK_PROVIDER_META_WHATSAPP = 'meta';
+
+/**
+ * Eventos de partner de YCloud (`whatsapp.business_account.updated`) en la tabla de
+ * deduplicación. Aparte de `ycloud` porque sus ids son de evento, no de mensaje.
+ */
+export const WEBHOOK_PROVIDER_YCLOUD_PARTNER = 'ycloud-partner';

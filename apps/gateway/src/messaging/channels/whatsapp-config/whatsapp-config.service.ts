@@ -35,7 +35,6 @@ import {
   whatsappSessionContext,
 } from './whatsapp-session-data';
 import { WhatsAppInboundEvent } from './dto';
-import { EmailService } from '@/messaging/notifications/email/email.service';
 import { toText } from '@/platform/common/utils/to-text';
 import { httpErrorDetail } from '@/platform/common/utils/error-message';
 
@@ -53,7 +52,6 @@ export class WhatsappConfigService {
     private readonly conversationsService: ConversationsService,
     private readonly secretFieldsCipher: SecretFieldsCipher,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
-    private readonly emailService: EmailService,
   ) {}
 
   async getWhatsappConfigById(id: string) {
@@ -366,57 +364,6 @@ export class WhatsappConfigService {
     )) as JsonObject;
   }
 
-  /** 
-   * Avisa a soporte que un cliente pidió dar de alta un número. Es la señal para terminar la
-   * integración en YCloud y aprobarlo desde el panel de super admin. No lanza: si el correo
-   * falla, la solicitud sigue viva y visible como pendiente en ese panel.
-   */
-  async notifyNumberRequested(
-    config: WhatsAppConfig,
-    requester: { name: string; email: string },
-  ): Promise<void> {
-    try {
-      const organization = await this.prismaService.organization.findUnique({
-        where: { id: config.organizationId },
-        select: { name: true },
-      });
-      const workflow = config.defaultWorkflowId
-        ? await this.prismaService.workflow.findUnique({
-            where: { id: config.defaultWorkflowId },
-            select: { name: true },
-          })
-        : null;
-      const now = new Date();
-      const dateTime = `${now.toLocaleDateString('es-ES', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      })} a las ${now.toLocaleTimeString('es-ES')}`;
-
-      const sent = await this.emailService.sendServiceRequestEmail(
-        process.env.SMTP_EMAIL_FROM ?? 'no-reply@fractalops.com.mx',
-        process.env.SUPPORT_EMAIL_TO ?? 'support@fractalops.com.mx',
-        requester.email,
-        requester.name,
-        'Solicitud de alta de número de WhatsApp',
-        `Número: ${config.phoneNumber}\n` +
-          `Workflow: ${workflow?.name ?? 'sin asignar'} (${config.defaultWorkflowId ?? '-'})\n` +
-          'Queda pendiente: termina la integración en YCloud y apruébalo en el panel de super ' +
-          'admin (Organizaciones → Canales).',
-        organization?.name ?? 'Organización desconocida',
-        config.organizationId,
-        dateTime,
-      );
-      if (!sent) {
-        this.logger.error(
-          `No se pudo avisar a soporte del número ${maskPhone(config.phoneNumber)}`,
-        );
-      }
-    } catch (error) {
-      this.logger.error('Error avisando a soporte de un número nuevo:', error);
-    }
-  }
-
   /** Marca el número como verificado por un super admin. Idempotente: no pisa la fecha original. */
   async approve(configId: string): Promise<boolean> {
     try {
@@ -429,6 +376,38 @@ export class WhatsappConfigService {
       this.logger.error('Error approving WhatsApp config:', error);
       return false;
     }
+  }
+
+  /**
+   * Marca el número como vinculado a su WABA por Embedded Signup: conectado y aprobado. La
+   * aprobación manual existía porque la plataforma no podía probar de quién era un número; aquí
+   * lo prueba Meta (el dueño inició sesión y lo vinculó). No pisa una `approvedAt` previa.
+   *
+   * Lanza si la base falla: quien lo llama es un webhook que debe pedir reintento.
+   */
+  async markLinkedToWaba(configId: string, wabaId: string): Promise<void> {
+    const now = new Date();
+    await this.prismaService.whatsAppConfig.update({
+      where: { id: configId },
+      data: { wabaId, connectionStatus: 'CONNECTED', lastConnectedAt: now, connectionError: null },
+    });
+    await this.prismaService.whatsAppConfig.updateMany({
+      where: { id: configId, approvedAt: null },
+      data: { approvedAt: now },
+    });
+  }
+
+  /**
+   * La WABA dejó de estar vinculada al partner: sus números ya no reciben ni mandan nada por
+   * nosotros. No se borran (conservan historial y templates) ni se toca `isActive`, que es del
+   * cliente. Devuelve cuántos números cambiaron. Lanza si la base falla.
+   */
+  async markWabaDisconnected(wabaId: string, reason: string): Promise<number> {
+    const { count } = await this.prismaService.whatsAppConfig.updateMany({
+      where: { wabaId },
+      data: { connectionStatus: 'DISCONNECTED', connectionError: reason },
+    });
+    return count;
   }
 
   async updateIsActive(configId: string, isActive: boolean): Promise<boolean> {

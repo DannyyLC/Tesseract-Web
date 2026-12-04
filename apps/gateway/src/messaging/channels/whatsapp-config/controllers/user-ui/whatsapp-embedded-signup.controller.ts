@@ -1,0 +1,149 @@
+import { WorkflowsService } from '@/automation/workflows/workflows.service';
+import { Roles } from '@/identity/auth/decorators/roles.decorator';
+import { CurrentUser } from '@/identity/auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '@/identity/auth/guards/jwt-auth.guard';
+import { RolesGuard } from '@/identity/auth/guards/roles.guard';
+import { Audit } from '@/platform/audit/audit.decorator';
+import { UserPayload } from '@/platform/common/types/jwt-payload.type';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpStatus,
+  Inject,
+  Param,
+  Post,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiResponse,
+  ApiResponseBuilder,
+  UserRole,
+  WhatsAppEmbeddedSignupLink,
+  WhatsAppOnboardingSessionView,
+} from '@tesseract/types';
+import { Response } from 'express';
+import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
+import { Logger } from 'winston';
+import { httpErrorDetail } from '@/platform/common/utils/error-message';
+import { ClaimOnboardingWabaDto } from '../../embedded-signup/dto/claim-onboarding-waba.dto';
+import { CreateEmbeddedSignupLinkDto } from '../../embedded-signup/dto/create-embedded-signup-link.dto';
+import { WhatsappEmbeddedSignupService } from '../../embedded-signup/whatsapp-embedded-signup.service';
+
+/**
+ * Alta de números por Embedded Signup (YCloud Partner Direct Link, botón del SDK). La UI pide un
+ * link, lo abre con `YCloudOnboarding.open`, reporta la WABA que el SDK le entrega al terminar y
+ * consulta la sesión hasta que el webhook confirma.
+ */
+@Controller('whatsapp-config/embedded-signup')
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class WhatsappEmbeddedSignupController {
+  constructor(
+    private readonly embeddedSignup: WhatsappEmbeddedSignupService,
+    private readonly workflowsService: WorkflowsService,
+    @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
+  ) {}
+
+  @Post('links')
+  @Audit('create', 'whatsapp-config/embedded-signup')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  async createLink(
+    @CurrentUser() currUser: UserPayload,
+    @Body() body: CreateEmbeddedSignupLinkDto,
+    @Res() res: Response,
+  ): Promise<Response<ApiResponse<WhatsAppEmbeddedSignupLink | null>>> {
+    const apiResponse = new ApiResponseBuilder<WhatsAppEmbeddedSignupLink | null>();
+
+    // El id llega del body: el workflow tiene que ser de esta organización.
+    const workflow = await this.workflowsService.getRoutingState(
+      currUser.organizationId,
+      body.workflowId,
+    );
+    if (!workflow) {
+      apiResponse
+        .setStatusCode(HttpStatus.BAD_REQUEST)
+        .setData(null)
+        .setMessage('Workflow not found in this organization');
+      return res.status(HttpStatus.BAD_REQUEST).json(apiResponse.build());
+    }
+
+    try {
+      const link = await this.embeddedSignup.createLink({
+        organizationId: currUser.organizationId,
+        workflowId: body.workflowId,
+        requestedByUserId: currUser.sub,
+        onboardingType: body.onboardingType,
+        locale: body.locale,
+      });
+      apiResponse
+        .setStatusCode(HttpStatus.CREATED)
+        .setData(link)
+        .setMessage('Onboarding link created');
+      return res.status(HttpStatus.CREATED).json(apiResponse.build());
+    } catch (error) {
+      this.logger.error('No se pudo crear el link de Embedded Signup en YCloud', {
+        organizationId: currUser.organizationId,
+        error: httpErrorDetail(error),
+      });
+      apiResponse
+        .setStatusCode(HttpStatus.BAD_GATEWAY)
+        .setData(null)
+        .setMessage('Could not create the onboarding link');
+      return res.status(HttpStatus.BAD_GATEWAY).json(apiResponse.build());
+    }
+  }
+
+  /**
+   * El navegador reporta la WABA que el SDK le entregó con `CONNECTED`. Es lo que permite al
+   * webhook saber a qué sesión pertenece la vinculación (el `partnerCustomerId` es uno solo).
+   */
+  @Post('sessions/:id/claim')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  async claimWaba(
+    @CurrentUser() currUser: UserPayload,
+    @Param('id') id: string,
+    @Body() body: ClaimOnboardingWabaDto,
+    @Res() res: Response,
+  ): Promise<Response<ApiResponse<WhatsAppOnboardingSessionView | null>>> {
+    const apiResponse = new ApiResponseBuilder<WhatsAppOnboardingSessionView | null>();
+    const result = await this.embeddedSignup.claimWaba(currUser.organizationId, id, body);
+    if (!result.ok) {
+      const status = result.reason === 'not-found' ? HttpStatus.NOT_FOUND : HttpStatus.CONFLICT;
+      apiResponse
+        .setStatusCode(status)
+        .setData(null)
+        .setMessage(
+          result.reason === 'not-found'
+            ? 'Onboarding session not found'
+            : 'Onboarding session already claimed another WhatsApp Business Account',
+        );
+      return res.status(status).json(apiResponse.build());
+    }
+    apiResponse.setStatusCode(HttpStatus.OK).setData(result.session).setMessage('WABA claimed');
+    return res.status(HttpStatus.OK).json(apiResponse.build());
+  }
+
+  @Get('sessions/:id')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  async getSession(
+    @CurrentUser() currUser: UserPayload,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ): Promise<Response<ApiResponse<WhatsAppOnboardingSessionView | null>>> {
+    const apiResponse = new ApiResponseBuilder<WhatsAppOnboardingSessionView | null>();
+    const session = await this.embeddedSignup.getSession(currUser.organizationId, id);
+    if (!session) {
+      apiResponse
+        .setStatusCode(HttpStatus.NOT_FOUND)
+        .setData(null)
+        .setMessage('Onboarding session not found');
+      return res.status(HttpStatus.NOT_FOUND).json(apiResponse.build());
+    }
+    apiResponse
+      .setStatusCode(HttpStatus.OK)
+      .setData(session)
+      .setMessage('Onboarding session retrieved');
+    return res.status(HttpStatus.OK).json(apiResponse.build());
+  }
+}
