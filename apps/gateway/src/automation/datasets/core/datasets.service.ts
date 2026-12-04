@@ -342,17 +342,25 @@ export class DatasetsService {
     datasetId: string,
     input: { name?: string; description?: string | null },
   ): Promise<DatasetDto> {
-    await this.loadOwned(organizationId, datasetId);
+    const current = await this.loadOwned(organizationId, datasetId);
+    const newName = input.name?.trim();
 
     await this.prismaService.dataset.update({
       where: { id: datasetId },
       data: {
-        ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+        ...(newName !== undefined ? { name: newName } : {}),
         ...(input.description !== undefined
           ? { description: input.description?.trim() || null }
           : {}),
       },
     });
+
+    // La tool del catálogo se llamó "Datos: <nombre>" al conectarlo y así se ve en Integraciones.
+    // El agente no la usa (recibe el nombre del dataset en cada ejecución), pero sin esto el panel
+    // seguiría mostrando el nombre viejo.
+    if (newName && newName !== current.name) {
+      await this.renameTenantTool(organizationId, datasetId, newName);
+    }
 
     return this.getById(organizationId, datasetId);
   }
@@ -678,6 +686,26 @@ export class DatasetsService {
     });
 
     return created.id;
+  }
+
+  private async renameTenantTool(organizationId: string, datasetId: string, name: string) {
+    const tool = await this.prismaService.tenantTool.findFirst({
+      where: {
+        organizationId,
+        deletedAt: null,
+        toolCatalog: { toolName: DATASET_TOOL_NAME },
+        config: { path: ['dataset_id'], equals: datasetId },
+      },
+      select: { id: true },
+    });
+
+    // Un catálogo que nunca se conectó a un workflow todavía no tiene tool.
+    if (!tool) return;
+
+    await this.prismaService.tenantTool.update({
+      where: { id: tool.id },
+      data: { displayName: await this.uniqueToolDisplayName(organizationId, name) },
+    });
   }
 
   private async uniqueToolDisplayName(organizationId: string, name: string): Promise<string> {

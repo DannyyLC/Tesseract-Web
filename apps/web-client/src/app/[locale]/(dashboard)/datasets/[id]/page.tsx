@@ -2,10 +2,12 @@
 
 import { use, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Download, Eraser, FileUp, Loader2, Settings2 } from 'lucide-react';
+import { Download, FileUp, Loader2, Pencil, Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DatasetField } from '@tesseract/types';
 import PermissionGuard from '@/components/auth/permission-guard';
+import { DatasetDangerZone } from '@/components/datasets/dataset-danger-zone';
+import { DatasetDetailsModal } from '@/components/datasets/dataset-details-modal';
 import { ImportCsvModal } from '@/components/datasets/import-csv-modal';
 import { RecordsGrid } from '@/components/datasets/records-grid';
 import { RecordsToolbar } from '@/components/datasets/records-toolbar';
@@ -58,6 +60,7 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
     sortBy: filterState.sortBy,
   });
   const {
+    updateDataset,
     updateFields,
     clearRecords,
     createRecord,
@@ -73,6 +76,7 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
     `${page}|${pageSize}|${search}|${filters}|${filterState.sortBy}`,
   );
 
+  const [isEditingDetails, setIsEditingDetails] = useState(false);
   const [isEditingSchema, setIsEditingSchema] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [isDeletingSelected, setIsDeletingSelected] = useState(false);
@@ -172,9 +176,23 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
   return (
     <PermissionGuard permissions="datasets:read" redirect fallbackRoute="/dashboard">
       <div className="space-y-8">
+        {/* Arriba: qué es el catálogo y cómo entra o sale su contenido. Las columnas van con la
+            tabla y lo irreversible (vaciar), en la zona de peligro al final. */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-text-primary">{dataset.name}</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-text-primary">{dataset.name}</h1>
+              {canEdit && (
+                <button
+                  onClick={() => setIsEditingDetails(true)}
+                  data-tooltip={t('editDetailsTitle')}
+                  aria-label={t('editDetailsTitle')}
+                  className="rounded-full p-1.5 text-text-tertiary transition-colors hover:bg-[var(--surface-tint)] hover:text-text-primary"
+                >
+                  <Pencil size={16} />
+                </button>
+              )}
+            </div>
             {dataset.description && (
               <p className="mt-1 max-w-2xl text-sm text-text-secondary">{dataset.description}</p>
             )}
@@ -182,13 +200,6 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
 
           {canEdit && (
             <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => setIsEditingSchema(true)}
-                className="flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-[var(--surface-tint)]"
-              >
-                <Settings2 size={16} />
-                {t('editColumns')}
-              </button>
               <button
                 onClick={() => setIsImporting(true)}
                 disabled={atRowLimit}
@@ -218,13 +229,6 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
                 )}
                 {t('export')}
               </button>
-              <button
-                onClick={() => setIsClearing(true)}
-                className="flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-medium text-danger-600 transition-colors hover:bg-[var(--danger-tint-hover)]"
-              >
-                <Eraser size={16} />
-                {t('clearData')}
-              </button>
             </div>
           )}
         </div>
@@ -241,20 +245,30 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
               blockedLabel={t('writesBlocked')}
             />
 
-            <PagePager
-              page={page}
-              totalPages={totalPages}
-              onPageChange={setPage}
-              pageSize={pageSize}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                setPage(1);
-              }}
-              prevLabel={t('previous')}
-              nextLabel={t('next')}
-              emphasis="plain"
-              className="shrink-0"
-            />
+            <div className="flex shrink-0 items-center gap-3">
+              {canEdit && (
+                <button
+                  onClick={() => setIsEditingSchema(true)}
+                  className="flex items-center gap-2 rounded-xl border border-border px-3 py-1.5 text-sm font-medium text-text-secondary hover:bg-[var(--surface-tint)]"
+                >
+                  <Settings2 size={14} />
+                  {t('editColumns')}
+                </button>
+              )}
+              <PagePager
+                page={page}
+                totalPages={totalPages}
+                onPageChange={setPage}
+                pageSize={pageSize}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+                prevLabel={t('previous')}
+                nextLabel={t('next')}
+                emphasis="plain"
+              />
+            </div>
           </div>
 
           <RecordsToolbar
@@ -284,7 +298,20 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
             }}
           />
         </section>
+
+        {canEdit && <DatasetDangerZone onClear={() => setIsClearing(true)} />}
       </div>
+
+      <DatasetDetailsModal
+        isOpen={isEditingDetails}
+        onClose={() => setIsEditingDetails(false)}
+        name={dataset.name}
+        description={dataset.description ?? null}
+        isSaving={updateDataset.isPending}
+        onSave={async (data) => {
+          await updateDataset.mutateAsync({ id, data });
+        }}
+      />
 
       {/* ─── Editor de columnas ─────────────────────────────────────────────── */}
       <Modal

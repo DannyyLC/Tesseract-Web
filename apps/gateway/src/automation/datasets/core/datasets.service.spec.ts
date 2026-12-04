@@ -49,7 +49,7 @@ describe('DatasetsService', () => {
       deleteMany: jest.fn(),
     },
     organization: { findUnique: jest.fn() },
-    tenantTool: { findMany: jest.fn(), update: jest.fn() },
+    tenantTool: { findMany: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
     $transaction: jest.fn(),
   };
 
@@ -389,6 +389,45 @@ describe('DatasetsService', () => {
    * El borrado lógico es el punto donde el dataset y su tool se separan, y donde es fácil marcar
    * una y olvidar la otra: la relación con el workflow no la limpia `deletedAt`.
    */
+  describe('updateMeta — renombrar', () => {
+    it('renombra también la tool del catálogo para que Integraciones no muestre el nombre viejo', async () => {
+      mockPrismaService.dataset.findFirst.mockResolvedValue(datasetWith([PRECIO_BASE]));
+      mockPrismaService.tenantTool.findFirst
+        .mockResolvedValueOnce({ id: 'tt-1' }) // la tool del dataset
+        .mockResolvedValueOnce(null); // ningún choque de nombre
+
+      await service.updateMeta(ORG_ID, DATASET_ID, { name: '  Simuladores  ' });
+
+      expect(mockPrismaService.dataset.update).toHaveBeenCalledWith({
+        where: { id: DATASET_ID },
+        data: { name: 'Simuladores' },
+      });
+      expect(mockPrismaService.tenantTool.update).toHaveBeenCalledWith({
+        where: { id: 'tt-1' },
+        data: { displayName: 'Datos: Simuladores' },
+      });
+    });
+
+    it('no toca la tool si solo cambia la descripción o el nombre queda igual', async () => {
+      mockPrismaService.dataset.findFirst.mockResolvedValue(datasetWith([PRECIO_BASE]));
+
+      await service.updateMeta(ORG_ID, DATASET_ID, { description: 'Nueva' });
+      await service.updateMeta(ORG_ID, DATASET_ID, { name: 'Vehículos' });
+
+      expect(mockPrismaService.tenantTool.findFirst).not.toHaveBeenCalled();
+      expect(mockPrismaService.tenantTool.update).not.toHaveBeenCalled();
+    });
+
+    it('no rompe si el catálogo nunca se conectó (no tiene tool)', async () => {
+      mockPrismaService.dataset.findFirst.mockResolvedValue(datasetWith([PRECIO_BASE]));
+      mockPrismaService.tenantTool.findFirst.mockResolvedValueOnce(null);
+
+      await service.updateMeta(ORG_ID, DATASET_ID, { name: 'Otro' });
+
+      expect(mockPrismaService.tenantTool.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('remove', () => {
     it('desenlaza del workflow la tool del dataset, no solo la marca borrada', async () => {
       mockPrismaService.dataset.findFirst.mockResolvedValue(datasetWith([PRECIO_BASE]));
