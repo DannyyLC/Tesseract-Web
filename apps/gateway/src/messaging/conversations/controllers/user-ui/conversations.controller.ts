@@ -59,7 +59,13 @@ function parseChannels(raw: string | undefined): ConversationChannel[] | undefin
   // Sin coincidencias válidas equivale a no filtrar: devolver [] daría una lista vacía.
   return valid.length > 0 ? Array.from(new Set(valid)) : undefined;
 }
-import { ApiResponse, ApiResponseBuilder, PaginatedResponse, UserRole } from '@tesseract/types';
+import {
+  ApiResponse,
+  ApiResponseBuilder,
+  type MessageInteractive,
+  PaginatedResponse,
+  UserRole,
+} from '@tesseract/types';
 import { JwtAuthGuard } from '@/identity/auth/guards/jwt-auth.guard';
 import { CurrentUser } from '@/identity/auth/decorators/current-user.decorator';
 import { UserPayload } from '@/platform/common/types/jwt-payload.type';
@@ -257,13 +263,19 @@ export class ConversationsController {
       endUserBlockedReason: conversation.endUserBlockedReason ?? null,
       timezone: conversation.timezone,
       scheduledEventsEnabled: conversation.scheduledEventsEnabled,
-      messages: conversation.messages.map((msg) => ({
-        id: msg.id,
-        role: msg.role,
-        content: msg.content,
-        createdAt: msg.createdAt,
-        attachments: msg.attachments,
-      })),
+      messages: conversation.messages.map((msg) => {
+        // De la metadata solo sale lo que el panel pinta: los botones o la lista con que el
+        // mensaje llegó por WhatsApp. El resto (origen, marcas de intervención) es interno.
+        const interactive = interactiveOf(msg.metadata);
+        return {
+          id: msg.id,
+          role: msg.role,
+          content: msg.content,
+          createdAt: msg.createdAt,
+          attachments: msg.attachments,
+          ...(interactive && { metadata: { interactive } }),
+        };
+      }),
     };
 
     apiResponse
@@ -311,4 +323,13 @@ export class ConversationsController {
 
     return res.status(200).json(apiResponse.build());
   }
+}
+
+/** `metadata.interactive` del mensaje, si la tiene. La forma la valida el panel al pintarla. */
+function interactiveOf(metadata: unknown): MessageInteractive | undefined {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return undefined;
+  const interactive = (metadata as { interactive?: unknown }).interactive;
+  return interactive && typeof interactive === 'object'
+    ? (interactive as MessageInteractive)
+    : undefined;
 }

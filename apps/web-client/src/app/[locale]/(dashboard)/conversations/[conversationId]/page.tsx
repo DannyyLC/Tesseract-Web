@@ -30,10 +30,14 @@ import remarkGfm from 'remark-gfm';
 import { Modal } from '@/components/ui/modal';
 import PermissionGuard from '@/components/auth/permission-guard';
 import { useAuth } from '@/hooks/identity/use-auth';
-import { DEFAULT_TIMEZONE, ROLE_PERMISSIONS } from '@tesseract/types';
+import { DEFAULT_TIMEZONE, ROLE_PERMISSIONS, type MessageInteractive } from '@tesseract/types';
 import { useTranslations } from 'next-intl';
 import RecordingBar from '@/components/ui/recording-bar';
 import ConversationChannelMeta from '../_components/conversation-channel-meta';
+import {
+  WhatsappOptionsPreview,
+  readWhatsappInteractive,
+} from '../_components/whatsapp-options-preview';
 import ConversationEventsModal from '../_components/conversation-events-modal';
 import { useConversationEvents } from '@/hooks/automation/use-scheduled-events';
 import { toApiError } from '@/lib/api/api-error';
@@ -47,6 +51,8 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  /** Botones o lista con que salió por WhatsApp; ver `readWhatsappInteractive`. */
+  interactive?: MessageInteractive;
 }
 
 /**
@@ -208,6 +214,7 @@ export default function WorkflowChatPage() {
         id: msg.id || Date.now().toString(),
         role: (msg.role as string).toLowerCase() as 'user' | 'assistant',
         content: msg.content,
+        interactive: readWhatsappInteractive(msg.metadata, conversationData.channel, msg.role),
         timestamp: msg.createdAt
           ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           : '',
@@ -936,10 +943,12 @@ export default function WorkflowChatPage() {
                                 ),
                               }}
                             >
-                              {msg.content}
+                              {msg.interactive ? msg.interactive.body : msg.content}
                             </ReactMarkdown>
                           </div>
                         )}
+                        {/* Fuera del bloque `prose`, que les pondría viñetas y márgenes. */}
+                        {msg.interactive && <WhatsappOptionsPreview interactive={msg.interactive} />}
                       </div>
                       {msg.timestamp && (
                         <span

@@ -1306,6 +1306,7 @@
     "reactivateAITitle": "Reactivate AI (The bot will respond automatically again)",
     "takeControlTitle": "Take control (Pause AI and respond manually)",
     "takeControlHint": "Take over: the AI stops replying in this conversation and you handle it. Messages are still stored.",
+    "whatsappOptionsHint": "This is how the options reached the customer on WhatsApp.",
     "reactivateAIHint": "Reactivate AI: it replies again in this conversation, with everything that was said while you handled it.",
     "reopen": "Reopen",
     "close": "Close",
