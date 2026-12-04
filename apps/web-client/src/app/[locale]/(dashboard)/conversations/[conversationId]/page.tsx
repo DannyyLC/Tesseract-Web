@@ -137,7 +137,9 @@ export default function WorkflowChatPage() {
   const canReadEvents = userPermissions.includes('scheduled_events:read');
   const canManageEvents = userPermissions.includes('scheduled_events:manage');
   const tEvents = useTranslations('ScheduledEvents');
-  const [isEventsOpen, setIsEventsOpen] = useState(false);
+  // `?events=open` llega desde el listado cuando el cierre se rechazó por eventos programados:
+  // se abren de entrada para que se puedan eliminar ahí mismo.
+  const [isEventsOpen, setIsEventsOpen] = useState(() => searchParams.get('events') === 'open');
   // Solo el conteo de vivos para el botón de la cabecera; el modal trae el detalle.
   const { data: conversationEvents = [] } = useConversationEvents(
     conversationId,
@@ -653,8 +655,8 @@ export default function WorkflowChatPage() {
                               }`}
                               data-tooltip={
                                 conversationData.isHumanInTheLoop
-                                  ? t('reactivateAITitle')
-                                  : t('takeControlTitle')
+                                  ? t('reactivateAIHint')
+                                  : t('takeControlHint')
                               }
                             >
                               <User size={13} className="shrink-0" />

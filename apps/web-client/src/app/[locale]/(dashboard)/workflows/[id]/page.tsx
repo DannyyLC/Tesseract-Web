@@ -666,6 +666,8 @@ export default function WorkflowDetailPage() {
             <span className="text-sm font-medium text-text-primary">{t('activeStatus')}</span>
             <button
               onClick={() => setFormData({ ...formData, isActive: !formData.isActive })}
+              data-tooltip={t('activeStatusHint')}
+              aria-label={t('activeStatus')}
               className={`relative h-6 w-11 rounded-full transition-colors ${formData.isActive ? 'bg-success-500' : 'bg-[var(--toggle-off-bg)]'}`}
             >
               <span
