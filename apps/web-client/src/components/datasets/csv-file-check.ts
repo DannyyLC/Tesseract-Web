@@ -3,29 +3,14 @@ import { looksLikeCsvText, parseCsv } from '@tesseract/types';
 /**
  * Lo que se revisa del archivo antes de mandarlo.
  *
- * No es adelantarse al servidor por gusto: los cuatro casos que cubre terminan en un 400 el 100%
+ * No es adelantarse al servidor por gusto: los tres casos que cubre terminan en un 400 el 100%
  * de las veces, así que atraparlos aquí solo ahorra un viaje de ida y vuelta para ver el mismo
- * error. Lo que sí cambia es el mensaje — aquí se puede nombrar el archivo que el usuario eligió.
+ * error.
  */
 export type CsvFileProblem =
-  | { kind: 'extension'; fileName: string }
-  | { kind: 'emptyFile'; fileName: string }
   | { kind: 'emptyContent' }
   | { kind: 'notCsvContent' }
   | { kind: 'noDataRows' };
-
-/** Lo que se sabe del archivo sin abrirlo. */
-export function checkCsvFile(file: File): CsvFileProblem | null {
-  if (!/\.csv$/i.test(file.name)) {
-    return { kind: 'extension', fileName: file.name };
-  }
-
-  if (file.size === 0) {
-    return { kind: 'emptyFile', fileName: file.name };
-  }
-
-  return null;
-}
 
 /**
  * Lo que solo se sabe tras leerlo.

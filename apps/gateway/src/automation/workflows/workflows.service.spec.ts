@@ -2,6 +2,7 @@ import { PassThrough } from 'stream';
 import { Test, TestingModule } from '@nestjs/testing';
 import { WorkflowsService } from './workflows.service';
 import { WorkflowConfigValidator } from './workflow-config.validator';
+import { DatasetImagesService } from '../datasets/core/dataset-images.service';
 import { DatasetTokenService } from '../datasets/core/dataset-token.service';
 import { InterventionTokenService } from '@/messaging/conversations/core/intervention-token.service';
 import { EndUsersService } from '@/identity/end-users/end-users.service';
@@ -114,6 +115,7 @@ describe('WorkflowsService', () => {
     get: jest.fn((_key: string, defaultValue?: string) => defaultValue),
   };
 
+  const mockDatasetImagesService = { resolveOutbound: jest.fn().mockResolvedValue([]) };
   const mockDatasetTokenService = {
     sign: jest.fn().mockResolvedValue('dataset-token'),
   };
@@ -150,6 +152,7 @@ describe('WorkflowsService', () => {
         { provide: MediaProcessingService, useValue: mockMediaProcessingService },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: DatasetTokenService, useValue: mockDatasetTokenService },
+        { provide: DatasetImagesService, useValue: mockDatasetImagesService },
         { provide: InterventionTokenService, useValue: mockInterventionTokenService },
         { provide: EndUsersService, useValue: mockEndUsersService },
         { provide: ScheduledEventsContextService, useValue: mockScheduledEventsContext },
@@ -575,6 +578,74 @@ describe('WorkflowsService', () => {
 
           expect(assistantSave[2]).toBe(numbered);
           expect(result.interactive).toBeUndefined();
+        });
+      });
+
+      describe('imágenes de catálogo que pide el agente', () => {
+        const refs = [{ dataset_id: 'ds-1', record_id: 'r1', field: 'foto' }];
+        const resolved = [
+          { datasetId: 'ds-1', recordId: 'r1', fieldKey: 'foto', imageId: 'img-1', caption: 'Foto · Hilux' },
+        ];
+
+        const run = async (outboundImagesJson?: string) => {
+          prisma.workflow.findFirst = jest.fn().mockResolvedValue(wfMock);
+          (mockCreditsService as any).canExecuteWorkflow = jest
+            .fn()
+            .mockResolvedValue({ allowed: true });
+          (mockExecutionsService as any).create = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).linkToConversation = jest.fn();
+          (mockExecutionsService as any).getByIdFull = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).updateStatus = jest.fn();
+          (mockExecutionsService as any).updateUsageStats = jest.fn();
+          const conversation = { id: 'conv1', isHumanInTheLoop: false };
+          (mockConversationsService as any).findOrCreateConversation = jest
+            .fn()
+            .mockResolvedValue(conversation);
+          (mockConversationsService as any).getMessageHistory = jest.fn().mockResolvedValue([]);
+          (mockConversationsService as any).addMessage = jest.fn();
+          (mockAgentsService as any).execute = jest.fn().mockResolvedValue({
+            messages: [{ role: 'assistant', content: 'Le comparto la foto.' }],
+            metadata: { outbound_images_json: outboundImagesJson },
+          });
+
+          await service.execute(orgId, wfId, { message: 'Hola' }, { channel: 'API', preProcessedAttachments: [] });
+
+          const assistantSave = (mockConversationsService as any).addMessage.mock.calls.find(
+            (call: unknown[]) => call[1] === 'ASSISTANT',
+          );
+          const completed = (mockExecutionsService as any).updateStatus.mock.calls.find(
+            (call: unknown[]) => call[1] === 'COMPLETED',
+          );
+          return { assistantSave, result: completed?.[2]?.result };
+        };
+
+        it('valida lo que pidió el agente con la organización y el workflow de la ejecución', async () => {
+          mockDatasetImagesService.resolveOutbound.mockResolvedValue(resolved);
+
+          const { assistantSave, result } = await run(JSON.stringify(refs));
+
+          // Nunca con algo que diga el modelo: la organización y el workflow son los de la ejecución.
+          expect(mockDatasetImagesService.resolveOutbound).toHaveBeenCalledWith(orgId, wfId, refs);
+          expect(assistantSave[3]).toEqual({ images: resolved });
+          expect(result.images).toEqual(resolved);
+        });
+
+        it('si la validación falla, la respuesta sale igual, sin imágenes', async () => {
+          mockDatasetImagesService.resolveOutbound.mockRejectedValue(new Error('base caída'));
+
+          const { assistantSave, result } = await run(JSON.stringify(refs));
+
+          expect(assistantSave[2]).toBe('Le comparto la foto.');
+          expect(assistantSave[3]).toBeUndefined();
+          expect(result.images).toBeUndefined();
+        });
+
+        it('sin imágenes pedidas no consulta nada', async () => {
+          mockDatasetImagesService.resolveOutbound.mockClear();
+
+          await run('[]');
+
+          expect(mockDatasetImagesService.resolveOutbound).not.toHaveBeenCalled();
         });
       });
 

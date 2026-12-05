@@ -3,7 +3,6 @@ import {
   ApiResponse,
   DatasetDto,
   DatasetField,
-  DatasetImportResultDto,
   DatasetRecordDto,
   DatasetSummaryDto,
   DatasetUsageDto,
@@ -196,30 +195,6 @@ class DatasetsAdminApi {
       `${this.base(organizationId)}/${id}/records`,
     );
     return result.data.data ?? { deleted: 0 };
-  }
-
-  /** GET …/datasets/:id/export — mismo CSV que la exportación del dashboard. */
-  public async exportCsv(organizationId: string, id: string): Promise<Blob> {
-    const result = await this.apiRequestManager.get<Blob>(
-      `${this.base(organizationId)}/${id}/export`,
-      { responseType: 'blob', timeout: 300_000 },
-    );
-    return result.data;
-  }
-
-  /** Ver el timeout propio en `DatasetsApi.importCsv`: un archivo grande se pasa del default. */
-  public async importCsv(
-    organizationId: string,
-    id: string,
-    csv: string,
-    fileName?: string,
-  ): Promise<DatasetImportResultDto | null> {
-    const result = await this.apiRequestManager.post<ApiResponse<DatasetImportResultDto>>(
-      `${this.base(organizationId)}/${id}/import`,
-      { csv, ...(fileName ? { fileName } : {}) },
-      { timeout: 300_000 },
-    );
-    return result.data.data ?? null;
   }
 }
 

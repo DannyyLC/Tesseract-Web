@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Storage } from '@google-cloud/storage';
+import { Readable } from 'stream';
 
 /**
  * Acceso a Google Cloud Storage.
@@ -71,6 +72,45 @@ export class CloudStorageService {
       );
       throw error;
     }
+  }
+
+  /**
+   * Lectura en stream, para servir o empaquetar un objeto sin cargarlo entero en memoria. Los
+   * errores (incluido un 404) llegan como evento `error` del stream, no como excepción.
+   */
+  createReadStream(bucketName: string, objectPath: string): Readable {
+    return this.storage.bucket(bucketName).file(objectPath).createReadStream();
+  }
+
+  /**
+   * Copia dentro de GCS, sin que los bytes pasen por el Gateway. Dentro del mismo bucket es
+   * prácticamente una operación de metadatos.
+   */
+  async copy(bucketName: string, fromPath: string, toPath: string): Promise<void> {
+    await this.storage.bucket(bucketName).file(fromPath).copy(this.storage.bucket(bucketName).file(toPath));
+  }
+
+  /** Borra un objeto. Que ya no exista no es un error: el resultado es el mismo. */
+  async delete(bucketName: string, objectPath: string): Promise<void> {
+    await this.storage.bucket(bucketName).file(objectPath).delete({ ignoreNotFound: true });
+  }
+
+  /**
+   * Borra todo lo que cuelga de un prefijo. El SDK lista y borra objeto por objeto, así que tarda
+   * lo que tarde en recorrerlos; quien llama decide si espera.
+   */
+  async deletePrefix(bucketName: string, prefix: string): Promise<void> {
+    if (!prefix.endsWith('/')) {
+      // Sin la barra, `orgs/a` también se llevaría `orgs/ab`.
+      throw new Error(`deletePrefix exige un prefijo que termine en "/": ${prefix}`);
+    }
+    await this.storage.bucket(bucketName).deleteFiles({ prefix, force: true });
+  }
+
+  /** Nombres de los objetos bajo un prefijo. Solo para listas acotadas. */
+  async list(bucketName: string, prefix: string): Promise<string[]> {
+    const [files] = await this.storage.bucket(bucketName).getFiles({ prefix });
+    return files.map((file) => file.name);
   }
 
   async exists(bucketName: string, objectPath: string): Promise<boolean> {

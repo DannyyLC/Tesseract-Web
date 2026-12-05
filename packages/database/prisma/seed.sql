@@ -331,7 +331,7 @@ ON CONFLICT ("toolName") DO UPDATE SET
 
 DELETE FROM "tool_functions"
 WHERE "toolCatalogId" = (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'dataset')
-  AND "functionName" NOT IN ('search_dataset', 'get_dataset_item', 'list_dataset_values');
+  AND "functionName" NOT IN ('search_dataset', 'get_dataset_item', 'list_dataset_values', 'send_dataset_image');
 
 INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
 VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'dataset'), 'search_dataset', 'Buscar en el catalogo', 'Busca filas del catalogo combinando filtros por columna y texto libre. Devuelve el total de coincidencias y las primeras filas.', 'Search the catalog', 'Searches catalog rows combining column filters and free text. Returns the total matches and the first rows.', 'mdi:table-search', 'read', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
@@ -367,6 +367,22 @@ ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
 
 INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
 VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'dataset'), 'list_dataset_values', 'Listar valores de una columna', 'Devuelve los valores distintos de una columna con su conteo. Sirve para responder que opciones existen cuando son demasiadas para caber en la firma de la busqueda.', 'List a column''s values', 'Returns the distinct values of a column with their count. Useful to answer which options exist when there are too many to fit in the search signature.', 'mdi:format-list-bulleted', 'read', 'SAFE', ARRAY[]::text[], false, true, false, now(), now())
+ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
+  "displayName" = EXCLUDED."displayName",
+  "description" = EXCLUDED."description",
+  "displayNameEn" = EXCLUDED."displayNameEn",
+  "descriptionEn" = EXCLUDED."descriptionEn",
+  "icon" = EXCLUDED."icon",
+  "category" = EXCLUDED."category",
+  "dangerLevel" = EXCLUDED."dangerLevel",
+  "oauthScopes" = EXCLUDED."oauthScopes",
+  "isRequired" = EXCLUDED."isRequired",
+  "isActive" = true,
+  "isInBeta" = false,
+  "updatedAt" = now();
+
+INSERT INTO "tool_functions" ("id", "toolCatalogId", "functionName", "displayName", "description", "displayNameEn", "descriptionEn", "icon", "category", "dangerLevel", "oauthScopes", "isRequired", "isActive", "isInBeta", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), (SELECT "id" FROM "tool_catalog" WHERE "toolName" = 'dataset'), 'send_dataset_image', 'Enviar una imagen del catalogo', 'Envia al cliente la imagen de una fila del catalogo, despues de la respuesta. Solo existe en catalogos con columnas de imagen.', 'Send a catalog image', 'Sends the customer the image of a catalog row, after the reply. Only exists in catalogs with image columns.', 'mdi:image-move', 'write', 'SAFE', ARRAY[]::text[], true, true, false, now(), now())
 ON CONFLICT ("toolCatalogId", "functionName") DO UPDATE SET
   "displayName" = EXCLUDED."displayName",
   "description" = EXCLUDED."description",

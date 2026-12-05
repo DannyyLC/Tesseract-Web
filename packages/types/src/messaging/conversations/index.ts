@@ -1,6 +1,33 @@
+import type { MessageImage } from '../../automation/datasets/images';
+
 export interface MessageMetadata {
   is_hitl_bypass?: boolean;
   original_user_id?: string;
+  /**
+   * Presente cuando la respuesta del asistente salió por WhatsApp como botones o lista. El
+   * `content` del mensaje guarda las mismas opciones numeradas en texto; esto es la forma en
+   * que el cliente las vio. Lo escribe el gateway (`InteractiveMessage` en
+   * `interactive-options.ts`).
+   */
+  interactive?: MessageInteractive;
+  /**
+   * Imágenes del catálogo que el agente mandó después de este texto, en orden. Las escribe el
+   * gateway al validar lo que pidió el agente (`DatasetImagesService.resolveOutbound`).
+   */
+  images?: MessageImage[];
+}
+
+export interface MessageInteractiveOption {
+  id: string;
+  title: string;
+  description?: string;
+}
+
+export interface MessageInteractive {
+  kind: 'buttons' | 'list';
+  /** El texto del mensaje, sin el bloque de opciones. */
+  body: string;
+  options: MessageInteractiveOption[];
 }
 
 /**

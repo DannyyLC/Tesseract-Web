@@ -326,6 +326,7 @@ export class AgentsService implements OnModuleInit {
             usage_by_model: meta.usage_by_model,
             human_handoff_requested: meta.human_handoff_requested,
             variables_json: meta.variables_json,
+            outbound_images_json: meta.outbound_images_json,
           }
         : undefined,
     };

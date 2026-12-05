@@ -134,6 +134,16 @@ export class ExecutionMetadataDto {
   @IsOptional()
   @IsString()
   variables_json?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Imágenes de catálogo que el agente pidió enviar en el turno, como JSON array de ' +
+      '{dataset_id, record_id, field}. Es la petición del modelo: el Gateway la revalida.',
+    example: '[{"dataset_id":"…","record_id":"…","field":"foto"}]',
+  })
+  @IsOptional()
+  @IsString()
+  outbound_images_json?: string;
 }
 
 export class AgentExecutionResponseDto {

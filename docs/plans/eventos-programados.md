@@ -273,6 +273,11 @@ Regla de plataforma, igual para todos los workflows (no es lógica del workflow)
   abierto. La plataforma lo acota con sus topes, y `NULL` deja de significar "nunca": toma el valor
   por defecto. Lo ejecuta **un** `PLATFORM_ENFORCED` por organización, cada hora, que aplica el
   valor de cada workflow.
+- **Workflow desactivado:** no guarda nada de lo que llega mientras está apagado (ni del contacto
+  ni lo que el equipo escribe desde la app), en ningún canal. Así esos mensajes no recorren el
+  `autoCloseAt` y la conversación se cierra a su plazo aunque el equipo siga platicando con el
+  contacto. Intervenir una conversación es lo contrario: el agente calla, pero el historial se
+  lleva y sí cuenta para la inactividad.
 
 ## Límites
 

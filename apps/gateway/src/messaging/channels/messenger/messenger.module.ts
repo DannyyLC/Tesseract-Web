@@ -1,3 +1,4 @@
+import { DatasetsModule } from '@/automation/datasets/datasets.module';
 import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
 import { MediaProcessingModule } from '@/automation/media-processing/media-processing.module';
@@ -15,7 +16,7 @@ import { MessengerMessageQueueService } from './messenger-message-queue.service'
 import { EndUsersModule } from '@/identity/end-users/end-users.module';
 
 @Module({
-  imports: [
+  imports: [DatasetsModule, 
     UtilityModule,
     HttpModule,
     WorkflowsModule,

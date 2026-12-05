@@ -9,6 +9,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
   Min,
@@ -83,7 +84,7 @@ export class ImportDatasetCsvDto {
    *
    * Solo sirve para rechazar el descuido honesto —alguien que subió el `.xlsx`— porque es un dato
    * que el propio cliente manda. La comprobación que de verdad protege al servidor es
-   * `looksLikeCsvText()` sobre el contenido, en `importCsv`.
+   * `looksLikeCsvText()` sobre el contenido, en `parseImport`.
    */
   @IsOptional()
   @IsString()
@@ -91,6 +92,40 @@ export class ImportDatasetCsvDto {
   @Matches(/\.csv$/i, { message: 'El archivo debe tener extensión .csv' })
   @ApiPropertyOptional({ description: 'Nombre del archivo elegido, para validar su extensión' })
   fileName?: string;
+}
+
+export class DatasetImportFileDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  @ApiProperty({ description: 'Nombre del archivo dentro del ZIP o de la carpeta' })
+  name: string;
+
+  @IsInt()
+  @Min(0)
+  @ApiProperty({ description: 'Tamaño en bytes, para rechazar antes de subir lo que pesa de más' })
+  size: number;
+}
+
+export class PrepareDatasetImportDto extends ImportDatasetCsvDto {
+  @IsOptional()
+  @IsArray()
+  // 5 000 filas por importación con varias columnas de imagen; el cuerpo JSON (5 MB) es el tope real.
+  @ArrayMaxSize(50_000)
+  @ValidateNested({ each: true })
+  @Type(() => DatasetImportFileDto)
+  @ApiPropertyOptional({
+    type: [DatasetImportFileDto],
+    description: 'Las imágenes que trae el paquete. Solo nombres y tamaños: los archivos no viajan aquí.',
+  })
+  files?: DatasetImportFileDto[];
+}
+
+export class CommitDatasetImportDto extends ImportDatasetCsvDto {
+  @IsOptional()
+  @IsUUID()
+  @ApiPropertyOptional({ description: 'La importación que devolvió el paso de revisión' })
+  importId?: string;
 }
 
 export class BulkDeleteDatasetRecordsDto {

@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { DatasetRangeFilter, MAX_PAGE_SIZE } from '@tesseract/types';
 
 /**
@@ -60,4 +60,16 @@ export class SearchDatasetDto {
   @Min(0)
   @ApiPropertyOptional({ default: 0 })
   offset?: number;
+}
+
+export class CheckDatasetImageDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  recordId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  field: string;
 }

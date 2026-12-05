@@ -1,21 +1,16 @@
 /**
- * Entrega un archivo descargado con el cliente HTTP al navegador, desde un blob temporal.
+ * Descarga un archivo del Gateway navegando a su URL, sin pasarlo por la memoria de la página.
  *
- * Para endpoints que exigen el token de sesión: va en la cabecera, así que un `<a href>` directo
- * no sirve.
+ * La sesión va en una cookie, así que viaja sola. El Gateway responde con
+ * `Content-Disposition: attachment`, de modo que el navegador guarda el archivo y la página se
+ * queda donde estaba. Es lo que permite bajar un catálogo con miles de imágenes: cargarlo en un
+ * blob, como se hacía con el CSV, lo metería entero en memoria.
  */
-export function downloadBlob(blob: Blob, fileName: string): void {
-  const url = window.URL.createObjectURL(blob);
+export function downloadFromUrl(url: string): void {
   const link = document.createElement('a');
   link.href = url;
-  link.download = fileName;
+  link.rel = 'noopener';
   document.body.appendChild(link);
   link.click();
   link.remove();
-  window.URL.revokeObjectURL(url);
-}
-
-/** Nombre de archivo para un catálogo, sin los caracteres que Windows no acepta. */
-export function safeFileName(name: string, extension: string): string {
-  return `${name.trim().replace(/[\\/:*?"<>|]/g, '_') || 'dataset'}.${extension}`;
 }

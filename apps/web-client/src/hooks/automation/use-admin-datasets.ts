@@ -1,7 +1,9 @@
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import RootApi from '@/lib/api/endpoints/root-api';
 import { DEFAULT_PAGE_SIZE, DatasetField } from '@tesseract/types';
-import { downloadBlob, safeFileName } from '@/lib/download-file';
+import { DatasetMediaApi } from '@/lib/api/endpoints/automation/datasets/dataset-media-api';
+import { downloadFromUrl } from '@/lib/download-file';
 
 const KEY = 'admin-datasets';
 
@@ -189,36 +191,6 @@ export function useAdminDatasetMutations() {
     },
   });
 
-  const importCsv = useMutation({
-    mutationFn: async ({
-      organizationId,
-      id,
-      csv,
-      fileName,
-    }: {
-      organizationId: string;
-      id: string;
-      csv: string;
-      fileName?: string;
-    }) => api().importCsv(organizationId, id, csv, fileName),
-    onSuccess: (_result, variables) => {
-      invalidateRecords(variables.organizationId, variables.id);
-      invalidateList(variables.organizationId);
-    },
-  });
-
-  const exportCsv = useMutation({
-    mutationFn: async ({
-      organizationId,
-      id,
-      name,
-    }: {
-      organizationId: string;
-      id: string;
-      name: string;
-    }) => downloadBlob(await api().exportCsv(organizationId, id), safeFileName(name, 'csv')),
-  });
-
   const linkWorkflow = useMutation({
     mutationFn: async ({
       organizationId,
@@ -261,9 +233,39 @@ export function useAdminDatasetMutations() {
     updateRecord,
     deleteRecord,
     deleteRecords,
-    importCsv,
-    exportCsv,
     linkWorkflow,
     unlinkWorkflow,
+  };
+}
+
+// ─── Imágenes, importación y exportación ──────────────────────────────────────
+
+/** Espejo de `useDatasetMedia` para el super admin. */
+export function useAdminDatasetMedia(organizationId: string, id: string) {
+  const queryClient = useQueryClient();
+  const media = useMemo(
+    () => new DatasetMediaApi(`/admin/organizations/${organizationId}/datasets/${id}`),
+    [organizationId, id],
+  );
+
+  const invalidateRecords = () =>
+    queryClient.invalidateQueries({ queryKey: [KEY, 'records', organizationId, id] });
+
+  /** Ver `useDatasetMedia`: la petición previa renueva la sesión si venció. */
+  const exportPackage = useMutation({
+    mutationFn: async () => {
+      await api().getById(organizationId, id);
+      downloadFromUrl(media.exportUrl());
+    },
+  });
+
+  return {
+    media,
+    exportPackage,
+    onImagesChanged: invalidateRecords,
+    onImported: () => {
+      void invalidateRecords();
+      void queryClient.invalidateQueries({ queryKey: [KEY, 'list', organizationId] });
+    },
   };
 }

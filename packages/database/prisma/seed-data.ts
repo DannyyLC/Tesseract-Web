@@ -301,6 +301,18 @@ export const toolCatalogs: ToolCatalogSeed[] = [
         category: 'read',
         dangerLevel: 'SAFE',
       },
+      {
+        // Obligatoria para que llegue tambien a las instancias creadas antes de que existiera
+        // (su `allowedFunctions` no la nombra). Solo aparece en catalogos con columnas de imagen.
+        functionName: 'send_dataset_image',
+        displayName: 'Enviar una imagen del catalogo',
+        description:
+          'Envia al cliente la imagen de una fila del catalogo, despues de la respuesta. Solo existe en catalogos con columnas de imagen.',
+        icon: 'mdi:image-move',
+        category: 'write',
+        dangerLevel: 'SAFE',
+        isRequired: true,
+      },
     ],
   },
   {

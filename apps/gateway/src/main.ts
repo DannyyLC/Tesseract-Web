@@ -8,6 +8,7 @@ import { GlobalExceptionFilter, validationExceptionFactory } from './platform/co
 import cookieParser from 'cookie-parser';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { DATASET_IMAGE_UPLOAD_MAX_BYTES } from '@tesseract/types';
 
 async function bootstrap() {
   validateEnv();
@@ -45,6 +46,14 @@ async function bootstrap() {
     // barrera de contención; el límite que cuenta es el `maxSeconds` de la política
     // del workflow, que se comprueba en el handler.
     app.useBodyParser('raw', { type: 'audio/*', limit: '25mb' });
+
+    // Las imágenes de los catálogos también llegan como cuerpo binario, una por petición. El tope
+    // corta la lectura en cuanto se pasa, así que un archivo enorme nunca ocupa más que esto en
+    // memoria. El contenido se valida después por sus bytes, no por este tipo.
+    app.useBodyParser('raw', {
+      type: 'application/octet-stream',
+      limit: DATASET_IMAGE_UPLOAD_MAX_BYTES,
+    });
 
     // Security headers
     app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));

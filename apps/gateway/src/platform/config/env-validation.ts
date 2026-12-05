@@ -87,6 +87,9 @@ const REQUIRED_IN_PRODUCTION: string[] = [
   'GCP_TASKS_QUEUE',
   'GCP_TASKS_SERVICE_ACCOUNT',
   'GCP_TASKS_WORKER_BASE_URL',
+
+  // Bucket privado de las imágenes de los catálogos (columnas de tipo imagen)
+  'DATASET_MEDIA_BUCKET',
 ];
 
 // ─── Requeridas en producción solo si el CFDI está habilitado ────────────────

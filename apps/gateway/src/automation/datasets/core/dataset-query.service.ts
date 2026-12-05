@@ -98,6 +98,11 @@ export class DatasetQueryService {
       throw new BadRequestException(`La columna "${fieldKey}" no existe en este dataset`);
     }
 
+    // Los valores de una columna de imagen son ids de archivo: listarlos no le dice nada a nadie.
+    if (field.type === 'image') {
+      throw new BadRequestException(`La columna "${field.label}" es de imágenes y no se puede listar`);
+    }
+
     const rows = await this.prismaService.$queryRaw<{ value: string; count: bigint }[]>(
       Prisma.sql`
         SELECT "data"->>${field.key} AS value, COUNT(*)::bigint AS count

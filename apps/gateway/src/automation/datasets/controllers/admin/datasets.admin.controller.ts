@@ -4,14 +4,16 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Put,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   ApiResponse,
@@ -25,13 +27,15 @@ import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '@/identity/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { UserPayload } from '@/platform/common/types/jwt-payload.type';
-import { sendCsvExport } from '../../core/csv-export.response';
+import { sendCsvExport, sendZipExport } from '../../core/csv-export.response';
+import { sendStoredImage, uploadedImageOf } from '../../core/image-response';
 import { DatasetsService } from '../../core/datasets.service';
 import { DatasetFieldsDto } from '../../dto/dataset-field.dto';
 import {
   BulkDeleteDatasetRecordsDto,
+  CommitDatasetImportDto,
   CreateDatasetDto,
-  ImportDatasetCsvDto,
+  PrepareDatasetImportDto,
   ListDatasetRecordsQueryDto,
   UpdateDatasetDto,
   UpsertDatasetRecordDto,
@@ -249,25 +253,125 @@ export class DatasetsAdminController {
     @Param('id') id: string,
     @Res() res: Response,
   ): Promise<void> {
+    const zip = await this.datasetsService.exportPackage(organizationId, id);
+    if (zip) {
+      await sendZipExport(res, zip.name, zip.stream);
+      return;
+    }
+
     const { name, chunks } = await this.datasetsService.exportCsv(organizationId, id);
     await sendCsvExport(res, name, chunks);
   }
 
-  @Post(':id/import')
-  @ApiOperation({ summary: 'Importar filas desde CSV' })
-  async importCsv(
+  @Post(':id/import/prepare')
+  @ApiOperation({ summary: 'Revisar una importación antes de subir sus imágenes' })
+  async prepareImport(
     @Param('organizationId') organizationId: string,
     @Param('id') id: string,
-    @Body() body: ImportDatasetCsvDto,
+    @Body() body: PrepareDatasetImportDto,
   ): Promise<ApiResponse> {
-    const result = await this.datasetsService.importCsv(organizationId, id, body.csv);
+    const result = await this.datasetsService.prepareImport(
+      organizationId,
+      id,
+      body.csv,
+      body.files,
+    );
+    return new ApiResponseBuilder().setData(result).setMessage('Import prepared').build();
+  }
+
+  @Put(':id/import/:importId/images')
+  @Throttle({ default: { limit: 600, ttl: 60000 } })
+  @ApiOperation({ summary: 'Subir una imagen de la importación' })
+  async uploadImportImage(
+    @Param('organizationId') organizationId: string,
+    @Param('id') id: string,
+    @Param('importId', ParseUUIDPipe) importId: string,
+    @Query('name') name: string,
+    @Req() req: Request,
+  ): Promise<ApiResponse> {
+    await this.datasetsService.uploadImportImage(
+      organizationId,
+      id,
+      importId,
+      name ?? '',
+      uploadedImageOf(req),
+    );
+    return new ApiResponseBuilder().setData(null).setMessage('Image staged').build();
+  }
+
+  @Post(':id/import/commit')
+  @ApiOperation({ summary: 'Confirmar una importación' })
+  async commitImport(
+    @Param('organizationId') organizationId: string,
+    @Param('id') id: string,
+    @Body() body: CommitDatasetImportDto,
+  ): Promise<ApiResponse> {
+    const result = await this.datasetsService.commitImport(
+      organizationId,
+      id,
+      body.csv,
+      body.importId,
+    );
     return new ApiResponseBuilder()
       .setData(result)
-      .setMessage(
-        result.failed > 0
-          ? `Se importaron ${result.imported} filas y se rechazaron ${result.failed}`
-          : `Se importaron ${result.imported} filas`,
-      )
+      .setMessage(`Se importaron ${result.imported} filas`)
       .build();
+  }
+
+  @Put(':id/records/:recordId/images/:fieldKey')
+  @ApiOperation({ summary: 'Poner o reemplazar la imagen de una celda' })
+  async setRecordImage(
+    @Param('organizationId') organizationId: string,
+    @Param('id') id: string,
+    @Param('recordId') recordId: string,
+    @Param('fieldKey') fieldKey: string,
+    @Req() req: Request,
+  ): Promise<ApiResponse> {
+    const record = await this.datasetsService.setRecordImage(
+      organizationId,
+      id,
+      recordId,
+      fieldKey,
+      uploadedImageOf(req),
+    );
+    return new ApiResponseBuilder().setData(record).setMessage('Image saved').build();
+  }
+
+  @Delete(':id/records/:recordId/images/:fieldKey')
+  @ApiOperation({ summary: 'Quitar la imagen de una celda' })
+  async removeRecordImage(
+    @Param('organizationId') organizationId: string,
+    @Param('id') id: string,
+    @Param('recordId') recordId: string,
+    @Param('fieldKey') fieldKey: string,
+  ): Promise<ApiResponse> {
+    const record = await this.datasetsService.removeRecordImage(
+      organizationId,
+      id,
+      recordId,
+      fieldKey,
+    );
+    return new ApiResponseBuilder().setData(record).setMessage('Image removed').build();
+  }
+
+  @Get(':id/records/:recordId/images/:fieldKey/:imageId')
+  @Throttle({ default: { limit: 1200, ttl: 60000 } })
+  @ApiOperation({ summary: 'Ver la imagen de una celda' })
+  async recordImage(
+    @Param('organizationId') organizationId: string,
+    @Param('id') id: string,
+    @Param('recordId') recordId: string,
+    @Param('fieldKey') fieldKey: string,
+    @Param('imageId') imageId: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const stream = await this.datasetsService.openRecordImage(
+      organizationId,
+      id,
+      recordId,
+      fieldKey,
+      imageId,
+    );
+    sendStoredImage(res, stream);
   }
 }

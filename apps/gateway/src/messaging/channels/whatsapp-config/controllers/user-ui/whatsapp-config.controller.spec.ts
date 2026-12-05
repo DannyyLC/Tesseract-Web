@@ -390,31 +390,18 @@ describe('WhatsappConfigController · handleWebhook', () => {
       expect(mockWebhookDedup.release).not.toHaveBeenCalled();
     });
 
-    it('con el workflow apagado, registra el mensaje del cliente como USER antes de descartar', async () => {
+    it('con el workflow apagado, descarta el mensaje del cliente sin guardarlo', async () => {
       mockWorkflowsService.getRoutingState.mockResolvedValue({ isActive: false });
       const res = createResponse(Buffer.from('{}'));
 
       await controller.handleWebhook(body, res, ycloudHeaders);
 
-      expect(mockConversationsService.addMessage).toHaveBeenCalledWith(
-        'conv-1',
-        ChatRole.USER,
-        'hola',
-        expect.objectContaining({ source: 'whatsapp_inbound_message' }),
-      );
+      expect(mockConversationsService.addMessage).not.toHaveBeenCalled();
+      expect(consumer.getInterpretedMessage).not.toHaveBeenCalled();
       expect(res.send).toHaveBeenCalledWith({ received: true, ignored: 'inactive-workflow' });
     });
 
-    it('con el workflow apagado y sin texto interpretable, no escribe un mensaje vacío', async () => {
-      mockWorkflowsService.getRoutingState.mockResolvedValue({ isActive: false });
-      consumer.getInterpretedMessage.mockResolvedValue({});
-
-      await controller.handleWebhook(body, createResponse(Buffer.from('{}')), ycloudHeaders);
-
-      expect(mockConversationsService.addMessage).not.toHaveBeenCalled();
-    });
-
-    it('con el workflow apagado, registra también el echo del negocio como ASSISTANT', async () => {
+    it('con el workflow apagado, tampoco guarda el echo del negocio ni interviene', async () => {
       mockWorkflowsService.getRoutingState.mockResolvedValue({ isActive: false });
       consumer.getWBEventType.mockReturnValue(WBEventTypes.MsgEchoes);
       consumer.getFromNumber.mockReturnValue(AGENT_NUMBER);
@@ -423,18 +410,8 @@ describe('WhatsappConfigController · handleWebhook', () => {
 
       await controller.handleWebhook(body, res, ycloudHeaders);
 
-      expect(mockConversationsService.addMessage).toHaveBeenCalledWith(
-        'conv-1',
-        ChatRole.ASSISTANT,
-        'hola',
-        expect.objectContaining({ source: 'whatsapp_smb_echo' }),
-      );
-      expect(mockConversationsService.markMessageOutsideWorkflow).toHaveBeenCalledWith(
-        'org-1',
-        'conv-1',
-        'inactive-workflow',
-        undefined,
-      );
+      expect(mockConversationsService.addMessage).not.toHaveBeenCalled();
+      expect(mockConversationsService.markMessageOutsideWorkflow).not.toHaveBeenCalled();
       expect(res.send).toHaveBeenCalledWith({ received: true, ignored: 'inactive-workflow' });
     });
   });
@@ -676,9 +653,11 @@ describe('WhatsappConfigController · handleWebhook', () => {
     it('libera la deduplicación y contesta 500 si falla interpretar el mensaje (p.ej. transcripción)', async () => {
       // El flujo normal ya no interpreta el mensaje aquí (eso lo hace el worker, fuera del
       // ciclo del webhook): la única rama de este controller que sí llama a
-      // `getInterpretedMessage` es la que registra el mensaje fuera del flujo, por ejemplo
-      // con el workflow apagado.
-      mockWorkflowsService.getRoutingState.mockResolvedValue({ isActive: false });
+      // `getInterpretedMessage` es la del echo, que lo registra fuera del flujo.
+      mockWorkflowsService.getRoutingState.mockResolvedValue({ isActive: true });
+      consumer.getWBEventType.mockReturnValue(WBEventTypes.MsgEchoes);
+      consumer.getFromNumber.mockReturnValue(AGENT_NUMBER);
+      consumer.getToNumber.mockReturnValue(CLIENT_NUMBER);
       consumer.getInterpretedMessage.mockRejectedValue(new Error('STT caído'));
       const res = createResponse(Buffer.from('{}'));
 

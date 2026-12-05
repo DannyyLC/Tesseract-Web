@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import {
   MessageSquare,
   User,
-  Trash2,
+  Archive,
   Loader2,
   BellRing,
   ShieldBan,
@@ -14,7 +14,7 @@ import {
   Circle,
   type LucideIcon,
 } from 'lucide-react';
-import { Link } from '@/i18n/routing';
+import { Link, useRouter } from '@/i18n/routing';
 import { useState } from 'react';
 import { DashboardConversationDto } from '@tesseract/types';
 import { useConversationMutations } from '@/hooks/messaging/use-conversations';
@@ -23,6 +23,8 @@ import PermissionGuard from '@/components/auth/permission-guard';
 import { useAuth } from '@/hooks/identity/use-auth';
 import { ROLE_PERMISSIONS } from '@tesseract/types';
 import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
+import { toApiError } from '@/lib/api/api-error';
 import ConversationChannelMeta from './conversation-channel-meta';
 
 interface DashboardConversationItemProps {
@@ -100,7 +102,9 @@ export default function DashboardConversationItem({
   const userPermissions = user ? ROLE_PERMISSIONS[user.role] || [] : [];
   const canUpdate = userPermissions.includes('conversations:update');
 
-  const { updateConversation, deleteConversation } = useConversationMutations();
+  const router = useRouter();
+  const tEvents = useTranslations('ScheduledEvents');
+  const { updateConversation } = useConversationMutations();
   const statusConfig = getStatusConfig(conversation.status, conversation.isHumanInTheLoop);
   // Con dos o más indicadores además del estado (intervenido, seguimiento, bloqueado) el
   // renglón se satura: el estado queda solo como ícono y su nombre pasa al tooltip.
@@ -116,7 +120,7 @@ export default function DashboardConversationItem({
 
   const [isEditing, setIsEditing] = useState(false);
   const [renameValue, setRenameValue] = useState(conversation.title || '');
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isCloseOpen, setIsCloseOpen] = useState(false);
 
   const handleRename = () => {
     if (renameValue.trim() && renameValue.trim() !== conversation.title) {
@@ -286,26 +290,25 @@ export default function DashboardConversationItem({
                 </div>
               </div>
 
-              {/* Actions (always visible) */}
+              {/* Cerrar desde el listado: el atajo para que el siguiente mensaje del contacto
+                  abra una conversación nueva. Eliminar queda solo en el detalle. */}
               <div className="flex items-center gap-1">
-                <PermissionGuard permissions="conversations:delete">
-                  <button
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setIsDeleteOpen(true);
-                    }}
-                    className="rounded-full p-2 text-text-tertiary opacity-0 transition-colors hover:bg-surface-secondary hover:text-danger group-hover:opacity-100"
-                    data-tooltip={t('deleteButton')}
-                    aria-label={t('deleteButton')}
-                  >
-                    {deleteConversation.isPending ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <Trash2 size={16} />
-                    )}
-                  </button>
-                </PermissionGuard>
+                {conversation.status !== 'CLOSED' && (
+                  <PermissionGuard permissions="conversations:update">
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsCloseOpen(true);
+                      }}
+                      className="rounded-full p-2 text-text-tertiary opacity-0 transition-colors hover:bg-surface-secondary hover:text-success-600 group-hover:opacity-100"
+                      data-tooltip={t('closeTitle')}
+                      aria-label={t('closeTitle')}
+                    >
+                      <Archive size={16} />
+                    </button>
+                  </PermissionGuard>
+                )}
               </div>
             </div>
 
@@ -320,27 +323,39 @@ export default function DashboardConversationItem({
         </motion.div>
       </Link>
 
-      <Modal isOpen={isDeleteOpen} onClose={() => setIsDeleteOpen(false)} title={t('deleteTitle')}>
+      <Modal isOpen={isCloseOpen} onClose={() => setIsCloseOpen(false)} title={t('closeTitle')}>
         <div className="space-y-4">
-          <p className="text-text-secondary">{t('deleteConfirmDesc')}</p>
+          <p className="text-text-secondary">{t('closeConfirmDesc')}</p>
           <div className="flex justify-end gap-2 pt-2">
             <button
-              onClick={() => setIsDeleteOpen(false)}
+              onClick={() => setIsCloseOpen(false)}
               className="rounded-xl px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-secondary"
             >
               {t('cancelButton')}
             </button>
             <button
               onClick={() => {
-                deleteConversation.mutate(conversation.id, {
-                  onSuccess: () => setIsDeleteOpen(false),
-                });
+                updateConversation.mutate(
+                  { id: conversation.id, data: { status: 'CLOSED' } },
+                  {
+                    onSuccess: () => setIsCloseOpen(false),
+                    // Con eventos programados vivos el gateway rechaza el cierre (409): se
+                    // explica y se lleva al detalle con los eventos abiertos para eliminarlos.
+                    onError: (error: unknown) => {
+                      if (toApiError(error).response?.status === 409) {
+                        toast.error(tEvents('closeBlocked'));
+                        setIsCloseOpen(false);
+                        router.push(`/conversations/${conversation.id}?events=open`);
+                      }
+                    },
+                  },
+                );
               }}
-              disabled={deleteConversation.isPending}
-              className="flex items-center gap-2 rounded-xl bg-danger px-4 py-2 text-sm font-medium text-brand-white transition-all hover:bg-danger-600 disabled:opacity-50"
+              disabled={updateConversation.isPending}
+              className="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-text-inverse transition-opacity hover:opacity-90 disabled:opacity-50"
             >
-              {deleteConversation.isPending && <Loader2 size={14} className="animate-spin" />}
-              {t('deleteButton')}
+              {updateConversation.isPending && <Loader2 size={14} className="animate-spin" />}
+              {t('close')}
             </button>
           </div>
         </div>

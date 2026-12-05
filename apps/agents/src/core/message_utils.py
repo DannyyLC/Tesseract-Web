@@ -66,3 +66,50 @@ def extract_human_handoff_from_messages(messages: list) -> dict | None:
             reason = str(raw_content).strip() or reason
         return {"requested": True, "reason": reason, "tool_name": str(tool_name)}
     return None
+
+
+# Debe coincidir con `SEND_IMAGE_TOOL_NAME` en tools/dataset.py y con el tope del Gateway.
+_SEND_IMAGE_PREFIX = "send_dataset_image"
+_MAX_OUTBOUND_IMAGES = 5
+
+
+def extract_outbound_images_from_messages(messages: list) -> list[dict]:
+    """
+    Las imágenes de catálogo que el agente pidió enviar en este turno, en orden y sin repetir.
+
+    Solo cuentan las llamadas que la tool aceptó (traen `image_ref`). Es la petición del modelo, no
+    una autorización: el Gateway la valida contra la base antes de enviar nada.
+    """
+    images: list[dict] = []
+    seen: set[str] = set()
+
+    for msg in messages:
+        if type(msg).__name__ != "ToolMessage":
+            continue
+        if not str(getattr(msg, "name", "") or "").startswith(_SEND_IMAGE_PREFIX):
+            continue
+
+        try:
+            parsed = json.loads(getattr(msg, "content", "") or "")
+        except (TypeError, ValueError):
+            continue
+
+        ref = parsed.get("image_ref") if isinstance(parsed, dict) else None
+        if not isinstance(ref, dict):
+            continue
+
+        entry = {
+            "dataset_id": str(ref.get("dataset_id") or ""),
+            "record_id": str(ref.get("record_id") or ""),
+            "field": str(ref.get("field") or ""),
+        }
+        key = f"{entry['dataset_id']}:{entry['record_id']}:{entry['field']}"
+        if key in seen or not all(entry.values()):
+            continue
+
+        seen.add(key)
+        images.append(entry)
+        if len(images) == _MAX_OUTBOUND_IMAGES:
+            break
+
+    return images

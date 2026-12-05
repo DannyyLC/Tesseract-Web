@@ -2,7 +2,6 @@ import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { CurrentUser } from '@/identity/auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '@/identity/auth/guards/jwt-auth.guard';
 import { EndUsersService } from '@/identity/end-users/end-users.service';
-import { ConversationsService } from '@/messaging/conversations/conversations.service';
 import { UserPayload } from '@/platform/common/types/jwt-payload.type';
 import { telegramExternalId } from '@/platform/common/utils/telegram-external-id';
 import { CloudTasksService } from '@/platform/tasks/cloud-tasks.service';
@@ -24,7 +23,7 @@ import {
 } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { ApiResponse, ApiResponseBuilder, UserRole } from '@tesseract/types';
-import { ChatRole, TelegramConfig } from '@tesseract/database';
+import { TelegramConfig } from '@tesseract/database';
 import { Response } from 'express';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
@@ -32,7 +31,6 @@ import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { CreateTelegramConfigDto, SetTelegramActiveDto, UpdateTelegramConfigDto } from '../../dto';
 import { TelegramMessage, TelegramUpdate } from '../../dto/telegram-inbound-event.dto';
-import { interpretTelegramMessage, telegramTranscriptOf } from '../../telegram-message-interpreter';
 import { PublicTelegramConfig, toPublicTelegramConfig } from '../../telegram-config.presenter';
 import { TelegramConfigService } from '../../telegram-config.service';
 import { TELEGRAM_WINDOW_SECONDS, TelegramMessageQueueService } from '../../telegram-message-queue.service';
@@ -54,7 +52,6 @@ export class TelegramConfigController {
     private readonly cloudTasks: CloudTasksService,
     private readonly webhookDedup: WebhookDedupService,
     private readonly workflowsService: WorkflowsService,
-    private readonly conversationsService: ConversationsService,
     private readonly endUsersService: EndUsersService,
   ) {}
 
@@ -220,10 +217,10 @@ export class TelegramConfigController {
       return { messageId, ignored: 'missing-workflow' };
     }
 
-    // Con el flujo apagado nadie más lleva la conversación al día: se registra el
-    // mensaje para que el historial no se quede corto.
+    // Desactivar el workflow lo apaga para todos y no guarda nada: con lo guardado, al
+    // reactivarlo el agente contestaba a pláticas que nunca fueron suyas. Mismo criterio
+    // que `WhatsappConfigController`.
     if (!workflow.isActive) {
-      await this.recordMessageOutsideFlow(config, chatId, message);
       this.logger.warn(
         `Received message for Telegram config with inactive workflow: ${config.defaultWorkflowId}`,
       );
@@ -277,45 +274,6 @@ export class TelegramConfigController {
     if (message.video) return 'video';
     if (message.document) return 'document';
     return 'unsupported';
-  }
-
-  /**
-   * Deja constancia en la conversación de un mensaje que el flujo no va a procesar
-   * porque está apagado. Análogo a `recordMessageOutsideFlow` de
-   * `WhatsappConfigController`, sin la rama de eco: Telegram no tiene una.
-   */
-  private async recordMessageOutsideFlow(
-    config: TelegramConfig,
-    chatId: string,
-    message: TelegramMessage,
-  ): Promise<void> {
-    if (!config.defaultWorkflowId) return;
-
-    const { mediaPolicy } = await this.workflowsService.getChannelPolicy(
-      config.organizationId,
-      config.defaultWorkflowId,
-    );
-    const content = telegramTranscriptOf(interpretTelegramMessage(message, mediaPolicy));
-    if (!content) {
-      this.logger.warn(`Telegram message without text for config ${config.id}, it's skipped`);
-      return;
-    }
-
-    const conversation = await this.conversationsService.findOrCreateConversationFromTelegramMessage(
-      config.defaultWorkflowId,
-      config.id,
-      chatId,
-      message.from ? this.displayNameOf(message.from) : undefined,
-    );
-
-    await this.conversationsService.addMessage(conversation.id, ChatRole.USER, content, {
-      source: 'telegram_message',
-    });
-  }
-
-  private displayNameOf(from: { first_name?: string; last_name?: string; username?: string }): string | undefined {
-    const name = [from.first_name, from.last_name].filter(Boolean).join(' ').trim();
-    return name || from.username || undefined;
   }
 
   // ─── Config CRUD ──────────────────────────────────────────────────────
