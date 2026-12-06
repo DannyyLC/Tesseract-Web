@@ -43,7 +43,13 @@ const number = (phoneNumber: string) => ({
 });
 
 describe('YCloudPartnerEventsService', () => {
-  const sessions = { resolveWabaClaim: jest.fn(), completeSession: jest.fn() };
+  const sessions = {
+    resolveWabaClaim: jest.fn(),
+    completeSession: jest.fn(),
+    hasConnectedSession: jest.fn(),
+    findReconcilableSession: jest.fn(),
+    isWabaTiedToAnotherOrganization: jest.fn(),
+  };
   const configs = {
     getWhatsappConfigByPhoneNumber: jest.fn(),
     createRecordAndgenerateWebhookSecret: jest.fn(),
@@ -130,6 +136,22 @@ describe('YCloudPartnerEventsService', () => {
         action: 'linked',
         linkedPhoneNumbers: ['+5215511111111'],
       });
+    });
+
+    it('registra el payload completo de un evento ignorado, para poder reprocesarlo', async () => {
+      const event = partnerAdded({ updateEvent: 'ACCOUNT_VIOLATION' });
+      const raw = JSON.stringify(event);
+
+      await service.processWebhook(Buffer.from(raw), sign(raw), event);
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Evento de partner de YCloud ignorado',
+        expect.objectContaining({
+          eventId: 'evt-1',
+          reason: 'unhandled-update-event:ACCOUNT_VIOLATION',
+          payload: event,
+        }),
+      );
     });
   });
 
@@ -225,6 +247,16 @@ describe('YCloudPartnerEventsService', () => {
       expect(ycloud.listPhoneNumbers).not.toHaveBeenCalled();
     });
 
+    it('si nadie la reclama porque otra sesión ya la cerró como CONNECTED, no pide reintento', async () => {
+      sessions.resolveWabaClaim.mockResolvedValue({ kind: 'unclaimed' });
+      sessions.hasConnectedSession.mockResolvedValue(true);
+
+      const result = await service.handle(partnerAdded());
+
+      expect(result).toEqual({ received: true, action: 'ignored', reason: 'already-linked' });
+      expect(sessions.hasConnectedSession).toHaveBeenCalledWith('waba-1');
+    });
+
     it('si nadie la reclamó y el evento es viejo, la ignora en vez de reintentar por horas', async () => {
       sessions.resolveWabaClaim.mockResolvedValue({ kind: 'unclaimed' });
       const anHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -254,6 +286,119 @@ describe('YCloudPartnerEventsService', () => {
 
       expect(result).toMatchObject({ action: 'failed', reason: 'requester-no-longer-active' });
       expect(ycloud.listPhoneNumbers).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('PARTNER_APP_INSTALLED (coexistencia)', () => {
+    const appInstalled = (
+      overrides: Partial<YCloudBusinessAccountUpdatedEvent['whatsappBusinessAccount']> = {},
+    ) => partnerAdded({ updateEvent: 'PARTNER_APP_INSTALLED', ...overrides });
+
+    it('da de alta los números de la WABA igual que PARTNER_ADDED', async () => {
+      ycloud.listPhoneNumbers.mockResolvedValue([number('+5215511111111')]);
+
+      const result = await service.handle(appInstalled());
+
+      expect(result).toMatchObject({
+        action: 'linked',
+        sessionId: 'session-1',
+        linkedPhoneNumbers: ['+5215511111111'],
+      });
+      expect(sessions.completeSession).toHaveBeenCalledWith(
+        'session-1',
+        expect.objectContaining({ status: 'CONNECTED', wabaId: 'waba-1' }),
+      );
+    });
+
+    it('acepta el evento sin partnerCustomerId: lo liga el reclamo del navegador', async () => {
+      ycloud.listPhoneNumbers.mockResolvedValue([number('+5215511111111')]);
+
+      const result = await service.handle(appInstalled({ partnerCustomerId: undefined }));
+
+      expect(result).toMatchObject({ action: 'linked' });
+    });
+
+    it('si trae un partnerCustomerId distinto, lo ignora', async () => {
+      const result = await service.handle(appInstalled({ partnerCustomerId: 'otro_partner' }));
+
+      expect(result).toMatchObject({ action: 'ignored', reason: 'partner-customer-id-mismatch' });
+      expect(sessions.resolveWabaClaim).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reconcileSession', () => {
+    const claimedSession = { ...session, status: 'PENDING', claimedWabaId: 'waba-1' };
+
+    beforeEach(() => {
+      sessions.findReconcilableSession.mockResolvedValue(claimedSession);
+      sessions.isWabaTiedToAnotherOrganization.mockResolvedValue(false);
+      sessions.resolveWabaClaim.mockResolvedValue({ kind: 'claimed', session: claimedSession });
+    });
+
+    it('cierra la sesión si YCloud ya lista números para la WABA reclamada', async () => {
+      ycloud.listPhoneNumbers.mockResolvedValue([number('+5215511111111')]);
+
+      const changed = await service.reconcileSession('org-1', 'session-1', { force: true });
+
+      expect(changed).toBe(true);
+      expect(ycloud.listPhoneNumbers).toHaveBeenCalledTimes(1);
+      expect(configs.createRecordAndgenerateWebhookSecret).toHaveBeenCalledWith(
+        'org-1',
+        'wf-1',
+        '+5215511111111',
+        expect.anything(),
+        expect.anything(),
+      );
+      expect(sessions.completeSession).toHaveBeenCalledWith(
+        'session-1',
+        expect.objectContaining({ status: 'CONNECTED' }),
+      );
+    });
+
+    it('no hace nada si YCloud todavía no lista números', async () => {
+      ycloud.listPhoneNumbers.mockResolvedValue([]);
+
+      expect(await service.reconcileSession('org-1', 'session-1', { force: true })).toBe(false);
+      expect(sessions.completeSession).not.toHaveBeenCalled();
+    });
+
+    it('no reconcilia una WABA ligada a otra organización, sin consultar YCloud', async () => {
+      sessions.isWabaTiedToAnotherOrganization.mockResolvedValue(true);
+
+      expect(await service.reconcileSession('org-1', 'session-1', { force: true })).toBe(false);
+      expect(ycloud.listPhoneNumbers).not.toHaveBeenCalled();
+    });
+
+    it('deja al webhook un reclamo en conflicto', async () => {
+      sessions.resolveWabaClaim.mockResolvedValue({ kind: 'conflict', sessionIds: ['s1', 's2'] });
+
+      expect(await service.reconcileSession('org-1', 'session-1', { force: true })).toBe(false);
+      expect(ycloud.listPhoneNumbers).not.toHaveBeenCalled();
+      expect(sessions.completeSession).not.toHaveBeenCalled();
+    });
+
+    it('no hace nada con una sesión sin reclamo, cerrada o ajena', async () => {
+      sessions.findReconcilableSession.mockResolvedValue(null);
+
+      expect(await service.reconcileSession('org-1', 'session-1', { force: true })).toBe(false);
+      expect(ycloud.listPhoneNumbers).not.toHaveBeenCalled();
+    });
+
+    it('sin force, consulta YCloud como mucho una vez por intervalo', async () => {
+      ycloud.listPhoneNumbers.mockResolvedValue([]);
+
+      await service.reconcileSession('org-1', 'session-1');
+      await service.reconcileSession('org-1', 'session-1');
+
+      expect(ycloud.listPhoneNumbers).toHaveBeenCalledTimes(1);
+    });
+
+    it('nunca lanza: si YCloud falla devuelve false', async () => {
+      ycloud.listPhoneNumbers.mockRejectedValue(new Error('YCloud caído'));
+
+      await expect(
+        service.reconcileSession('org-1', 'session-1', { force: true }),
+      ).resolves.toBe(false);
     });
   });
 

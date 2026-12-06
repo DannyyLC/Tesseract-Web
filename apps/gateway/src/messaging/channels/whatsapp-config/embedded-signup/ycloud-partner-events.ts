@@ -8,6 +8,12 @@ export const YCLOUD_BUSINESS_ACCOUNT_UPDATED = 'whatsapp.business_account.update
 export enum YCloudWabaUpdateEvent {
   /** La WABA se vinculó al partner: es la confirmación de un alta por Embedded Signup. */
   PartnerAdded = 'PARTNER_ADDED',
+  /**
+   * La app del partner quedó instalada en la WABA. Es lo que llega al terminar un alta por
+   * coexistencia (WhatsApp Business App), en lugar de `PARTNER_ADDED`; Meta lo manda al completar
+   * el Embedded Signup de instalación de app. Se trata igual que `PARTNER_ADDED`.
+   */
+  PartnerAppInstalled = 'PARTNER_APP_INSTALLED',
   PartnerRemoved = 'PARTNER_REMOVED',
   PartnerAppUninstalled = 'PARTNER_APP_UNINSTALLED',
 }

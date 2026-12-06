@@ -30,6 +30,7 @@ import { httpErrorDetail } from '@/platform/common/utils/error-message';
 import { ClaimOnboardingWabaDto } from '../../embedded-signup/dto/claim-onboarding-waba.dto';
 import { CreateEmbeddedSignupLinkDto } from '../../embedded-signup/dto/create-embedded-signup-link.dto';
 import { WhatsappEmbeddedSignupService } from '../../embedded-signup/whatsapp-embedded-signup.service';
+import { YCloudPartnerEventsService } from '../../embedded-signup/ycloud-partner-events.service';
 
 /**
  * Alta de números por Embedded Signup (YCloud Partner Direct Link, botón del SDK). La UI pide un
@@ -41,6 +42,7 @@ import { WhatsappEmbeddedSignupService } from '../../embedded-signup/whatsapp-em
 export class WhatsappEmbeddedSignupController {
   constructor(
     private readonly embeddedSignup: WhatsappEmbeddedSignupService,
+    private readonly partnerEvents: YCloudPartnerEventsService,
     private readonly workflowsService: WorkflowsService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
   ) {}
@@ -120,7 +122,15 @@ export class WhatsappEmbeddedSignupController {
         );
       return res.status(status).json(apiResponse.build());
     }
-    apiResponse.setStatusCode(HttpStatus.OK).setData(result.session).setMessage('WABA claimed');
+    // Si YCloud ya muestra la WABA vinculada (p. ej. un alta repetida, que no vuelve a mandar el
+    // webhook), se cierra aquí mismo. Nunca lanza.
+    let claimed = result.session;
+    if (claimed.status === 'PENDING') {
+      if (await this.partnerEvents.reconcileSession(currUser.organizationId, id, { force: true })) {
+        claimed = (await this.embeddedSignup.getSession(currUser.organizationId, id)) ?? claimed;
+      }
+    }
+    apiResponse.setStatusCode(HttpStatus.OK).setData(claimed).setMessage('WABA claimed');
     return res.status(HttpStatus.OK).json(apiResponse.build());
   }
 
@@ -132,7 +142,15 @@ export class WhatsappEmbeddedSignupController {
     @Res() res: Response,
   ): Promise<Response<ApiResponse<WhatsAppOnboardingSessionView | null>>> {
     const apiResponse = new ApiResponseBuilder<WhatsAppOnboardingSessionView | null>();
-    const session = await this.embeddedSignup.getSession(currUser.organizationId, id);
+    let session = await this.embeddedSignup.getSession(currUser.organizationId, id);
+    // Mientras la UI espera, se le pregunta a YCloud de vez en cuando (no en cada sondeo) por si
+    // el webhook no llega. Nunca lanza.
+    if (
+      session?.status === 'PENDING' &&
+      (await this.partnerEvents.reconcileSession(currUser.organizationId, id))
+    ) {
+      session = await this.embeddedSignup.getSession(currUser.organizationId, id);
+    }
     if (!session) {
       apiResponse
         .setStatusCode(HttpStatus.NOT_FOUND)

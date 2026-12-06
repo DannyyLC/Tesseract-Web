@@ -7,7 +7,7 @@ import {
   useWhatsappEmbeddedSignup,
 } from '@/hooks/messaging/use-whatsapp-embedded-signup';
 import { WHATSAPP_ONBOARDING_TYPES, type WhatsAppOnboardingType } from '@tesseract/types';
-import { CheckCircle2, Loader2, Smartphone, Webhook } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Info, Loader2, Smartphone, Webhook } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -20,12 +20,20 @@ interface WhatsappEmbeddedSignupModalProps {
 
 const ONBOARDING_OPTIONS: Record<
   WhatsAppOnboardingType,
-  { icon: typeof Webhook; titleKey: string; descriptionKey: string }
+  {
+    icon: typeof Webhook;
+    titleKey: string;
+    descriptionKey: string;
+    /** Se muestra pero no se puede elegir (con la etiqueta "no disponible por ahora"). */
+    unavailable?: boolean;
+  }
 > = {
   WHATSAPP_BUSINESS_PLATFORM: {
     icon: Webhook,
     titleKey: 'whatsappOnboardingPlatformTitle',
     descriptionKey: 'whatsappOnboardingPlatformDescription',
+    // Por ahora solo se ofrece la coexistencia.
+    unavailable: true,
   },
   WHATSAPP_BUSINESS_APP: {
     icon: Smartphone,
@@ -63,8 +71,9 @@ export function WhatsappEmbeddedSignupModal({
 }: WhatsappEmbeddedSignupModalProps) {
   const t = useTranslations('WorkflowDetail');
   const [onboardingType, setOnboardingType] = useState<WhatsAppOnboardingType>(
-    'WHATSAPP_BUSINESS_PLATFORM',
+    'WHATSAPP_BUSINESS_APP',
   );
+  const [isCoexistenceInfoOpen, setIsCoexistenceInfoOpen] = useState(false);
   const { phase, session, start, reset } = useWhatsappEmbeddedSignup(workflowId);
   const isBusy = BUSY_PHASES.includes(phase);
   const isConnected = phase === 'connected';
@@ -127,7 +136,7 @@ export function WhatsappEmbeddedSignupModal({
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  disabled={isBusy}
+                  disabled={isBusy || option.unavailable}
                   onClick={() => setOnboardingType(type)}
                   className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                     selected
@@ -139,8 +148,13 @@ export function WhatsappEmbeddedSignupModal({
                     <Icon className="h-4 w-4" />
                   </span>
                   <span className="space-y-1">
-                    <span className="block text-sm font-medium text-text-primary">
+                    <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-text-primary">
                       {t(option.titleKey)}
+                      {option.unavailable ? (
+                        <span className="rounded-full bg-[var(--surface-tint)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-text-tertiary">
+                          {t('whatsappOnboardingUnavailable')}
+                        </span>
+                      ) : null}
                     </span>
                     <span className="block text-xs leading-relaxed text-[var(--text-muted)]">
                       {t(option.descriptionKey)}
@@ -149,6 +163,35 @@ export function WhatsappEmbeddedSignupModal({
                 </button>
               );
             })}
+          </div>
+
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]">
+            <button
+              type="button"
+              onClick={() => setIsCoexistenceInfoOpen((open) => !open)}
+              aria-expanded={isCoexistenceInfoOpen}
+              aria-controls="whatsapp-coexistence-info"
+              className="flex w-full items-center gap-3 p-3 text-left"
+            >
+              <Info className="h-4 w-4 shrink-0 text-info-500" aria-hidden />
+              <span className="flex-1 text-sm font-medium text-text-primary">
+                {t('whatsappCoexistenceInfoTitle')}
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform ${
+                  isCoexistenceInfoOpen ? 'rotate-180' : ''
+                }`}
+                aria-hidden
+              />
+            </button>
+            {isCoexistenceInfoOpen ? (
+              <p
+                id="whatsapp-coexistence-info"
+                className="px-3 pb-3 pl-10 text-xs leading-relaxed text-[var(--text-muted)]"
+              >
+                {t('whatsappCoexistenceInfoBody')}
+              </p>
+            ) : null}
           </div>
 
           <p role="status" aria-live="polite" className="min-h-5 text-sm text-[var(--text-muted)]">

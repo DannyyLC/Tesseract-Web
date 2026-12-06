@@ -166,6 +166,53 @@ export class WhatsappEmbeddedSignupService {
     return member ? { kind: 'claimed', session } : { kind: 'inactive-user', session };
   }
 
+  /** Si alguna sesión ya cerró el alta de esta WABA como CONNECTED. */
+  async hasConnectedSession(wabaId: string): Promise<boolean> {
+    const count = await this.prisma.whatsAppOnboardingSession.count({
+      where: { wabaId, status: 'CONNECTED' },
+    });
+    return count > 0;
+  }
+
+  /**
+   * La sesión, si todavía puede reconciliarse: de esta organización, pendiente, con una WABA
+   * reclamada y dentro de `SESSION_MATCH_WINDOW_MS` (la misma ventana que acepta el webhook).
+   */
+  async findReconcilableSession(
+    organizationId: string,
+    sessionId: string,
+  ): Promise<WhatsAppOnboardingSession | null> {
+    return this.prisma.whatsAppOnboardingSession.findFirst({
+      where: {
+        id: sessionId,
+        organizationId,
+        status: 'PENDING',
+        claimedWabaId: { not: null },
+        createdAt: { gte: new Date(Date.now() - SESSION_MATCH_WINDOW_MS) },
+      },
+    });
+  }
+
+  /**
+   * Si la WABA ya está ligada a otra organización: por una config (borrada o no) o por una sesión
+   * que la reclamó o la cerró. Es lo que impide que reclamar un `wabaId` ajeno, sin el webhook de
+   * por medio, sirva para llevarse sus números.
+   */
+  async isWabaTiedToAnotherOrganization(wabaId: string, organizationId: string): Promise<boolean> {
+    const [configs, sessions] = await Promise.all([
+      this.prisma.whatsAppConfig.count({
+        where: { wabaId, organizationId: { not: organizationId } },
+      }),
+      this.prisma.whatsAppOnboardingSession.count({
+        where: {
+          organizationId: { not: organizationId },
+          OR: [{ wabaId }, { claimedWabaId: wabaId }],
+        },
+      }),
+    ]);
+    return configs > 0 || sessions > 0;
+  }
+
   /** Cierra la sesión con lo que confirmó el webhook. Lanza si la base falla. */
   async completeSession(
     sessionId: string,

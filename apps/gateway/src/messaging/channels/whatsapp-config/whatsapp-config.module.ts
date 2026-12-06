@@ -19,6 +19,7 @@ import { YCloudTransporter } from './transporters/ycloud.transporter';
 import { MetaTransporter } from './transporters/meta.transporter';
 import { WBTransporterResolver } from './transporters/wb-transporter.resolver';
 import { WBPayloadConsumerResolver } from './payload-consumers/wb-payload-consumer.resolver';
+import { NotificationsModule } from '@/messaging/notifications/notifications.module';
 import { YCloudPartnerClient } from './ycloud/ycloud-partner.client';
 import { WhatsappEmbeddedSignupService } from './embedded-signup/whatsapp-embedded-signup.service';
 import { YCloudPartnerEventsService } from './embedded-signup/ycloud-partner-events.service';

@@ -23,6 +23,12 @@ import { WhatsappEmbeddedSignupService } from './whatsapp-embedded-signup.servic
  */
 const CLAIM_GRACE_MS = 15 * 60 * 1000;
 
+/**
+ * Cada cuánto, como mucho, la consulta de una sesión pendiente vuelve a preguntarle a YCloud si
+ * la WABA ya está vinculada. La UI consulta cada 3 s; YCloud no necesita oírlo tan seguido.
+ */
+const RECONCILE_INTERVAL_MS = 30 * 1000;
+
 /** Falla transitoria: el webhook contesta 500 para que YCloud reintente (10s, 30s, 5min, ...). */
 export class RetryablePartnerEventError extends Error {}
 
@@ -39,16 +45,24 @@ type WabaEventHandler = (
 
 /**
  * Eventos de partner de YCloud (`whatsapp.business_account.updated`). Hoy:
- * - `PARTNER_ADDED`: cierra un alta por Embedded Signup; da de alta los números de la WABA en el
- *   workflow de la sesión.
+ * - `PARTNER_ADDED` / `PARTNER_APP_INSTALLED`: cierra un alta por Embedded Signup; da de alta los
+ *   números de la WABA en el workflow de la sesión. El segundo es el que manda la coexistencia.
  * - `PARTNER_REMOVED` / `PARTNER_APP_UNINSTALLED`: marca desconectados los números de la WABA.
  *
  * Un `updateEvent` nuevo es una entrada más en `handlers`, sin tocar el flujo de verificación.
+ *
+ * Además, `reconcileSession` cierra un alta sin esperar al webhook cuando YCloud ya muestra la WABA
+ * reclamada: cubre el evento que no llega (una WABA que ya estaba vinculada no lo vuelve a mandar)
+ * o que se perdió.
  */
 @Injectable()
 export class YCloudPartnerEventsService {
+  /** Último intento de reconciliación por sesión, para no consultar YCloud en cada sondeo. */
+  private readonly reconcileAttempts = new Map<string, number>();
+
   private readonly handlers: Partial<Record<string, WabaEventHandler>> = {
     [YCloudWabaUpdateEvent.PartnerAdded]: (event, wabaId) => this.linkWaba(event, wabaId),
+    [YCloudWabaUpdateEvent.PartnerAppInstalled]: (event, wabaId) => this.linkWaba(event, wabaId),
     [YCloudWabaUpdateEvent.PartnerRemoved]: (event, wabaId) => this.unlinkWaba(event, wabaId),
     [YCloudWabaUpdateEvent.PartnerAppUninstalled]: (event, wabaId) =>
       this.unlinkWaba(event, wabaId),
@@ -85,6 +99,10 @@ export class YCloudPartnerEventsService {
     }
 
     if (!isBusinessAccountUpdatedEvent(body) || !body.id) {
+      this.logger.warn('Webhook de partner de YCloud ignorado', {
+        reason: 'unsupported-event',
+        payload: body,
+      });
       return {
         status: HttpStatus.OK,
         body: { received: true, action: 'ignored', reason: 'unsupported-event' },
@@ -103,7 +121,17 @@ export class YCloudPartnerEventsService {
 
     try {
       const result = await this.handle(body);
-      this.logger.info('Evento de partner de YCloud procesado', { eventId: body.id, ...result });
+      if ('action' in result && result.action === 'ignored') {
+        // El claim de deduplicación se queda: YCloud no lo vuelve a mandar. El payload completo en
+        // el log es lo único que permite reprocesarlo a mano si el motivo resulta ser un hueco nuestro.
+        this.logger.warn('Evento de partner de YCloud ignorado', {
+          eventId: body.id,
+          reason: result.reason,
+          payload: body,
+        });
+      } else {
+        this.logger.info('Evento de partner de YCloud procesado', { eventId: body.id, ...result });
+      }
       return { status: HttpStatus.OK, body: result };
     } catch (error) {
       // Se libera el claim para que el reintento de YCloud vuelva a entrar.
@@ -132,16 +160,23 @@ export class YCloudPartnerEventsService {
     return handler(event, account.id);
   }
 
-  // ─── PARTNER_ADDED ──────────────────────────────────────────────────
+  // ─── PARTNER_ADDED / PARTNER_APP_INSTALLED ──────────────────────────
 
   private async linkWaba(
     event: YCloudBusinessAccountUpdatedEvent,
     wabaId: string,
   ): Promise<PartnerEventResult> {
     // El `partnerCustomerId` es el configurado en la consola de YCloud para la plataforma: si no
-    // coincide, la vinculación no salió de nuestros links.
-    const partnerCustomerId = event.whatsappBusinessAccount?.partnerCustomerId;
-    if (partnerCustomerId !== ycloudPartnerCustomerId()) {
+    // coincide, la vinculación no salió de nuestros links. Partner Direct Link lo documenta para
+    // `PARTNER_ADDED`; en `PARTNER_APP_INSTALLED` puede no venir, y entonces lo que liga la WABA
+    // con una sesión es solo el reclamo del navegador. Si viene, tiene que coincidir.
+    const account = event.whatsappBusinessAccount;
+    const partnerCustomerId = account?.partnerCustomerId;
+    const mayOmitCustomerId = account?.updateEvent === YCloudWabaUpdateEvent.PartnerAppInstalled;
+    const customerIdOk =
+      partnerCustomerId === ycloudPartnerCustomerId() ||
+      (mayOmitCustomerId && !partnerCustomerId);
+    if (!customerIdOk) {
       this.logger.warn('PARTNER_ADDED con un partnerCustomerId que no es el de la plataforma', {
         reason: 'partner-customer-id-mismatch',
         wabaId,
@@ -153,6 +188,12 @@ export class YCloudPartnerEventsService {
     const resolution = await this.embeddedSignup.resolveWabaClaim(wabaId);
     switch (resolution.kind) {
       case 'unclaimed':
+        // Un alta puede confirmarse por dos eventos (PARTNER_ADDED y PARTNER_APP_INSTALLED) o por
+        // la reconciliación antes que el webhook: si ya hay una sesión CONNECTED con esta WABA, no
+        // hay nada que esperar ni reintentar.
+        if (await this.embeddedSignup.hasConnectedSession(wabaId)) {
+          return { received: true, action: 'ignored', reason: 'already-linked' };
+        }
         return this.handleUnclaimedWaba(event, wabaId);
       case 'conflict': {
         const reason = 'waba-claimed-by-several-sessions';
@@ -201,8 +242,9 @@ export class YCloudPartnerEventsService {
         `La WABA ${wabaId} todavía no tiene sesión que la reclame`,
       );
     }
-    this.logger.warn('PARTNER_ADDED sin sesión de alta que lo reclame', {
+    this.logger.warn('Vinculación de WABA sin sesión de alta que la reclame', {
       reason: 'unclaimed-waba',
+      updateEvent: event.whatsappBusinessAccount?.updateEvent,
       wabaId,
     });
     return { received: true, action: 'ignored', reason: 'unclaimed-waba' };
@@ -211,8 +253,9 @@ export class YCloudPartnerEventsService {
   private async linkClaimedWaba(
     session: WhatsAppOnboardingSession,
     wabaId: string,
+    knownPhoneNumbers?: YCloudPhoneNumber[],
   ): Promise<PartnerEventResult> {
-    const phoneNumbers = await this.ycloudPartner.listPhoneNumbers(wabaId);
+    const phoneNumbers = knownPhoneNumbers ?? (await this.ycloudPartner.listPhoneNumbers(wabaId));
     if (phoneNumbers.length === 0) {
       // El número puede registrarse unos segundos después que la WABA: los reintentos de YCloud
       // cubren esa carrera.
@@ -300,6 +343,84 @@ export class YCloudPartnerEventsService {
       );
     }
     await this.whatsappConfigService.markLinkedToWaba(created.id, wabaId);
+    return true;
+  }
+
+  // ─── Reconciliación ─────────────────────────────────────────────────
+
+  /**
+   * Cierra una sesión reclamada sin esperar al webhook si YCloud ya lista números para su WABA:
+   * la API de YCloud solo devuelve números de WABAs vinculadas a nuestra cuenta de partner, así que
+   * eso ya es la confirmación. Cubre dos huecos del webhook: una WABA que ya estaba vinculada no
+   * vuelve a mandar el evento (repetir el alta), y un evento perdido o ignorado no se reenvía.
+   *
+   * Lo que el webhook aporta y aquí falta es el momento: el evento llega justo después de un alta
+   * real. Para que reclamar un `wabaId` ajeno no sirva para quedarse con sus números, no se
+   * reconcilia una WABA que ya esté ligada a otra organización (configs o sesiones), y se exige que
+   * la sesión sea la única que la reclama, igual que el webhook. Los números que ya tiene otra
+   * organización tampoco se mueven (`linkPhoneNumber`).
+   *
+   * Nunca lanza: es un atajo, y si falla el webhook sigue siendo el camino normal. Devuelve
+   * `true` si cerró la sesión (CONNECTED o FAILED).
+   *
+   * @param force Ignora el intervalo mínimo entre intentos (al recibir el reclamo del navegador).
+   */
+  async reconcileSession(
+    organizationId: string,
+    sessionId: string,
+    { force = false }: { force?: boolean } = {},
+  ): Promise<boolean> {
+    if (!force && !this.takeReconcileSlot(sessionId)) return false;
+    if (force) this.reconcileAttempts.set(sessionId, Date.now());
+
+    try {
+      const session = await this.embeddedSignup.findReconcilableSession(organizationId, sessionId);
+      const wabaId = session?.claimedWabaId;
+      if (!wabaId) return false;
+
+      if (await this.embeddedSignup.isWabaTiedToAnotherOrganization(wabaId, organizationId)) {
+        this.logger.warn('No se reconcilia una WABA ligada a otra organización', {
+          reason: 'waba-owned-by-another-organization',
+          sessionId,
+          wabaId,
+        });
+        return false;
+      }
+
+      // Las mismas reglas que el webhook: un único reclamo y quien lo abrió sigue activo. Un
+      // conflicto o un usuario inactivo se dejan al webhook, que cierra la sesión como fallida.
+      const resolution = await this.embeddedSignup.resolveWabaClaim(wabaId);
+      if (resolution.kind !== 'claimed' || resolution.session.id !== sessionId) return false;
+
+      const phoneNumbers = await this.ycloudPartner.listPhoneNumbers(wabaId);
+      if (phoneNumbers.length === 0) return false;
+
+      const result = await this.linkClaimedWaba(resolution.session, wabaId, phoneNumbers);
+      this.logger.info('Alta de Embedded Signup reconciliada contra YCloud', {
+        sessionId,
+        ...result,
+      });
+      return true;
+    } catch (error) {
+      this.logger.warn('No se pudo reconciliar la sesión de Embedded Signup', {
+        sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
+  /** `true` si toca intentar; de paso registra el intento y poda entradas viejas. */
+  private takeReconcileSlot(sessionId: string): boolean {
+    const now = Date.now();
+    const last = this.reconcileAttempts.get(sessionId);
+    if (last !== undefined && now - last < RECONCILE_INTERVAL_MS) return false;
+    this.reconcileAttempts.set(sessionId, now);
+    if (this.reconcileAttempts.size > 1000) {
+      for (const [id, at] of this.reconcileAttempts) {
+        if (now - at > RECONCILE_INTERVAL_MS) this.reconcileAttempts.delete(id);
+      }
+    }
     return true;
   }
 
