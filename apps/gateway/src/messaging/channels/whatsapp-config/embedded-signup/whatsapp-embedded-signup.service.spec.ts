@@ -1,5 +1,8 @@
 import { WhatsappEmbeddedSignupService } from './whatsapp-embedded-signup.service';
 
+/** Valor ficticio: el test fija la variable de entorno, no lee el .env. */
+const PARTNER_CUSTOMER_ID = 'test-partner-customer-id';
+
 describe('WhatsappEmbeddedSignupService', () => {
   const prisma = {
     whatsAppOnboardingSession: {
@@ -32,7 +35,7 @@ describe('WhatsappEmbeddedSignupService', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    process.env.Y_CLOUD_PARTNER_CUSTOMER_ID = 'tes3rr4ct_@pp';
+    process.env.Y_CLOUD_PARTNER_CUSTOMER_ID = PARTNER_CUSTOMER_ID;
     service = new WhatsappEmbeddedSignupService(prisma as any, ycloud as any, logger as any);
   });
 
@@ -60,7 +63,7 @@ describe('WhatsappEmbeddedSignupService', () => {
       const link = await service.createLink(params);
 
       expect(ycloud.createOnboardingLink).toHaveBeenCalledWith({
-        partnerCustomerId: 'tes3rr4ct_@pp',
+        partnerCustomerId: PARTNER_CUSTOMER_ID,
         onboardingType: 'WHATSAPP_BUSINESS_APP',
         locale: 'es_ES',
       });

@@ -11,7 +11,7 @@ const sign = (raw: string) => {
   return `t=${t},s=${s}`;
 };
 
-const PARTNER_CUSTOMER_ID = 'tes3rr4ct_@pp';
+const PARTNER_CUSTOMER_ID = 'test-partner-customer-id';
 
 const partnerAdded = (
   overrides: Partial<YCloudBusinessAccountUpdatedEvent['whatsappBusinessAccount']> = {},
