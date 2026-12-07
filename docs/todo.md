@@ -97,3 +97,12 @@ bitácora guarda correo, nombre e IP de quien actúa) y en el contrato de encarg
 - **El chat de prueba del editor de workflows no muestra la foto.** `test-tab.tsx` solo pinta
   texto; la imagen que envía el agente se guarda en el mensaje y se ve en el detalle de la
   conversación, no en la burbuja del chat de prueba.
+- **En el chat del panel de usuario la foto aparece hasta recargar.** Visto en producción el
+  2026-12-07. Causa: el stream solo trae texto, y cuando termina bien `useExecuteStream`
+  (`hooks/automation/use-workflows.ts`) **no** vuelve a pedir la conversación a propósito: hacerlo
+  cambia los ids temporales de los mensajes por los reales y framer-motion los vuelve a animar.
+  Las imágenes viven solo en `metadata.images` del mensaje guardado, así que aparecen hasta que la
+  página se monta de nuevo. Arreglo: que el gateway mande un evento SSE al final con el id real
+  del mensaje y sus imágenes (los `caption`), y que la página los pegue al último mensaje local;
+  el visor necesita el id real porque la URL es `/conversations/:id/messages/:msgId/images/:i`.
+  Alternativa más corta: refrescar el detalle solo cuando ese evento diga que hubo imágenes.
