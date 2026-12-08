@@ -1,3 +1,5 @@
+import { toApiError } from '@/lib/api/api-error';
+import { WHATSAPP_NUMBER_LIMIT_REACHED } from '@/lib/api/api-request-manager';
 import RootApi from '@/lib/api/endpoints/root-api';
 import { loadYCloudOnboardingSdk } from '@/lib/messaging/ycloud-onboarding-sdk';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -21,6 +23,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * - `connected` / `failed`: lo que confirmó el webhook.
  * - `slow`: el webhook no llegó en `CONFIRM_TIMEOUT_MS`; el número aparecerá cuando llegue.
  * - `incomplete` / `closed` / `popup-blocked` / `error`: el flujo no terminó; se puede reintentar.
+ * - `limit-reached`: la organización ya tiene el máximo de números de su plan; no se abre Meta.
  */
 export type EmbeddedSignupPhase =
   | 'idle'
@@ -35,7 +38,8 @@ export type EmbeddedSignupPhase =
   | 'incomplete'
   | 'closed'
   | 'popup-blocked'
-  | 'error';
+  | 'error'
+  | 'limit-reached';
 
 const POLL_INTERVAL_MS = 3_000;
 const CONFIRM_TIMEOUT_MS = 3 * 60_000;
@@ -122,9 +126,9 @@ export function useWhatsappEmbeddedSignup(workflowId: string) {
     [workflowId, locale],
   );
 
-  /** Reporta la WABA a la sesión, con reintentos cortos ante un fallo de red. */
+  /** Reporta la WABA y el número elegido a la sesión, con reintentos cortos ante un fallo de red. */
   const claimWaba = useCallback(
-    async (session: string, wabaId: string, phoneNumberId?: string): Promise<boolean> => {
+    async (session: string, wabaId: string, phoneNumberId: string): Promise<boolean> => {
       const api = RootApi.getInstance().getWhatsappConfigApi();
       for (let attempt = 1; attempt <= CLAIM_ATTEMPTS; attempt++) {
         try {
@@ -151,7 +155,9 @@ export function useWhatsappEmbeddedSignup(workflowId: string) {
         [link, sdk] = await Promise.all([getLink(onboardingType), loadYCloudOnboardingSdk()]);
       } catch (error) {
         console.error(error);
-        setPhase('error');
+        // El gateway revisa el tope de números del plan antes de crear el link.
+        const errorCode = toApiError(error).response?.data?.errorCode;
+        setPhase(errorCode === WHATSAPP_NUMBER_LIMIT_REACHED ? 'limit-reached' : 'error');
         return;
       }
 
@@ -167,8 +173,11 @@ export function useWhatsappEmbeddedSignup(workflowId: string) {
             }
             // El link ya vinculó una WABA: no sirve para otra.
             links.current.delete(onboardingType);
-            if (!result.wabaId) {
-              console.error('YCloud reportó CONNECTED sin wabaId', { requestId: result.requestId });
+            // Sin el número elegido no se sabe cuál dar de alta (la WABA puede tener otros).
+            if (!result.wabaId || !result.phoneNumberId) {
+              console.error('YCloud reportó CONNECTED sin wabaId o phoneNumberId', {
+                requestId: result.requestId,
+              });
               setPhase('unconfirmed');
               return;
             }

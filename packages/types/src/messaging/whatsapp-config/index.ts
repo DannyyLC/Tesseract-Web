@@ -1,11 +1,3 @@
-export interface CreateConfigDto {
-  /** Un número nace ligado a un workflow. Reasignar/desasignar después sí es opcional. */
-  workflowId: string;
-  phoneNumber: string;
-  displayName?: string;
-  description?: string;
-}
-
 /**
  * Lo único que la API dice de las credenciales del proveedor. Los secretos (`appSecret`,
  * `accessToken`) nunca salen del gateway: solo se informa si están cargados, para que la UI
@@ -93,7 +85,8 @@ export interface CreateEmbeddedSignupLinkDto {
  */
 export interface ClaimOnboardingWabaDto {
   wabaId: string;
-  phoneNumberId?: string;
+  /** El número que el cliente eligió en la ventana de Meta: es el único que se da de alta. */
+  phoneNumberId: string;
 }
 
 /** Link listo para `YCloudOnboarding.open`. Es una credencial temporal: no se loguea ni se comparte. */
@@ -104,6 +97,13 @@ export interface WhatsAppEmbeddedSignupLink {
   expiresAt: string;
 }
 
+/**
+ * Por qué falló un alta, solo cuando el cliente puede hacer algo al respecto. Cualquier otro motivo
+ * (número de otra organización, reclamos en conflicto, ...) se queda en logs y bitácora: decírselo
+ * al navegador confirmaría datos de otras organizaciones.
+ */
+export type WhatsAppOnboardingFailureReason = 'number-limit-reached';
+
 /** Estado de un intento de alta, tal como lo consulta la UI mientras espera el webhook. */
 export interface WhatsAppOnboardingSessionView {
   id: string;
@@ -111,6 +111,12 @@ export interface WhatsAppOnboardingSessionView {
   status: WhatsAppOnboardingStatus;
   wabaId: string | null;
   linkedPhoneNumbers: string[];
-  error: string | null;
+  /** Solo con `status: 'FAILED'` y un motivo que el cliente pueda resolver; si no, `null`. */
+  failureReason: WhatsAppOnboardingFailureReason | null;
+  /**
+   * El número ya existía en la organización ligado a otro workflow: se reconectó sin moverlo. La UI
+   * lo dice para que el cliente lo mueva si quiere usarlo en este.
+   */
+  assignedWorkflow: { id: string; name: string } | null;
   completedAt: string | null;
 }

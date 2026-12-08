@@ -14,6 +14,9 @@ import {
 /** Intentos de código por petición antes de rendirse y dejar el error al componente. */
 const MAX_SECOND_FACTOR_ATTEMPTS = 3;
 
+/** `ErrorCode.WHATSAPP_NUMBER_LIMIT_REACHED` del gateway. */
+export const WHATSAPP_NUMBER_LIMIT_REACHED = 'RATE_8006';
+
 /**
  * 403 que no son "sin permiso": la confirmación con segundo factor la resuelve el modal, y la
  * falta de 2FA del super admin la resuelve el layout del panel. Ninguno debe mostrar el toast
@@ -23,7 +26,10 @@ const SILENT_FORBIDDEN_CODES = new Set([
   SECOND_FACTOR_REQUIRED,
   SECOND_FACTOR_INVALID,
   SUPER_ADMIN_2FA_REQUIRED,
+  // Tope de números de WhatsApp del plan: lo explica el modal de alta, no es falta de permiso.
+  WHATSAPP_NUMBER_LIMIT_REACHED,
 ]);
+
 /**
  * Locale activo para mandarlo al gateway en `X-Locale`. No hay preferencia persistida en
  * BD a propósito (ver plan de bilingüismo): la fuente de verdad es la URL/cookie que ya

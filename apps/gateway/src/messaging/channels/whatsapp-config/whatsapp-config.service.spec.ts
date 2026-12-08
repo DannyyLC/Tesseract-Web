@@ -13,7 +13,10 @@ describe('WhatsappConfigService', () => {
       updateMany: jest.fn(),
       delete: jest.fn(),
       findMany: jest.fn(),
+      count: jest.fn(),
     },
+    workflowCronTrigger: { updateMany: jest.fn() },
+    organization: { findUnique: jest.fn() },
     $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
     whatsAppTemplate: {
       create: jest.fn(),
@@ -50,14 +53,17 @@ describe('WhatsappConfigService', () => {
   describe('getWhatsappConfigById', () => {
     it('returns record when found', async () => {
       const record = { id: 'r1' };
-      mockPrisma.whatsAppConfig.findUnique.mockResolvedValue(record);
+      mockPrisma.whatsAppConfig.findFirst.mockResolvedValue(record);
       const res = await service.getWhatsappConfigById('r1');
-      expect(mockPrisma.whatsAppConfig.findUnique).toHaveBeenCalledWith({ where: { id: 'r1' } });
+      // Un número borrado se contesta igual que uno inexistente.
+      expect(mockPrisma.whatsAppConfig.findFirst).toHaveBeenCalledWith({
+        where: { id: 'r1', deletedAt: null },
+      });
       expect(res).toEqual(record);
     });
 
     it('returns null and logs on error', async () => {
-      mockPrisma.whatsAppConfig.findUnique.mockRejectedValue(new Error('db'));
+      mockPrisma.whatsAppConfig.findFirst.mockRejectedValue(new Error('db'));
       const res = await service.getWhatsappConfigById('r1');
       expect(mockLogger.error).toHaveBeenCalled();
       expect(res).toBeNull();
@@ -69,8 +75,9 @@ describe('WhatsappConfigService', () => {
       const record = { id: 'r2' };
       mockPrisma.whatsAppConfig.findFirst.mockResolvedValue(record);
       const res = await service.getWhatsappConfigByPhoneNumber('+123');
+      // Solo números vivos: uno borrado no recibe ni envía.
       expect(mockPrisma.whatsAppConfig.findFirst).toHaveBeenCalledWith({
-        where: { phoneNumber: '+123' },
+        where: { phoneNumber: '+123', deletedAt: null },
       });
       expect(res).toEqual(record);
     });
@@ -92,6 +99,7 @@ describe('WhatsappConfigService', () => {
       expect(res).toEqual(record);
       const [, segundaLlamada] = mockPrisma.whatsAppConfig.findFirst.mock.calls;
       expect(segundaLlamada[0].where.phoneNumber.in).toContain('+525512345678');
+      expect(segundaLlamada[0].where.deletedAt).toBeNull();
       // El warn es lo que permite encontrar la fila con el formato torcido.
       expect(mockLogger.warn).toHaveBeenCalled();
     });
@@ -249,17 +257,96 @@ describe('WhatsappConfigService', () => {
   });
 
   describe('deleteRecord', () => {
-    it('returns true on successful delete', async () => {
-      mockPrisma.whatsAppConfig.delete.mockResolvedValue({});
+    it('es soft delete: marca deletedAt, quita la marca de remitente y suelta los cron triggers', async () => {
+      mockPrisma.whatsAppConfig.update.mockResolvedValue({});
+      mockPrisma.workflowCronTrigger.updateMany.mockResolvedValue({ count: 1 });
+
       const res = await service.deleteRecord('c1');
+
       expect(res).toBe(true);
+      expect(mockPrisma.whatsAppConfig.delete).not.toHaveBeenCalled();
+      expect(mockPrisma.whatsAppConfig.update).toHaveBeenCalledWith({
+        where: { id: 'c1' },
+        data: { deletedAt: expect.any(Date), isDefaultForOutbound: false },
+      });
+      expect(mockPrisma.workflowCronTrigger.updateMany).toHaveBeenCalledWith({
+        where: { whatsAppConfigId: 'c1' },
+        data: { whatsAppConfigId: null },
+      });
     });
 
-    it('returns false on delete error and logs', async () => {
-      mockPrisma.whatsAppConfig.delete.mockRejectedValue(new Error('err'));
+    it('returns false on error and logs', async () => {
+      mockPrisma.$transaction.mockRejectedValueOnce(new Error('err'));
       const res = await service.deleteRecord('c1');
       expect(res).toBe(false);
       expect(mockLogger.error).toHaveBeenCalled();
+    });
+  });
+
+  describe('findDeletedInOrganization', () => {
+    it('busca solo filas borradas de esa organización, la más reciente', async () => {
+      mockPrisma.whatsAppConfig.findFirst.mockResolvedValue({ id: 'viejo' });
+
+      const res = await service.findDeletedInOrganization('org-1', '+5215512345678');
+
+      expect(res).toEqual({ id: 'viejo' });
+      const { where, orderBy } = mockPrisma.whatsAppConfig.findFirst.mock.calls[0][0];
+      expect(where.organizationId).toBe('org-1');
+      expect(where.deletedAt).toEqual({ not: null });
+      expect(where.phoneNumber.in).toContain('+5215512345678');
+      expect(orderBy).toEqual({ deletedAt: 'desc' });
+    });
+  });
+
+  describe('restoreRecord', () => {
+    it('quita el borrado, lo reactiva y lo liga al workflow nuevo', async () => {
+      mockPrisma.whatsAppConfig.update.mockResolvedValue({ id: 'c1', approvedAt: new Date() });
+
+      await service.restoreRecord('c1', { workflowId: 'wf-2', approved: true });
+
+      expect(mockPrisma.whatsAppConfig.update).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.whatsAppConfig.update).toHaveBeenCalledWith({
+        where: { id: 'c1' },
+        data: { deletedAt: null, isActive: true, defaultWorkflowId: 'wf-2' },
+      });
+    });
+
+    it('aprueba una fila que nunca se aprobó, sin pisar una aprobación previa', async () => {
+      mockPrisma.whatsAppConfig.update
+        .mockResolvedValueOnce({ id: 'c1', approvedAt: null })
+        .mockResolvedValueOnce({ id: 'c1', approvedAt: new Date() });
+
+      await service.restoreRecord('c1', { workflowId: 'wf-2', approved: true });
+
+      expect(mockPrisma.whatsAppConfig.update).toHaveBeenLastCalledWith({
+        where: { id: 'c1' },
+        data: { approvedAt: expect.any(Date) },
+      });
+    });
+  });
+
+  describe('getNumberQuota', () => {
+    it('cuenta los números vivos y usa el override de la organización antes que el plan', async () => {
+      mockPrisma.organization.findUnique.mockResolvedValue({
+        plan: 'FREE',
+        customMaxWhatsappNumbers: 3,
+      });
+      mockPrisma.whatsAppConfig.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+
+      expect(await service.getNumberQuota('org-1')).toEqual({ used: 2, limit: 3, disconnected: 1 });
+      expect(mockPrisma.whatsAppConfig.count).toHaveBeenCalledWith({
+        where: { organizationId: 'org-1', deletedAt: null },
+      });
+    });
+
+    it('sin override usa el del plan: FREE no puede conectar números', async () => {
+      mockPrisma.organization.findUnique.mockResolvedValue({
+        plan: 'FREE',
+        customMaxWhatsappNumbers: null,
+      });
+      mockPrisma.whatsAppConfig.count.mockResolvedValue(0);
+
+      expect(await service.getNumberQuota('org-1')).toMatchObject({ limit: 0 });
     });
   });
 
@@ -269,7 +356,9 @@ describe('WhatsappConfigService', () => {
       mockPrisma.whatsAppConfig.findMany.mockResolvedValue(list);
       const res = await service.getConfigsByOrganizationAndWorkflow('org', 'wf');
       expect(mockPrisma.whatsAppConfig.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { organizationId: 'org', defaultWorkflowId: 'wf' } }),
+        expect.objectContaining({
+          where: { organizationId: 'org', defaultWorkflowId: 'wf', deletedAt: null },
+        }),
       );
       expect(res).toEqual(list);
     });
@@ -290,7 +379,7 @@ describe('WhatsappConfigService', () => {
       const res = await service.getConfigsByOrganization('org-1');
 
       expect(mockPrisma.whatsAppConfig.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { organizationId: 'org-1' } }),
+        expect.objectContaining({ where: { organizationId: 'org-1', deletedAt: null } }),
       );
       expect(res).toEqual(list);
     });

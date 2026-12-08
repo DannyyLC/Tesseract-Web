@@ -44,6 +44,7 @@ export interface AdminOrganizationDetail {
   customMaxWorkflows: number | null;
   customMaxDatasets: number | null;
   customMaxDatasetRows: number | null;
+  customMaxWhatsappNumbers: number | null;
   subscription: {
     plan: string;
     status: string;
@@ -59,6 +60,7 @@ export interface AdminOrganizationDetail {
       maxWorkflows: number;
       maxDatasets: number;
       maxDatasetRows: number;
+      maxWhatsappNumbers: number;
       monthlyCredits: number;
       overageLimit: number;
     };
@@ -69,6 +71,7 @@ export interface AdminOrganizationDetail {
     apiKeys: number;
     datasets: number;
     datasetRows: number;
+    whatsappNumbers: number;
     credits: number;
   };
 }
@@ -80,6 +83,7 @@ export interface UpdateAdminCustomLimitsInput {
   customMaxWorkflows?: number | null;
   customMaxDatasets?: number | null;
   customMaxDatasetRows?: number | null;
+  customMaxWhatsappNumbers?: number | null;
 }
 
 export interface ToggleAdminOverageInput {

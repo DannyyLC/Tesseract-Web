@@ -444,8 +444,8 @@ export class ConversationsService {
     userNumber: string,
     isInternalWorkflow = false,
   ) {
-    const whatsappConfig = await this.prisma.whatsAppConfig.findUnique({
-      where: { phoneNumber },
+    const whatsappConfig = await this.prisma.whatsAppConfig.findFirst({
+      where: { phoneNumber, deletedAt: null },
     });
     if (!whatsappConfig) {
       throw new Error(`WhatsApp config no encontrada para número: ${phoneNumber}`);

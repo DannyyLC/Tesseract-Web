@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
+import { IsNotEmpty, IsString, Matches } from 'class-validator';
 import { ClaimOnboardingWabaDto as ClaimOnboardingWabaContract } from '@tesseract/types';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -17,9 +17,10 @@ export class ClaimOnboardingWabaDto implements ClaimOnboardingWabaContract {
   @Matches(META_ID)
   wabaId: string;
 
-  @IsOptional()
+  /** Obligatorio: solo se da de alta el número que el cliente eligió en la ventana de Meta. */
   @Transform(trim)
+  @IsNotEmpty()
   @IsString()
   @Matches(META_ID)
-  phoneNumberId?: string;
+  phoneNumberId: string;
 }

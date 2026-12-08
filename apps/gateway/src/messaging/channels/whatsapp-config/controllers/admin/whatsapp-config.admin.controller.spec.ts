@@ -12,6 +12,8 @@ describe('WhatsappConfigAdminController', () => {
     getWhatsappConfigByPhoneNumber: jest.fn(),
     isPhoneNumberTaken: jest.fn(),
     createRecordAndgenerateWebhookSecret: jest.fn(),
+    findDeletedInOrganization: jest.fn(),
+    restoreRecord: jest.fn(),
     getWhatsappConfigById: jest.fn(),
     updateConfig: jest.fn(),
     deleteRecord: jest.fn(),
@@ -38,6 +40,7 @@ describe('WhatsappConfigAdminController', () => {
 
     controller = module.get(WhatsappConfigAdminController);
     jest.clearAllMocks();
+    mockWhatsappConfigService.findDeletedInOrganization.mockResolvedValue(null);
   });
 
   describe('create', () => {
@@ -67,6 +70,23 @@ describe('WhatsappConfigAdminController', () => {
         id: 'c-1',
         credentials: { phoneNumberId: null, hasAppSecret: false, hasAccessToken: false },
       });
+    });
+
+    it('si la misma organización lo había borrado, restaura esa fila en vez de crear otra', async () => {
+      mockWhatsappConfigService.getWhatsappConfigByPhoneNumber.mockResolvedValue(null);
+      mockWorkflowsService.getRoutingState.mockResolvedValue({ isActive: true });
+      mockWhatsappConfigService.findDeletedInOrganization.mockResolvedValue({ id: 'c-viejo' });
+      mockWhatsappConfigService.restoreRecord.mockResolvedValue({ id: 'c-viejo' });
+
+      const res = await controller.create('org-1', { phoneNumber: '+1', workflowId: 'wf-2' });
+
+      expect(mockWhatsappConfigService.findDeletedInOrganization).toHaveBeenCalledWith('org-1', '+1');
+      expect(mockWhatsappConfigService.restoreRecord).toHaveBeenCalledWith(
+        'c-viejo',
+        expect.objectContaining({ workflowId: 'wf-2', approved: true, provider: 'ycloud' }),
+      );
+      expect(mockWhatsappConfigService.createRecordAndgenerateWebhookSecret).not.toHaveBeenCalled();
+      expect(res.data).toMatchObject({ id: 'c-viejo' });
     });
 
     it('con provider meta guarda las credenciales en sessionData y no las devuelve', async () => {

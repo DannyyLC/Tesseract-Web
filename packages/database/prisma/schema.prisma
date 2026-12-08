@@ -238,6 +238,8 @@ model Organization {
   // Eventos programados (docs/plans/eventos-programados.md). null = valor del plan.
   customMaxPendingEventsPerConversation Int? // Override de eventos pendientes por conversación
   customMaxEventHorizonDays             Int? // Override de qué tan lejos se puede programar un evento
+  // Números de WhatsApp vivos de la organización (alta por Embedded Signup). null = valor del plan.
+  customMaxWhatsappNumbers              Int?
 
   // Estado
   isActive  Boolean   @default(true)
@@ -1645,7 +1647,12 @@ model WhatsAppConfig {
   id String @id @default(uuid())
 
   // Identificación
-  phoneNumber String  @unique
+  // NOTE: único solo entre los números vivos (`deletedAt` NULL), con un partial unique index en el
+  // SQL (20261207120000_whatsapp_config_soft_delete). Un número borrado conserva su fila (historial
+  // de conversaciones y plantillas) y no impide que el mismo teléfono se vuelva a dar de alta.
+  // Prisma no soporta partial unique indexes: por eso aquí no lleva `@unique` y las búsquedas por
+  // teléfono son `findFirst` con `deletedAt: null`.
+  phoneNumber String
   // Ya poblado para el RGM: sin esto no se distingue de quién es cada número al
   // consultar la tabla directamente.
   displayName String?
@@ -1702,6 +1709,9 @@ model WhatsAppConfig {
   // Timestamps
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+  /// Soft delete. Un número borrado no recibe, no envía y no aparece en ninguna lista. Si la misma
+  /// organización lo vuelve a dar de alta se restaura esta fila (recupera plantillas e historial);
+  /// si es otra organización, nace una fila nueva.
   deletedAt DateTime?
 
   // Relación

@@ -2280,6 +2280,7 @@ export class WorkflowsService {
             where: {
               id: configId,
               organizationId: workflow.organizationId,
+              deletedAt: null,
               approvedAt: { not: null },
             },
             include: { templates: { where: { isActive: true } } },

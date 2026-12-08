@@ -1,6 +1,7 @@
 'use client';
 
 import { WhatsappIcon } from '@/components/icons/whatsapp-icon';
+import { Link } from '@/i18n/routing';
 import { Modal } from '@/components/ui/modal';
 import {
   EmbeddedSignupPhase,
@@ -55,6 +56,7 @@ const PHASE_MESSAGE: Partial<Record<EmbeddedSignupPhase, string>> = {
   closed: 'whatsappSignupClosed',
   'popup-blocked': 'whatsappSignupPopupBlocked',
   error: 'whatsappSignupError',
+  'limit-reached': 'whatsappSignupLimitReached',
 };
 
 const BUSY_PHASES: EmbeddedSignupPhase[] = ['opening', 'in-progress', 'retrying', 'confirming'];
@@ -89,7 +91,13 @@ export function WhatsappEmbeddedSignupModal({
     onClose();
   };
 
-  const statusKey = PHASE_MESSAGE[phase];
+  // Un alta que falló por el tope del plan lo dice; cualquier otro motivo se queda en el mensaje
+  // genérico (el gateway no manda el motivo interno).
+  const statusKey =
+    phase === 'failed' && session?.failureReason === 'number-limit-reached'
+      ? 'whatsappSignupLimitReached'
+      : PHASE_MESSAGE[phase];
+  const assignedWorkflow = session?.assignedWorkflow ?? null;
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title={t('whatsappModalTitle')}>
@@ -108,6 +116,23 @@ export function WhatsappEmbeddedSignupModal({
               ) : null}
             </div>
           </div>
+          {assignedWorkflow ? (
+            <div className="flex items-start gap-3 rounded-xl border border-[var(--border-subtle)] p-4">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning-text-adaptive)]" />
+              <div className="space-y-2 text-sm">
+                <p className="text-text-primary">
+                  {t('whatsappSignupAssignedElsewhere', { workflow: assignedWorkflow.name })}
+                </p>
+                <Link
+                  href={`/workflows/${assignedWorkflow.id}`}
+                  onClick={handleClose}
+                  className="font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+                >
+                  {t('whatsappSignupOpenWorkflow', { workflow: assignedWorkflow.name })}
+                </Link>
+              </div>
+            </div>
+          ) : null}
           <button
             onClick={handleClose}
             className="w-full rounded-xl bg-accent px-4 py-2 text-sm font-medium text-text-inverse transition-opacity hover:opacity-90"
@@ -151,8 +176,8 @@ export function WhatsappEmbeddedSignupModal({
                     <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-text-primary">
                       {t(option.titleKey)}
                       {option.unavailable ? (
-                        <span className="rounded-full bg-[var(--surface-tint)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-text-tertiary">
-                          {t('whatsappOnboardingUnavailable')}
+                        <span className="text-xs font-normal text-text-tertiary">
+                          · {t('whatsappOnboardingUnavailable')}
                         </span>
                       ) : null}
                     </span>

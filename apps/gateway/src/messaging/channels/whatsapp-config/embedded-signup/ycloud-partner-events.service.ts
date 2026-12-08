@@ -1,7 +1,8 @@
+import { AuditService } from '@/platform/audit/audit.service';
 import { maskPhone } from '@/platform/common/utils/mask-phone';
 import { WebhookDedupService } from '@/platform/webhooks/webhook-dedup.service';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { WhatsAppOnboardingSession } from '@tesseract/database';
+import { Prisma, WhatsAppOnboardingSession } from '@tesseract/database';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
 import { WhatsappConfigService } from '../whatsapp-config.service';
@@ -28,6 +29,22 @@ const CLAIM_GRACE_MS = 15 * 60 * 1000;
  * la WABA ya está vinculada. La UI consulta cada 3 s; YCloud no necesita oírlo tan seguido.
  */
 const RECONCILE_INTERVAL_MS = 30 * 1000;
+
+/** Recurso de la bitácora para lo que hace el alta sobre los números (lo ve el cliente). */
+const AUDIT_RESOURCE = 'whatsapp-config';
+
+/** Cómo quedó el número de un alta. */
+type LinkOutcome =
+  | { kind: 'reconnected' | 'restored' | 'created'; configId: string }
+  | { kind: 'owned-by-another-organization' }
+  | { kind: 'limit-reached' };
+
+/** Acción de bitácora según cómo quedó el número ("Conectó", "Restauró", "Creó"). */
+const AUDIT_ACTION_BY_LINK: Record<'reconnected' | 'restored' | 'created', string> = {
+  reconnected: 'link',
+  restored: 'restore',
+  created: 'create',
+};
 
 /** Falla transitoria: el webhook contesta 500 para que YCloud reintente (10s, 30s, 5min, ...). */
 export class RetryablePartnerEventError extends Error {}
@@ -73,6 +90,7 @@ export class YCloudPartnerEventsService {
     private readonly whatsappConfigService: WhatsappConfigService,
     private readonly ycloudPartner: YCloudPartnerClient,
     private readonly webhookDedup: WebhookDedupService,
+    private readonly auditService: AuditService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
   ) {}
 
@@ -200,26 +218,15 @@ export class YCloudPartnerEventsService {
         this.logger.warn('Varias sesiones reclaman la misma WABA; no se asigna a ninguna', {
           reason,
           wabaId,
-          sessionIds: resolution.sessionIds,
+          sessionIds: resolution.sessions.map((session) => session.id),
         });
-        for (const sessionId of resolution.sessionIds) {
-          await this.embeddedSignup.completeSession(sessionId, {
-            status: 'FAILED',
-            wabaId,
-            error: reason,
-          });
+        for (const session of resolution.sessions) {
+          await this.failSession(session, wabaId, reason);
         }
         return { received: true, action: 'ignored', reason };
       }
-      case 'inactive-user': {
-        const reason = 'requester-no-longer-active';
-        await this.embeddedSignup.completeSession(resolution.session.id, {
-          status: 'FAILED',
-          wabaId,
-          error: reason,
-        });
-        return { received: true, action: 'failed', sessionId: resolution.session.id, reason };
-      }
+      case 'inactive-user':
+        return this.failSession(resolution.session, wabaId, 'requester-no-longer-active');
       case 'claimed':
         return this.linkClaimedWaba(resolution.session, wabaId);
     }
@@ -250,59 +257,114 @@ export class YCloudPartnerEventsService {
     return { received: true, action: 'ignored', reason: 'unclaimed-waba' };
   }
 
+  /**
+   * Da de alta el número que el cliente eligió en la ventana de Meta (`claimedPhoneNumberId`), y
+   * solo ese: la WABA puede tener otros números que el cliente no quiso vincular. Cierra la sesión
+   * y deja constancia en la bitácora.
+   */
   private async linkClaimedWaba(
     session: WhatsAppOnboardingSession,
     wabaId: string,
     knownPhoneNumbers?: YCloudPhoneNumber[],
   ): Promise<PartnerEventResult> {
+    if (!session.claimedPhoneNumberId) {
+      // Las sesiones nuevas siempre lo traen (el reclamo lo exige); esto cubre las anteriores.
+      return this.failSession(session, wabaId, 'missing-phone-number-id');
+    }
+
     const phoneNumbers = knownPhoneNumbers ?? (await this.ycloudPartner.listPhoneNumbers(wabaId));
-    if (phoneNumbers.length === 0) {
+    const selected = phoneNumbers.find((number) => number.id === session.claimedPhoneNumberId);
+    if (!selected) {
       // El número puede registrarse unos segundos después que la WABA: los reintentos de YCloud
       // cubren esa carrera.
-      throw new RetryablePartnerEventError(`La WABA ${wabaId} todavía no tiene números en YCloud`);
+      throw new RetryablePartnerEventError(
+        `La WABA ${wabaId} todavía no lista el número elegido en YCloud`,
+      );
     }
 
-    const linked: string[] = [];
-    const skipped: string[] = [];
-    for (const number of phoneNumbers) {
-      if (await this.linkPhoneNumber(session, wabaId, number)) linked.push(number.phoneNumber);
-      else skipped.push(number.phoneNumber);
-    }
-
-    if (linked.length === 0) {
-      const reason = 'phone-number-owned-by-another-organization';
-      await this.embeddedSignup.completeSession(session.id, {
-        status: 'FAILED',
-        wabaId,
-        error: reason,
-      });
-      return { received: true, action: 'failed', sessionId: session.id, reason };
+    const outcome = await this.linkPhoneNumber(session, wabaId, selected);
+    if (outcome.kind === 'owned-by-another-organization' || outcome.kind === 'limit-reached') {
+      const reason =
+        outcome.kind === 'limit-reached'
+          ? 'number-limit-reached'
+          : 'phone-number-owned-by-another-organization';
+      return this.failSession(session, wabaId, reason, selected.phoneNumber);
     }
 
     await this.embeddedSignup.completeSession(session.id, {
       status: 'CONNECTED',
       wabaId,
-      linkedPhoneNumbers: linked,
+      linkedPhoneNumbers: [selected.phoneNumber],
+    });
+    await this.auditService.recordSystem({
+      organizationId: session.organizationId,
+      action: AUDIT_ACTION_BY_LINK[outcome.kind],
+      resource: AUDIT_RESOURCE,
+      resourceId: outcome.configId,
+      success: true,
+      metadata: this.auditMetadata(session, wabaId, selected.phoneNumber),
     });
     return {
       received: true,
       action: 'linked',
       sessionId: session.id,
       wabaId,
-      linkedPhoneNumbers: linked,
-      skippedPhoneNumbers: skipped,
+      phoneNumber: selected.phoneNumber,
+      link: outcome.kind,
+    };
+  }
+
+  /** Cierra la sesión como fallida y lo registra en la bitácora con el motivo real. */
+  private async failSession(
+    session: WhatsAppOnboardingSession,
+    wabaId: string,
+    reason: string,
+    phoneNumber?: string,
+  ): Promise<PartnerEventResult> {
+    await this.embeddedSignup.completeSession(session.id, { status: 'FAILED', wabaId, error: reason });
+    await this.auditService.recordSystem({
+      organizationId: session.organizationId,
+      action: 'link',
+      resource: AUDIT_RESOURCE,
+      resourceId: null,
+      success: false,
+      errorMessage: reason,
+      metadata: this.auditMetadata(session, wabaId, phoneNumber),
+    });
+    return { received: true, action: 'failed', sessionId: session.id, reason };
+  }
+
+  /**
+   * Lo que identifica el alta en la bitácora: de qué sesión salió, quién la abrió y qué WABA y
+   * número confirmó YCloud. El teléfono va enmascarado, como en los logs.
+   */
+  private auditMetadata(
+    session: WhatsAppOnboardingSession,
+    wabaId: string,
+    phoneNumber?: string,
+  ): Prisma.InputJsonValue {
+    return {
+      sessionId: session.id,
+      requestedByUserId: session.requestedByUserId,
+      workflowId: session.workflowId,
+      wabaId,
+      ...(phoneNumber && { phoneNumber: maskPhone(phoneNumber) }),
     };
   }
 
   /**
-   * Da de alta (o reconecta) un número de la WABA en la organización de la sesión. Devuelve
-   * `false` si el número ya es de otra organización: no se le quita a nadie en silencio.
+   * Da de alta el número en la organización de la sesión:
+   * - vivo en esta organización: se reconecta sin moverlo de su workflow (la UI avisa dónde está);
+   * - vivo en otra organización: no se le quita a nadie;
+   * - borrado en esta organización: se restaura con sus plantillas e historial;
+   * - nuevo: se crea.
+   * Restaurar y crear cuentan contra el tope de números de la organización; reconectar no.
    */
   private async linkPhoneNumber(
     session: WhatsAppOnboardingSession,
     wabaId: string,
     number: YCloudPhoneNumber,
-  ): Promise<boolean> {
+  ): Promise<LinkOutcome> {
     const existing = await this.whatsappConfigService.getWhatsappConfigByPhoneNumber(
       number.phoneNumber,
     );
@@ -315,18 +377,44 @@ export class YCloudPartnerEventsService {
         sessionId: session.id,
         existingConfigId: existing.id,
       });
-      return false;
+      return { kind: 'owned-by-another-organization' };
     }
 
     if (existing) {
-      // Ya era de esta organización (alta manual previa o un reintento): se reconecta.
+      // Ya era de esta organización (alta manual previa, reconexión o un reintento). Solo se le
+      // asigna el workflow de la sesión si no tenía ninguno.
       if (!existing.defaultWorkflowId) {
         await this.whatsappConfigService.updateConfig(existing.id, {
           workflowId: session.workflowId,
         });
       }
       await this.whatsappConfigService.markLinkedToWaba(existing.id, wabaId);
-      return true;
+      return { kind: 'reconnected', configId: existing.id };
+    }
+
+    const quota = await this.whatsappConfigService.getNumberQuota(session.organizationId);
+    if (quota.limit !== -1 && quota.used >= quota.limit) {
+      this.logger.warn('Alta de número rechazada por el tope del plan', {
+        reason: 'number-limit-reached',
+        sessionId: session.id,
+        organizationId: session.organizationId,
+        ...quota,
+      });
+      return { kind: 'limit-reached' };
+    }
+
+    const deleted = await this.whatsappConfigService.findDeletedInOrganization(
+      session.organizationId,
+      number.phoneNumber,
+    );
+    if (deleted) {
+      await this.whatsappConfigService.restoreRecord(deleted.id, {
+        workflowId: session.workflowId,
+        approved: true,
+        presentation: { displayName: number.verifiedName },
+      });
+      await this.whatsappConfigService.markLinkedToWaba(deleted.id, wabaId);
+      return { kind: 'restored', configId: deleted.id };
     }
 
     const created = await this.whatsappConfigService.createRecordAndgenerateWebhookSecret(
@@ -335,30 +423,32 @@ export class YCloudPartnerEventsService {
       number.phoneNumber,
       { displayName: number.verifiedName },
       { provider: 'ycloud' },
+      // La propiedad del número la probó Meta: su dueño inició sesión y lo vinculó.
+      true,
     );
     if (!created) {
-      // `createRecord...` traga el error de la base; sin la fila no hay alta, así que se reintenta.
+      // `createRecord...` traga el error de la base (p. ej. otra entrega del mismo evento creó la
+      // fila un instante antes); sin la fila no hay alta, así que se reintenta.
       throw new RetryablePartnerEventError(
         `No se pudo crear la config de ${maskPhone(number.phoneNumber)}`,
       );
     }
     await this.whatsappConfigService.markLinkedToWaba(created.id, wabaId);
-    return true;
+    return { kind: 'created', configId: created.id };
   }
 
   // ─── Reconciliación ─────────────────────────────────────────────────
 
   /**
-   * Cierra una sesión reclamada sin esperar al webhook si YCloud ya lista números para su WABA:
-   * la API de YCloud solo devuelve números de WABAs vinculadas a nuestra cuenta de partner, así que
-   * eso ya es la confirmación. Cubre dos huecos del webhook: una WABA que ya estaba vinculada no
-   * vuelve a mandar el evento (repetir el alta), y un evento perdido o ignorado no se reenvía.
+   * Cierra una sesión reclamada sin esperar al webhook. Cubre los dos huecos del webhook: una WABA
+   * que ya estaba vinculada no vuelve a mandar el evento (repetir el alta, o un cliente dado de alta
+   * a mano antes del Embedded Signup), y un evento perdido no se reenvía.
    *
-   * Lo que el webhook aporta y aquí falta es el momento: el evento llega justo después de un alta
-   * real. Para que reclamar un `wabaId` ajeno no sirva para quedarse con sus números, no se
-   * reconcilia una WABA que ya esté ligada a otra organización (configs o sesiones), y se exige que
-   * la sesión sea la única que la reclama, igual que el webhook. Los números que ya tiene otra
-   * organización tampoco se mueven (`linkPhoneNumber`).
+   * Solo procede si la WABA **ya es de esta organización** (`isWabaKnownToOrganization`). El
+   * reclamo lo manda el navegador y se puede inventar, y YCloud lista los números de cualquier WABA
+   * de nuestra cuenta de partner: sin esa condición, reclamar el id de una WABA ajena bastaría para
+   * quedarse con sus números, o para saber si están registrados en otra organización. Una WABA
+   * nueva para esta organización espera siempre el webhook firmado.
    *
    * Nunca lanza: es un atajo, y si falla el webhook sigue siendo el camino normal. Devuelve
    * `true` si cerró la sesión (CONNECTED o FAILED).
@@ -394,6 +484,13 @@ export class YCloudPartnerEventsService {
 
       const phoneNumbers = await this.ycloudPartner.listPhoneNumbers(wabaId);
       if (phoneNumbers.length === 0) return false;
+
+      const known = await this.embeddedSignup.isWabaKnownToOrganization(
+        wabaId,
+        organizationId,
+        phoneNumbers.map((number) => number.phoneNumber),
+      );
+      if (!known) return false;
 
       const result = await this.linkClaimedWaba(resolution.session, wabaId, phoneNumbers);
       this.logger.info('Alta de Embedded Signup reconciliada contra YCloud', {
@@ -431,10 +528,20 @@ export class YCloudPartnerEventsService {
     wabaId: string,
   ): Promise<PartnerEventResult> {
     const updateEvent = event.whatsappBusinessAccount?.updateEvent ?? '';
-    const affectedConfigs = await this.whatsappConfigService.markWabaDisconnected(
+    const affected = await this.whatsappConfigService.markWabaDisconnected(
       wabaId,
       `WhatsApp Business Account desvinculada (${updateEvent})`,
     );
-    return { received: true, action: 'unlinked', wabaId, affectedConfigs };
+    for (const config of affected) {
+      await this.auditService.recordSystem({
+        organizationId: config.organizationId,
+        action: 'disconnect',
+        resource: AUDIT_RESOURCE,
+        resourceId: config.id,
+        success: true,
+        metadata: { wabaId, updateEvent, phoneNumber: maskPhone(config.phoneNumber) },
+      });
+    }
+    return { received: true, action: 'unlinked', wabaId, affectedConfigs: affected.length };
   }
 }

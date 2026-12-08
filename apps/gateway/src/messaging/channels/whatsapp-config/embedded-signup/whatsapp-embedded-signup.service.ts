@@ -1,8 +1,10 @@
+import { phoneNumberVariants } from '@/platform/common/utils/normalize-phone';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { Inject, Injectable } from '@nestjs/common';
 import { WhatsAppOnboardingSession } from '@tesseract/database';
 import {
   WhatsAppEmbeddedSignupLink,
+  WhatsAppOnboardingFailureReason,
   WhatsAppOnboardingSessionView,
   WhatsAppOnboardingType,
   YCloudOnboardingLocale,
@@ -19,6 +21,9 @@ import { YCloudPartnerClient } from '../ycloud/ycloud-partner.client';
  */
 const SESSION_MATCH_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+/** Motivos de fallo que sí se le dicen al cliente (ver `WhatsAppOnboardingFailureReason`). */
+const PUBLIC_FAILURE_REASONS: readonly WhatsAppOnboardingFailureReason[] = ['number-limit-reached'];
+
 export type ClaimWabaResult =
   | { ok: true; session: WhatsAppOnboardingSessionView }
   | { ok: false; reason: 'not-found' | 'already-claimed' };
@@ -29,7 +34,7 @@ export type WabaClaimResolution =
   /** Nadie la reclamó (todavía): el navegador puede no haber reportado aún, o es ajena al flujo. */
   | { kind: 'unclaimed' }
   /** Más de una sesión dice ser su dueña: no se le asigna a ninguna. */
-  | { kind: 'conflict'; sessionIds: string[] }
+  | { kind: 'conflict'; sessions: WhatsAppOnboardingSession[] }
   /** Quien abrió la sesión ya no está activo en la organización. */
   | { kind: 'inactive-user'; session: WhatsAppOnboardingSession };
 
@@ -95,15 +100,15 @@ export class WhatsappEmbeddedSignupService {
   }
 
   /**
-   * Registra la WABA que el SDK reportó al navegador (`onStatus` con `CONNECTED`). Idempotente
-   * con el mismo `wabaId`; una sesión que ya reclamó otra WABA no se reasigna. Una sesión ya
-   * cerrada se devuelve tal cual (el webhook pudo llegar después del reclamo y antes de este
-   * reintento del navegador).
+   * Registra la WABA y el número que el SDK reportó al navegador (`onStatus` con `CONNECTED`).
+   * Idempotente con el mismo `wabaId`; una sesión que ya reclamó otra WABA no se reasigna. Una
+   * sesión ya cerrada se devuelve tal cual (el webhook pudo llegar después del reclamo y antes de
+   * este reintento del navegador).
    */
   async claimWaba(
     organizationId: string,
     sessionId: string,
-    claim: { wabaId: string; phoneNumberId?: string },
+    claim: { wabaId: string; phoneNumberId: string },
   ): Promise<ClaimWabaResult> {
     const session = await this.prisma.whatsAppOnboardingSession.findFirst({
       where: { id: sessionId, organizationId },
@@ -126,7 +131,7 @@ export class WhatsappEmbeddedSignupService {
       where: { id: sessionId },
       data: {
         claimedWabaId: claim.wabaId,
-        claimedPhoneNumberId: claim.phoneNumberId ?? null,
+        claimedPhoneNumberId: claim.phoneNumberId,
         claimedAt: new Date(),
       },
     });
@@ -150,7 +155,7 @@ export class WhatsappEmbeddedSignupService {
 
     if (candidates.length === 0) return { kind: 'unclaimed' };
     if (candidates.length > 1) {
-      return { kind: 'conflict', sessionIds: candidates.map((candidate) => candidate.id) };
+      return { kind: 'conflict', sessions: candidates };
     }
 
     const session = candidates[0];
@@ -213,6 +218,35 @@ export class WhatsappEmbeddedSignupService {
     return configs > 0 || sessions > 0;
   }
 
+  /**
+   * Si la WABA ya es de esta organización: algún número suyo (vivo o borrado) ya está ligado a ella,
+   * una sesión de aquí ya la cerró, o alguno de los números que YCloud lista para ella ya está
+   * registrado aquí (clientes dados de alta a mano antes del Embedded Signup).
+   *
+   * Es la condición para que la reconciliación cierre un alta sin el webhook: sin ella, reclamar el
+   * id de una WABA ajena bastaría para quedarse con sus números (YCloud lista los de cualquier WABA
+   * de nuestra cuenta de partner, no solo los del cliente que acaba de vincular la suya).
+   */
+  async isWabaKnownToOrganization(
+    wabaId: string,
+    organizationId: string,
+    phoneNumbers: string[],
+  ): Promise<boolean> {
+    const variants = [...new Set(phoneNumbers.flatMap((number) => phoneNumberVariants(number)))];
+    const [byWaba, bySession, byPhone] = await Promise.all([
+      this.prisma.whatsAppConfig.count({ where: { wabaId, organizationId } }),
+      this.prisma.whatsAppOnboardingSession.count({
+        where: { wabaId, organizationId, status: 'CONNECTED' },
+      }),
+      variants.length > 0
+        ? this.prisma.whatsAppConfig.count({
+            where: { organizationId, phoneNumber: { in: variants } },
+          })
+        : Promise.resolve(0),
+    ]);
+    return byWaba > 0 || bySession > 0 || byPhone > 0;
+  }
+
   /** Cierra la sesión con lo que confirmó el webhook. Lanza si la base falla. */
   async completeSession(
     sessionId: string,
@@ -243,18 +277,49 @@ export class WhatsappEmbeddedSignupService {
     const session = await this.prisma.whatsAppOnboardingSession.findFirst({
       where: { id: sessionId, organizationId },
     });
-    return session ? toSessionView(session) : null;
+    if (!session) return null;
+    return toSessionView(session, await this.findAssignedWorkflow(session));
+  }
+
+  /**
+   * Si el número que se conectó vive en otro workflow de la organización (ya existía ahí y se
+   * reconectó sin moverlo), ese workflow.
+   */
+  private async findAssignedWorkflow(
+    session: WhatsAppOnboardingSession,
+  ): Promise<{ id: string; name: string } | null> {
+    const phoneNumber = session.linkedPhoneNumbers[0];
+    if (session.status !== 'CONNECTED' || !phoneNumber) return null;
+    const config = await this.prisma.whatsAppConfig.findFirst({
+      where: { organizationId: session.organizationId, phoneNumber, deletedAt: null },
+      select: { defaultWorkflow: { select: { id: true, name: true } } },
+    });
+    const workflow = config?.defaultWorkflow;
+    return workflow && workflow.id !== session.workflowId ? workflow : null;
   }
 }
 
-export function toSessionView(session: WhatsAppOnboardingSession): WhatsAppOnboardingSessionView {
+/**
+ * Lo que ve la UI de una sesión. El `error` interno no sale: solo los motivos que el cliente puede
+ * resolver (`PUBLIC_FAILURE_REASONS`).
+ */
+export function toSessionView(
+  session: WhatsAppOnboardingSession,
+  assignedWorkflow: { id: string; name: string } | null = null,
+): WhatsAppOnboardingSessionView {
+  const failureReason =
+    session.status === 'FAILED' &&
+    PUBLIC_FAILURE_REASONS.includes(session.error as WhatsAppOnboardingFailureReason)
+      ? (session.error as WhatsAppOnboardingFailureReason)
+      : null;
   return {
     id: session.id,
     onboardingType: session.onboardingType,
     status: session.status,
     wabaId: session.wabaId,
     linkedPhoneNumbers: session.linkedPhoneNumbers,
-    error: session.error,
+    failureReason,
+    assignedWorkflow,
     completedAt: session.completedAt?.toISOString() ?? null,
   };
 }

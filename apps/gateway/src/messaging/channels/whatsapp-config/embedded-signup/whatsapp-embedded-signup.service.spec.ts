@@ -10,8 +10,10 @@ describe('WhatsappEmbeddedSignupService', () => {
       findMany: jest.fn(),
       findFirst: jest.fn(),
       update: jest.fn(),
+      count: jest.fn(),
     },
     user: { findFirst: jest.fn() },
+    whatsAppConfig: { count: jest.fn(), findFirst: jest.fn() },
   };
   const ycloud = { createOnboardingLink: jest.fn() };
   const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
@@ -27,8 +29,8 @@ describe('WhatsappEmbeddedSignupService', () => {
     status: 'PENDING',
     claimedWabaId: null,
     wabaId: null,
-    linkedPhoneNumbers: [],
-    error: null,
+    linkedPhoneNumbers: [] as string[],
+    error: null as string | null,
     completedAt: null,
     ...overrides,
   });
@@ -123,7 +125,7 @@ describe('WhatsappEmbeddedSignupService', () => {
     it('una sesión de otra organización se contesta como inexistente', async () => {
       prisma.whatsAppOnboardingSession.findFirst.mockResolvedValue(null);
 
-      expect(await service.claimWaba('org-1', 's1', { wabaId: 'waba-1' })).toEqual({
+      expect(await service.claimWaba('org-1', 's1', { wabaId: 'waba-1', phoneNumberId: 'pn-1' })).toEqual({
         ok: false,
         reason: 'not-found',
       });
@@ -134,7 +136,7 @@ describe('WhatsappEmbeddedSignupService', () => {
         session({ claimedWabaId: 'waba-1' }),
       );
 
-      expect(await service.claimWaba('org-1', 's1', { wabaId: 'waba-2' })).toEqual({
+      expect(await service.claimWaba('org-1', 's1', { wabaId: 'waba-2', phoneNumberId: 'pn-1' })).toEqual({
         ok: false,
         reason: 'already-claimed',
       });
@@ -146,7 +148,7 @@ describe('WhatsappEmbeddedSignupService', () => {
         session({ claimedWabaId: 'waba-1' }),
       );
 
-      const result = await service.claimWaba('org-1', 's1', { wabaId: 'waba-1' });
+      const result = await service.claimWaba('org-1', 's1', { wabaId: 'waba-1', phoneNumberId: 'pn-1' });
 
       expect(result.ok).toBe(true);
       expect(prisma.whatsAppOnboardingSession.update).not.toHaveBeenCalled();
@@ -184,9 +186,9 @@ describe('WhatsappEmbeddedSignupService', () => {
         session({ id: 's2' }),
       ]);
 
-      expect(await service.resolveWabaClaim('waba-1')).toEqual({
+      expect(await service.resolveWabaClaim('waba-1')).toMatchObject({
         kind: 'conflict',
-        sessionIds: ['s1', 's2'],
+        sessions: [{ id: 's1' }, { id: 's2' }],
       });
       expect(prisma.user.findFirst).not.toHaveBeenCalled();
     });
@@ -196,6 +198,85 @@ describe('WhatsappEmbeddedSignupService', () => {
       prisma.user.findFirst.mockResolvedValue(null);
 
       expect(await service.resolveWabaClaim('waba-1')).toMatchObject({ kind: 'inactive-user' });
+    });
+  });
+
+  describe('isWabaKnownToOrganization', () => {
+    beforeEach(() => {
+      prisma.whatsAppConfig.count.mockResolvedValue(0);
+      prisma.whatsAppOnboardingSession.count.mockResolvedValue(0);
+    });
+
+    it('una WABA sin nada de esta organización no es suya', async () => {
+      expect(await service.isWabaKnownToOrganization('waba-1', 'org-1', ['+5215511111111'])).toBe(
+        false,
+      );
+    });
+
+    it('es suya si alguno de sus números ya está registrado aquí (alta manual previa)', async () => {
+      prisma.whatsAppConfig.count.mockImplementation(({ where }) =>
+        Promise.resolve(where.phoneNumber ? 1 : 0),
+      );
+
+      expect(await service.isWabaKnownToOrganization('waba-1', 'org-1', ['+5215511111111'])).toBe(
+        true,
+      );
+      expect(prisma.whatsAppConfig.count).toHaveBeenCalledWith({
+        where: { organizationId: 'org-1', phoneNumber: { in: expect.any(Array) } },
+      });
+    });
+
+    it('es suya si una sesión de aquí ya la cerró como CONNECTED', async () => {
+      prisma.whatsAppOnboardingSession.count.mockResolvedValue(1);
+
+      expect(await service.isWabaKnownToOrganization('waba-1', 'org-1', [])).toBe(true);
+    });
+  });
+
+  describe('vista de la sesión', () => {
+    it('no expone el motivo interno de un fallo', async () => {
+      prisma.whatsAppOnboardingSession.findFirst.mockResolvedValue(
+        session({ status: 'FAILED', error: 'phone-number-owned-by-another-organization' }),
+      );
+
+      const view = await service.getSession('org-1', 's1');
+
+      expect(view).toMatchObject({ status: 'FAILED', failureReason: null });
+      expect(view).not.toHaveProperty('error');
+    });
+
+    it('sí expone el tope de números, que el cliente puede resolver', async () => {
+      prisma.whatsAppOnboardingSession.findFirst.mockResolvedValue(
+        session({ status: 'FAILED', error: 'number-limit-reached' }),
+      );
+
+      expect(await service.getSession('org-1', 's1')).toMatchObject({
+        failureReason: 'number-limit-reached',
+      });
+    });
+
+    it('avisa si el número conectado vive en otro workflow', async () => {
+      prisma.whatsAppOnboardingSession.findFirst.mockResolvedValue(
+        session({ status: 'CONNECTED', linkedPhoneNumbers: ['+5215511111111'] }),
+      );
+      prisma.whatsAppConfig.findFirst.mockResolvedValue({
+        defaultWorkflow: { id: 'wf-otro', name: 'Ventas' },
+      });
+
+      expect(await service.getSession('org-1', 's1')).toMatchObject({
+        assignedWorkflow: { id: 'wf-otro', name: 'Ventas' },
+      });
+    });
+
+    it('no avisa si el número quedó en el workflow de la sesión', async () => {
+      prisma.whatsAppOnboardingSession.findFirst.mockResolvedValue(
+        session({ status: 'CONNECTED', linkedPhoneNumbers: ['+5215511111111'] }),
+      );
+      prisma.whatsAppConfig.findFirst.mockResolvedValue({
+        defaultWorkflow: { id: 'wf-1', name: 'Este' },
+      });
+
+      expect(await service.getSession('org-1', 's1')).toMatchObject({ assignedWorkflow: null });
     });
   });
 

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Database, KeyRound, Rows3, Users, Workflow, type LucideIcon } from 'lucide-react';
+import { Database, KeyRound, Phone, Rows3, Users, Workflow, type LucideIcon } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toIntlLocale } from '@/lib/intl-locale';
 import type { AdminOrganizationDetail } from '@/lib/api/endpoints/identity/organizations/organizations-admin-api';
@@ -198,6 +198,14 @@ export function UsageGrid({
       used: org.usage.datasetRows,
       max: limits.maxDatasetRows,
       custom: org.customMaxDatasetRows != null,
+    },
+    {
+      key: 'whatsappNumbers',
+      label: t('whatsappNumbers'),
+      icon: Phone,
+      used: org.usage.whatsappNumbers,
+      max: limits.maxWhatsappNumbers,
+      custom: org.customMaxWhatsappNumbers != null,
     },
   ];
 

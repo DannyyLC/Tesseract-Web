@@ -26,11 +26,13 @@ import {
 import { Response } from 'express';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
+import { ErrorCode } from '@/platform/common/exceptions/base/error-codes.enum';
 import { httpErrorDetail } from '@/platform/common/utils/error-message';
 import { ClaimOnboardingWabaDto } from '../../embedded-signup/dto/claim-onboarding-waba.dto';
 import { CreateEmbeddedSignupLinkDto } from '../../embedded-signup/dto/create-embedded-signup-link.dto';
 import { WhatsappEmbeddedSignupService } from '../../embedded-signup/whatsapp-embedded-signup.service';
 import { YCloudPartnerEventsService } from '../../embedded-signup/ycloud-partner-events.service';
+import { WhatsappConfigService } from '../../whatsapp-config.service';
 
 /**
  * Alta de números por Embedded Signup (YCloud Partner Direct Link, botón del SDK). La UI pide un
@@ -44,6 +46,7 @@ export class WhatsappEmbeddedSignupController {
     private readonly embeddedSignup: WhatsappEmbeddedSignupService,
     private readonly partnerEvents: YCloudPartnerEventsService,
     private readonly workflowsService: WorkflowsService,
+    private readonly whatsappConfigService: WhatsappConfigService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
   ) {}
 
@@ -68,6 +71,22 @@ export class WhatsappEmbeddedSignupController {
         .setData(null)
         .setMessage('Workflow not found in this organization');
       return res.status(HttpStatus.BAD_REQUEST).json(apiResponse.build());
+    }
+
+    // Tope de números del plan. Se vuelve a revisar al confirmar el alta (otra sesión pudo ocupar
+    // el lugar mientras tanto); aquí evita mandar al cliente a Meta para nada. Con el tope lleno
+    // todavía se deja pasar si hay números desconectados: reconectarlos no ocupa lugar, y si en la
+    // ventana elige uno nuevo, el alta falla con el mismo motivo al confirmarse.
+    const quota = await this.whatsappConfigService.getNumberQuota(currUser.organizationId);
+    if (quota.limit !== -1 && quota.used >= quota.limit && quota.disconnected === 0) {
+      apiResponse
+        .setStatusCode(HttpStatus.FORBIDDEN)
+        .setData(null)
+        .setMessage('WhatsApp number limit reached');
+      // Con código propio: el front no debe tomarlo por un "sin permiso" genérico.
+      return res
+        .status(HttpStatus.FORBIDDEN)
+        .json({ ...apiResponse.build(), errorCode: ErrorCode.WHATSAPP_NUMBER_LIMIT_REACHED });
     }
 
     try {
@@ -101,6 +120,7 @@ export class WhatsappEmbeddedSignupController {
    * webhook saber a qué sesión pertenece la vinculación (el `partnerCustomerId` es uno solo).
    */
   @Post('sessions/:id/claim')
+  @Audit('link', 'whatsapp-config/embedded-signup', { resourceIdParam: 'id' })
   @Roles(UserRole.OWNER, UserRole.ADMIN)
   async claimWaba(
     @CurrentUser() currUser: UserPayload,

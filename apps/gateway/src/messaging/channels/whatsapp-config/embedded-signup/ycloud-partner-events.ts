@@ -53,8 +53,9 @@ export type PartnerEventResult =
       action: 'linked';
       sessionId: string;
       wabaId: string;
-      linkedPhoneNumbers: string[];
-      skippedPhoneNumbers: string[];
+      phoneNumber: string;
+      /** Si el número ya existía (`reconnected`), se recuperó de un borrado o se creó. */
+      link: 'reconnected' | 'restored' | 'created';
     }
   | { received: true; action: 'unlinked'; wabaId: string; affectedConfigs: number }
   | { received: true; action: 'ignored'; reason: string }
