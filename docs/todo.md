@@ -106,3 +106,12 @@ bitácora guarda correo, nombre e IP de quien actúa) y en el contrato de encarg
   del mensaje y sus imágenes (los `caption`), y que la página los pegue al último mensaje local;
   el visor necesita el id real porque la URL es `/conversations/:id/messages/:msgId/images/:i`.
   Alternativa más corta: refrescar el detalle solo cuando ese evento diga que hubo imágenes.
+- **Ver en grande y descargar una imagen.** Pedido el 2026-12-07, para después de validar el envío
+  por WhatsApp. Un solo componente de visor: clic en la miniatura abre la imagen en grande (cierra
+  con X, clic afuera o Esc) con botón «Descargar». Va en el detalle de la conversación (fotos que
+  mandó el agente) y en el panel de la fila del catálogo: hoy la única forma de sacar una foto es
+  exportar el ZIP completo. La descarga la resuelve el gateway con un parámetro (p.ej.
+  `?download=1`) que cambia `Content-Disposition` a `attachment` con un nombre legible
+  (`imagenes-test2.jpg`; siempre JPEG por la recodificación); el atributo `download` de `<a>` no
+  sirve porque panel y API son orígenes distintos. Mismos permisos que ver la imagen. Si después se
+  aceptan archivos, reutilizan el botón de descarga sin visor.
