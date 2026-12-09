@@ -70,3 +70,35 @@ def test_status_failed_cuenta_como_fallido_con_su_error():
     assert result["sent"] == 0
     assert result["failed"] == 1
     assert "131026" in result["results"][0]["error"]
+
+
+def test_plantilla_named_manda_cada_valor_con_su_parameter_name():
+    config = {
+        **CONFIG,
+        "available_templates": {
+            TEMPLATE_ID: {
+                **CONFIG["available_templates"][TEMPLATE_ID],
+                "parameter_format": "NAMED",
+            }
+        },
+    }
+    tool = load_whatsapp_outbound_tools({}, config)[0]
+    with patch(
+        "tools.whatsapp_outbound.httpx.post",
+        return_value=fake_response({"id": "msg-1", "status": "accepted"}),
+    ) as post:
+        tool.invoke(
+            {"messages": [{"to": "+524490000001", "template_id": TEMPLATE_ID, "variables": {"body": BODY}}]}
+        )
+
+    body = next(c for c in post.call_args.kwargs["json"]["template"]["components"] if c["type"] == "body")
+    assert [(p["parameter_name"], p["text"]) for p in body["parameters"]] == list(
+        zip(["client_number", "tema_interes", "detalles"], BODY)
+    )
+
+
+def test_plantilla_posicional_no_manda_parameter_name():
+    _, post = send({"id": "msg-1", "status": "accepted"})
+
+    body = next(c for c in post.call_args.kwargs["json"]["template"]["components"] if c["type"] == "body")
+    assert all("parameter_name" not in p for p in body["parameters"])

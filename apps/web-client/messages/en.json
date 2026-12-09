@@ -2688,6 +2688,9 @@
       "metaAccessTokenLabel": "Access token",
       "createModalTitle": "New WhatsApp number",
       "phoneNumberLabel": "Phone number",
+      "wabaIdLabel": "WABA (WhatsApp Business Account ID)",
+      "wabaIdHint": "Optional. Needed to import the number's templates. Find it in WhatsApp Manager → Account settings.",
+      "wabaIdInvalid": "Must be the numeric WhatsApp Business Account ID.",
       "phoneInvalid": "Invalid format. Example: +52234567890",
       "displayNameLabel": "Display name (optional)",
       "displayNamePlaceholder": "E.g. WhatsApp Sales",
@@ -2874,7 +2877,27 @@
       "genericSaveError": "Could not save",
       "bodyLabel": "Template text",
       "bodyPlaceholder": "Hi {{1}}, did you get a chance to review {{2}}?",
-      "bodyHint": "Copy it exactly as approved in Meta, with {{1}}, {{2}}… Scheduled events need it: the agent reads it and it is what stays in the history."
+      "bodyHint": "Copy it exactly as approved in Meta, with {{1}}, {{2}}… Scheduled events need it: the agent reads it and it is what stays in the history.",
+      "importTitle": "Import from {source}",
+      "importHint": "Fetches the templates of WABA {wabaId}: creates new ones, updates existing ones and deactivates the ones that are gone.",
+      "importNeedsWaba": "This number has no WABA. Add it when editing the number to be able to import.",
+      "importButton": "Import from {source}",
+      "importDone": "Import finished: {total} templates in the WABA",
+      "importSummary": "{total} in the WABA · {created} new · {updated} updated · {deactivated} deactivated",
+      "importDeactivated": "Deactivated because they no longer exist in the WABA: {names}",
+      "importVariablesReset": "Their variables changed; review the names: {names}",
+      "importUnsupported": "Imported but cannot be sent yet: {names}",
+      "syncedAt": "Imported: {date}",
+      "importedFieldsHint": "Imported from the WABA: name, language and text come from Meta and are refreshed on the next import.",
+      "namedVariablesHint": "Template with named variables: the names come from Meta and are sent as-is.",
+      "unsupported": {
+        "header_media": "header with image, video or document",
+        "header_variables": "header with variables",
+        "button_variables": "button with a variable",
+        "button_type": "unsupported button type",
+        "component_type": "unsupported component (carousel, offer…)",
+        "authentication": "authentication template"
+      }
     },
     "OrganizationDetail": {
       "loading": "Loading organization",

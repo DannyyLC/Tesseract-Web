@@ -3,6 +3,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { WhatsappConfigAdminController } from './whatsapp-config.admin.controller';
 import { WhatsappConfigService } from '../../whatsapp-config.service';
 import { WorkflowsService } from '@/automation/workflows/workflows.service';
+import { WhatsappTemplateImportService } from '../../templates/whatsapp-template-import.service';
 
 describe('WhatsappConfigAdminController', () => {
   let controller: WhatsappConfigAdminController;
@@ -29,12 +30,17 @@ describe('WhatsappConfigAdminController', () => {
     getRoutingState: jest.fn(),
   };
 
+  const mockTemplateImportService = {
+    importTemplates: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [WhatsappConfigAdminController],
       providers: [
         { provide: WhatsappConfigService, useValue: mockWhatsappConfigService },
         { provide: WorkflowsService, useValue: mockWorkflowsService },
+        { provide: WhatsappTemplateImportService, useValue: mockTemplateImportService },
       ],
     }).compile();
 
@@ -43,7 +49,41 @@ describe('WhatsappConfigAdminController', () => {
     mockWhatsappConfigService.findDeletedInOrganization.mockResolvedValue(null);
   });
 
+  describe('importTemplates', () => {
+    it('importa las plantillas de un número de esta organización', async () => {
+      mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue({ id: 'c-1', organizationId: 'org-1' });
+      mockTemplateImportService.importTemplates.mockResolvedValue({ total: 2 });
+
+      const res = await controller.importTemplates('org-1', 'c-1');
+
+      expect(mockTemplateImportService.importTemplates).toHaveBeenCalledWith('c-1');
+      expect(res.data).toEqual({ total: 2 });
+    });
+
+    it('no importa en un número de otra organización', async () => {
+      mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue({ id: 'c-1', organizationId: 'org-2' });
+
+      await expect(controller.importTemplates('org-1', 'c-1')).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockTemplateImportService.importTemplates).not.toHaveBeenCalled();
+    });
+  });
+
   describe('create', () => {
+    it('guarda el wabaId capturado y lo devuelve', async () => {
+      mockWhatsappConfigService.getWhatsappConfigByPhoneNumber.mockResolvedValue(null);
+      mockWorkflowsService.getRoutingState.mockResolvedValue({ isActive: true });
+      mockWhatsappConfigService.createRecordAndgenerateWebhookSecret.mockResolvedValue({ id: 'c-1', wabaId: null });
+
+      const res = await controller.create('org-1', {
+        phoneNumber: '+1',
+        workflowId: 'wf-1',
+        wabaId: '123456789',
+      });
+
+      expect(mockWhatsappConfigService.updateConfig).toHaveBeenCalledWith('c-1', { wabaId: '123456789' });
+      expect(res.data).toMatchObject({ id: 'c-1', wabaId: '123456789' });
+    });
+
     it('crea el número cuando el workflow es de esta organización', async () => {
       mockWhatsappConfigService.getWhatsappConfigByPhoneNumber.mockResolvedValue(null);
       mockWorkflowsService.getRoutingState.mockResolvedValue({ isActive: true });

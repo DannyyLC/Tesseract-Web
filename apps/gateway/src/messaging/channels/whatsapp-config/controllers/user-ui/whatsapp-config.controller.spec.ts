@@ -856,8 +856,7 @@ describe('WhatsappConfigController · gestión', () => {
     expect(service.sendTemplateMessage).toHaveBeenCalledWith(
       ownConfig.phoneNumber,
       '5215500000000',
-      'promo',
-      'es_MX',
+      expect.objectContaining({ name: 'promo', language: 'es_MX' }),
       undefined,
     );
   });

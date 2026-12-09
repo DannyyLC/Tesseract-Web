@@ -1,6 +1,11 @@
 import { unwrapData } from '@/lib/api/unwrap-data';
 import ApiRequestManager from '@/lib/api/api-request-manager';
-import type { ApiResponse, WhatsAppConfig, WhatsAppTemplate } from '@tesseract/types';
+import type {
+  ApiResponse,
+  WhatsAppConfig,
+  WhatsAppTemplate,
+  WhatsAppTemplateImportSummary,
+} from '@tesseract/types';
 
 export type WhatsappProvider = 'ycloud' | 'meta';
 
@@ -12,6 +17,8 @@ export interface CreateWhatsappConfigAdminInput {
   description?: string;
   /** Ausente = ycloud. Con `meta` los tres campos siguientes son obligatorios. */
   provider?: WhatsappProvider;
+  /** WABA del número. Opcional; sin él no se pueden importar sus plantillas. */
+  wabaId?: string;
   phoneNumberId?: string;
   appSecret?: string;
   accessToken?: string;
@@ -24,6 +31,8 @@ export interface UpdateWhatsappConfigAdminInput {
   description?: string;
   /** Tri-estado: ausente no toca, `null` desasigna, string reasigna. */
   workflowId?: string | null;
+  /** Tri-estado igual que `workflowId`: `null` lo borra. */
+  wabaId?: string | null;
   /**
    * Solo para números de Meta, y parciales: lo ausente se conserva. El backend nunca devuelve
    * los secretos, así que "no mandar" es la forma de dejar el valor actual.
@@ -125,6 +134,18 @@ class WhatsappConfigAdminApi {
       `${this.base(organizationId)}/${configId}/templates`,
     );
     return result.data.data ?? [];
+  }
+
+  /** Trae las plantillas de la WABA del número (Meta o YCloud) y las guarda. */
+  async importTemplates(
+    organizationId: string,
+    configId: string,
+  ): Promise<WhatsAppTemplateImportSummary> {
+    const result = await this.apiRequestManager.post<ApiResponse<WhatsAppTemplateImportSummary>>(
+      `${this.base(organizationId)}/${configId}/templates/import`,
+      {},
+    );
+    return unwrapData(result);
   }
 
   async createTemplate(

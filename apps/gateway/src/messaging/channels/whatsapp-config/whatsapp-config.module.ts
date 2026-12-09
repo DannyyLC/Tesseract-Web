@@ -25,6 +25,8 @@ import { WhatsappEmbeddedSignupService } from './embedded-signup/whatsapp-embedd
 import { YCloudPartnerEventsService } from './embedded-signup/ycloud-partner-events.service';
 import { WhatsappEmbeddedSignupController } from './controllers/user-ui/whatsapp-embedded-signup.controller';
 import { YCloudPartnerWebhookController } from './controllers/webhooks/ycloud-partner-webhook.controller';
+import { MetaGraphClient } from './meta/meta-graph.client';
+import { WhatsappTemplateImportService } from './templates/whatsapp-template-import.service';
 
 @Module({
   // `ToolsModule` va por `SecretFieldsCipher`: las credenciales de `sessionData` se guardan cifradas con KMS.
@@ -41,6 +43,8 @@ import { YCloudPartnerWebhookController } from './controllers/webhooks/ycloud-pa
     YCloudPartnerClient,
     WhatsappEmbeddedSignupService,
     YCloudPartnerEventsService,
+    MetaGraphClient,
+    WhatsappTemplateImportService,
   ],
   // `WhatsappEmbeddedSignupController` va antes que `WhatsappConfigController`: sus rutas
   // (`embedded-signup/...`) son más específicas que los `:id` de este último.

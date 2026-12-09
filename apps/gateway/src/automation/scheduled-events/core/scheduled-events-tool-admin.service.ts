@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { ToolConnectionStatus } from '@tesseract/database';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { SCHEDULED_EVENTS_TOOL_NAME } from './scheduled-events.constants';
+import { SENDABLE_TEMPLATE_WHERE } from '@/messaging/channels/whatsapp-config/templates/template-sendability';
 
 /**
  * Alta de la tool `scheduled_events` en un workflow y su plantilla por canal. Es trabajo del super
@@ -32,6 +33,7 @@ export class ScheduledEventsToolAdminService {
     const templates = await this.prisma.whatsAppTemplate.findMany({
       where: {
         isActive: true,
+        ...SENDABLE_TEMPLATE_WHERE,
         whatsAppConfig: {
           organizationId,
           deletedAt: null,
@@ -143,6 +145,7 @@ export class ScheduledEventsToolAdminService {
         where: {
           id: templates.whatsapp,
           isActive: true,
+          ...SENDABLE_TEMPLATE_WHERE,
           whatsAppConfig: {
             organizationId,
             deletedAt: null,
@@ -155,7 +158,7 @@ export class ScheduledEventsToolAdminService {
 
       if (!template) {
         throw new BadRequestException(
-          'La plantilla no existe, está inactiva o no es de un número de WhatsApp de este workflow',
+          'La plantilla no existe, está inactiva, no está aprobada en Meta o no es de un número de WhatsApp de este workflow',
         );
       }
       if (!template.body) {

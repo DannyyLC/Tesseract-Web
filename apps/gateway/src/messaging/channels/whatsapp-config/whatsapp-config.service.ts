@@ -36,6 +36,12 @@ import {
   whatsappSessionContext,
 } from './whatsapp-session-data';
 import { WhatsAppInboundEvent } from './dto';
+import {
+  SendableTemplate,
+  TemplateNotSendableError,
+  templateBodyVariableNames,
+  templateNotSendableReason,
+} from './templates/template-sendability';
 import { toText } from '@/platform/common/utils/to-text';
 import { httpErrorDetail } from '@/platform/common/utils/error-message';
 
@@ -365,6 +371,8 @@ export class WhatsappConfigService {
       workflowId?: string | null;
       isDefaultForOutbound?: boolean;
       phoneNumber?: string;
+      /** `null` lo borra. Lo fija el super admin para poder importar plantillas. */
+      wabaId?: string | null;
       /** Parcial: se mezcla con lo ya guardado. Ver `mergeSessionData`. */
       sessionData?: Partial<MetaSessionData>;
     },
@@ -372,6 +380,7 @@ export class WhatsappConfigService {
     try {
       const data: {
         phoneNumber?: string;
+        wabaId?: string | null;
         sessionData?: JsonObject;
         displayName?: string | null;
         description?: string | null;
@@ -382,6 +391,10 @@ export class WhatsappConfigService {
       if (fields.phoneNumber !== undefined) {
         // Canónico, nunca una variante: es el remitente que sale hacia el proveedor.
         data.phoneNumber = normalizePhone(fields.phoneNumber) ?? fields.phoneNumber;
+      }
+
+      if (fields.wabaId !== undefined) {
+        data.wabaId = fields.wabaId?.trim() || null;
       }
 
       if (fields.sessionData && Object.keys(fields.sessionData).length > 0) {
@@ -651,21 +664,32 @@ export class WhatsappConfigService {
   }
 
   /**
-   * Sends a pre-approved WhatsApp template message.
+   * Envía una plantilla aprobada.
    *
-   * @param variables - Map of component type to ordered array of values.
-   *   Example: { body: ['Juan', 'mañana a las 10 AM'], header: ['Recordatorio'] }
-   *   Each array position corresponds to {{1}}, {{2}}, etc. in the template.
+   * @param variables Valores por componente, en el orden de las variables de la plantilla.
+   *   Ejemplo: `{ body: ['Juan', 'mañana a las 10 AM'] }`. En una plantilla `NAMED` cada valor
+   *   viaja con el nombre de la variable que ocupa su posición en `template.variables.body`.
+   * @throws TemplateNotSendableError si la plantilla no está aprobada o el envío no sabe armarla:
+   *   se corta aquí, con un motivo claro, en vez de esperar el rechazo del proveedor.
    */
   async sendTemplateMessage(
     from: string,
     to: string,
-    templateName: string,
-    language: string,
+    template: SendableTemplate,
     variables: WBTemplateVariables,
   ): Promise<void> {
+    const reason = templateNotSendableReason(template);
+    if (reason) throw new TemplateNotSendableError(reason);
+
     const { transporter, sender } = await this.resolveTransporter(from);
-    await transporter.sendTemplate(sender, to, { name: templateName, language, variables });
+    await transporter.sendTemplate(sender, to, {
+      name: template.name,
+      language: template.language,
+      variables,
+      ...(template.parameterFormat === 'NAMED' && {
+        bodyParameterNames: templateBodyVariableNames(template),
+      }),
+    });
   }
 
   /** El proveedor sale de la config del número remitente (`WhatsAppConfig.provider`). */

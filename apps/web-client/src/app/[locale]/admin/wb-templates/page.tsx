@@ -160,6 +160,8 @@ export default function AdminWbTemplatesPage() {
           organizationId={organizationId}
           configId={templatesTarget.id}
           configLabel={templatesTarget.displayName || templatesTarget.phoneNumber}
+          provider={templatesTarget.provider}
+          wabaId={templatesTarget.wabaId}
         />
       )}
     </div>

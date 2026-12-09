@@ -163,6 +163,26 @@ describe('WhatsApp transporters', () => {
       );
     });
 
+    it('plantilla NAMED: cada valor del cuerpo viaja con su parameter_name', async () => {
+      await transporter.sendTemplate(sender, '+525522222222', {
+        name: 'seguimiento',
+        language: 'es_MX',
+        variables: { body: ['Carlos', 'el stand'] },
+        bodyParameterNames: ['nombre', 'producto'],
+      });
+
+      const [, body] = mockHttpService.post.mock.calls[0];
+      expect(body.template.components).toEqual([
+        {
+          type: 'body',
+          parameters: [
+            { type: 'text', parameter_name: 'nombre', text: 'Carlos' },
+            { type: 'text', parameter_name: 'producto', text: 'el stand' },
+          ],
+        },
+      ]);
+    });
+
     it('falla con un error claro si la config no tiene phoneNumberId', async () => {
       await expect(
         transporter.sendTxtMessage({ ...sender, sessionData: null }, '+525522222222', 'hola'),

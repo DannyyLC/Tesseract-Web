@@ -17,6 +17,7 @@ import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { WhatsappConfigService } from '../../whatsapp-config.service';
+import { WhatsappTemplateImportService } from '../../templates/whatsapp-template-import.service';
 import { toPublicConfig } from '../../whatsapp-config.presenter';
 import {
   CreateAdminConfigDto,
@@ -43,6 +44,7 @@ export class WhatsappConfigAdminController {
   constructor(
     private readonly whatsappConfigService: WhatsappConfigService,
     private readonly workflowsService: WorkflowsService,
+    private readonly templateImportService: WhatsappTemplateImportService,
   ) {}
 
   /** Valida que un workflowId, si viene, sea de esta misma organización. */
@@ -99,14 +101,18 @@ export class WhatsappConfigAdminController {
         provider: dto.provider === 'meta' ? 'meta' : 'ycloud',
         presentation: { displayName: dto.displayName, description: dto.description },
       });
-      if (dto.provider === 'meta') {
+      if (dto.provider === 'meta' || dto.wabaId) {
         await this.whatsappConfigService.updateConfig(restored.id, {
-          sessionData: {
-            phoneNumberId: dto.phoneNumberId!,
-            appSecret: dto.appSecret!,
-            accessToken: dto.accessToken!,
-          },
+          ...(dto.wabaId && { wabaId: dto.wabaId }),
+          ...(dto.provider === 'meta' && {
+            sessionData: {
+              phoneNumberId: dto.phoneNumberId!,
+              appSecret: dto.appSecret!,
+              accessToken: dto.accessToken!,
+            },
+          }),
         });
+        if (dto.wabaId) restored.wabaId = dto.wabaId;
       }
       return new ApiResponseBuilder().setData(toPublicConfig(restored)).build();
     }
@@ -132,12 +138,18 @@ export class WhatsappConfigAdminController {
     if (!record) {
       throw new BadRequestException('Failed to create WhatsApp config');
     }
+    if (dto.wabaId) {
+      await this.whatsappConfigService.updateConfig(record.id, { wabaId: dto.wabaId });
+      record.wabaId = dto.wabaId;
+    }
     return new ApiResponseBuilder().setData(toPublicConfig(record)).build();
   }
 
   @Patch(':configId')
   @Audit('update', 'organizations/whatsapp', { resourceIdParam: 'configId' })
-  @ApiOperation({ summary: 'Editar teléfono, nombre/descripción o reasignar el workflow por defecto' })
+  @ApiOperation({
+    summary: 'Editar teléfono, nombre/descripción, WABA o credenciales, o reasignar el workflow',
+  })
   async update(
     @Param('id') organizationId: string,
     @Param('configId') configId: string,
@@ -225,6 +237,22 @@ export class WhatsappConfigAdminController {
     return new ApiResponseBuilder().setData(templates).build();
   }
 
+  /**
+   * Trae las plantillas de la WABA del número (Meta o YCloud, según su proveedor) y las guarda.
+   * Ruta más específica que `:configId/templates`, pero con verbo distinto: no chocan.
+   */
+  @Post(':configId/templates/import')
+  @Audit('import', 'organizations/whatsapp/templates', { resourceIdParam: 'configId' })
+  @ApiOperation({ summary: 'Importar las plantillas de la WABA del número' })
+  async importTemplates(
+    @Param('id') organizationId: string,
+    @Param('configId') configId: string,
+  ): Promise<ApiResponse> {
+    await this.getOwnedConfigOrThrow(organizationId, configId);
+    const summary = await this.templateImportService.importTemplates(configId);
+    return new ApiResponseBuilder().setData(summary).build();
+  }
+
   @Post(':configId/templates')
   @Audit('create', 'organizations/whatsapp/templates', { resourceIdParam: 'configId' })
   @ApiOperation({ summary: 'Crear un template en un número' })
@@ -239,6 +267,7 @@ export class WhatsappConfigAdminController {
   }
 
   @Patch('templates/:templateId')
+  @Audit('update', 'organizations/whatsapp/templates', { resourceIdParam: 'templateId' })
   @ApiOperation({ summary: 'Editar un template' })
   async updateTemplate(
     @Param('id') organizationId: string,
@@ -251,6 +280,7 @@ export class WhatsappConfigAdminController {
   }
 
   @Delete('templates/:templateId')
+  @Audit('delete', 'organizations/whatsapp/templates', { resourceIdParam: 'templateId' })
   @ApiOperation({ summary: 'Borrar un template' })
   async deleteTemplate(
     @Param('id') organizationId: string,

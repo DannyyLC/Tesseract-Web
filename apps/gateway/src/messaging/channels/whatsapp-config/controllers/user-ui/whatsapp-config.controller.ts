@@ -46,6 +46,7 @@ import { Logger } from 'winston';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { WhatsappConfigService } from '../../whatsapp-config.service';
+import { TemplateNotSendableError } from '../../templates/template-sendability';
 import {
   WHATSAPP_WINDOW_SECONDS,
   WhatsAppBufferedEvent,
@@ -806,13 +807,23 @@ export class WhatsappConfigController {
       return this.configNotFound(res);
     }
 
-    await this.whatsappConfigService.sendTemplateMessage(
-      config.phoneNumber,
-      body.to,
-      template.name,
-      template.language,
-      body.variables,
-    );
+    try {
+      await this.whatsappConfigService.sendTemplateMessage(
+        config.phoneNumber,
+        body.to,
+        template,
+        body.variables,
+      );
+    } catch (error) {
+      if (error instanceof TemplateNotSendableError) {
+        const rejected = new ApiResponseBuilder<boolean>()
+          .setStatusCode(HttpStatus.BAD_REQUEST)
+          .setData(false)
+          .setMessage(error.message);
+        return res.status(HttpStatus.BAD_REQUEST).json(rejected.build());
+      }
+      throw error;
+    }
 
     const apiResponse = new ApiResponseBuilder<boolean>();
     apiResponse.setStatusCode(HttpStatus.OK).setData(true).setMessage('Template message sent');

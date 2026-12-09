@@ -69,9 +69,15 @@ class BulkWhatsAppInput(BaseModel):
 
 # ─── HTTP helpers ─────────────────────────────────────────────────────────────
 
-def _build_template_components(variables: dict) -> list[dict]:
+def _build_template_components(
+    variables: dict, body_param_names: list[str] | None = None
+) -> list[dict]:
     """Común a ambos proveedores: YCloud replica el formato de componentes de la
-    Cloud API de Meta."""
+    Cloud API de Meta.
+
+    body_param_names: solo plantillas NAMED ({{nombre}}). El nombre de cada valor del
+    cuerpo, en el mismo orden; Meta exige `parameter_name` en cada parámetro de esas
+    plantillas y rechaza el mensaje sin él."""
     components: list[dict] = []
 
     header_vars: list[str] = variables.get("header", [])
@@ -85,10 +91,13 @@ def _build_template_components(variables: dict) -> list[dict]:
         })
 
     if body_vars:
-        components.append({
-            "type": "body",
-            "parameters": [{"type": "text", "text": str(v) if v is not None else "No Disponible" } for v in body_vars],
-        })
+        parameters = []
+        for index, value in enumerate(body_vars):
+            parameter = {"type": "text", "text": str(value) if value is not None else "No Disponible"}
+            if body_param_names and index < len(body_param_names):
+                parameter["parameter_name"] = body_param_names[index]
+            parameters.append(parameter)
+        components.append({"type": "body", "parameters": parameters})
 
     for idx, payload_value in enumerate(button_vars):
         components.append({
@@ -101,6 +110,14 @@ def _build_template_components(variables: dict) -> list[dict]:
     return components
 
 
+def _named_body_params(tpl: dict) -> list[str] | None:
+    """Los nombres de las variables del cuerpo si la plantilla es NAMED; si no, None."""
+    if tpl.get("parameter_format") != "NAMED":
+        return None
+    body = (tpl.get("variables") or {}).get("body") or []
+    return [str(name) for name in body]
+
+
 def _build_template_payload(
     provider: str,
     from_number: str,
@@ -108,8 +125,9 @@ def _build_template_payload(
     template_name: str,
     language: str,
     variables: dict,
+    body_param_names: list[str] | None = None,
 ) -> dict:
-    components = _build_template_components(variables)
+    components = _build_template_components(variables, body_param_names)
 
     # El payload trae el número destino y los `components`, o sea las variables de la
     # plantilla: nombres, montos, lo que lleve el template. Eso es dato del cliente y no
@@ -223,7 +241,10 @@ def load_whatsapp_outbound_tools(
         api_key              str  — YCloud API key (provider == "ycloud")
         phone_number_id      str  — Meta phone_number_id (provider == "meta")
         access_token         str  — Meta access token (provider == "meta")
-        available_templates  dict — {template_uuid: {name, language, variables}}
+        available_templates  dict — {template_uuid: {name, language, variables,
+                                    parameter_format}}. Con parameter_format
+                                    "NAMED", variables.body son los nombres que
+                                    viajan como parameter_name.
         auto_fill_variables  dict — opcional: {nombre_variable: valor}. Si una
                                     plantilla declara una variable con ese nombre,
                                     el valor se inserta en su posición declarada
@@ -292,6 +313,7 @@ def load_whatsapp_outbound_tools(
                 template_name=tpl["name"],
                 language=tpl["language"],
                 variables=msg.variables,
+                body_param_names=_named_body_params(tpl),
             )
 
             result = _send_single_message(

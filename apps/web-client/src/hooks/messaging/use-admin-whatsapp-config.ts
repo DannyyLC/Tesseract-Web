@@ -87,5 +87,10 @@ export function useAdminWhatsappTemplateMutations(organizationId: string, config
     onSuccess: invalidate,
   });
 
-  return { createTemplate, updateTemplate, deleteTemplate };
+  const importTemplates = useMutation({
+    mutationFn: async () => api().importTemplates(organizationId, configId),
+    onSuccess: invalidate,
+  });
+
+  return { createTemplate, updateTemplate, deleteTemplate, importTemplates };
 }

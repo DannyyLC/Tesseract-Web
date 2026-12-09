@@ -41,6 +41,11 @@ export interface WBTemplate {
   name: string;
   language: string;
   variables: WBTemplateVariables;
+  /**
+   * Solo plantillas `NAMED` (`{{nombre}}`): el nombre de cada variable del cuerpo, en el mismo
+   * orden que `variables.body`. Meta exige `parameter_name` en cada parámetro de esas plantillas.
+   */
+  bodyParameterNames?: string[];
 }
 
 export interface WBFile {

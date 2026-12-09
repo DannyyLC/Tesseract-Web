@@ -1736,8 +1736,9 @@ model WhatsAppConfig {
   isDefaultForOutbound Boolean @default(false)
 
   /// WhatsApp Business Account al que pertenece el número. Lo llena el alta por Embedded Signup
-  /// (webhook `whatsapp.business_account.updated`); NULL en los números dados de alta a mano.
-  /// Es la llave con la que un evento de la WABA (p. ej. `PARTNER_REMOVED`) encuentra sus números.
+  /// (webhook `whatsapp.business_account.updated`) o un super admin a mano (números dados de alta
+  /// a mano). Es la llave con la que un evento de la WABA (p. ej. `PARTNER_REMOVED`) encuentra sus
+  /// números y con la que se importan sus plantillas.
   wabaId String?
 
   @@index([phoneNumber])
@@ -1835,9 +1836,28 @@ model WhatsAppTemplate {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Lo que trae la importación desde la WABA (Meta o YCloud). NULL en una plantilla capturada a
+  // mano que nunca se ha importado. Son texto y no enums: Meta agrega estados y categorías.
+  /// Id de la plantilla en Meta.
+  externalId        String?
+  /// `APPROVED`, `PENDING`, `REJECTED`, `PAUSED`, `DISABLED`… Solo `APPROVED` se puede enviar.
+  status            String?
+  /// `MARKETING`, `UTILITY` o `AUTHENTICATION`.
+  category          String?
+  /// `POSITIONAL` ({{1}}) o `NAMED` ({{nombre}}). En `NAMED` cada parámetro viaja con su
+  /// `parameter_name`, que es el nombre guardado en `variables`.
+  parameterFormat   String?
+  /// Por qué no se puede enviar con lo que hoy sabe armar el envío (header con imagen, botón con
+  /// variable, carrusel…). NULL = se puede enviar.
+  unsupportedReason String?
+  /// Última importación.
+  syncedAt          DateTime?
+
   whatsAppConfigId String
   whatsAppConfig   WhatsAppConfig @relation(fields: [whatsAppConfigId], references: [id], onDelete: Cascade)
 
+  // Llave de la importación: en Meta una plantilla es única por WABA, nombre e idioma.
+  @@unique([whatsAppConfigId, name, language])
   @@index([whatsAppConfigId])
   @@map("whatsapp_templates")
 }

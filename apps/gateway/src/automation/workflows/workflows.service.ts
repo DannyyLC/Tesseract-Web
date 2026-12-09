@@ -99,6 +99,7 @@ import {
   resolveAssistantOutput,
 } from '@/messaging/interactive-options/interactive-options';
 import { WorkflowConfigValidator } from './workflow-config.validator';
+import { SENDABLE_TEMPLATE_WHERE } from '@/messaging/channels/whatsapp-config/templates/template-sendability';
 
 /**
  * Variables reservadas de la plataforma. Un workflow las deja en sus variables
@@ -2283,7 +2284,7 @@ export class WorkflowsService {
               deletedAt: null,
               approvedAt: { not: null },
             },
-            include: { templates: { where: { isActive: true } } },
+            include: { templates: { where: { isActive: true, ...SENDABLE_TEMPLATE_WHERE } } },
           });
 
           if (wac) {
@@ -2293,6 +2294,8 @@ export class WorkflowsService {
                 name: tpl.name,
                 language: tpl.language,
                 variables: tpl.variables,
+                // `NAMED`: la tool manda cada valor con el nombre de su variable (`parameter_name`).
+                parameter_format: tpl.parameterFormat ?? 'POSITIONAL',
               };
             }
             // Meta no manda su credencial por env var global como YCloud: vive por número

@@ -2688,6 +2688,9 @@
       "metaAccessTokenLabel": "Access token",
       "createModalTitle": "Nuevo número de WhatsApp",
       "phoneNumberLabel": "Número de teléfono",
+      "wabaIdLabel": "WABA (WhatsApp Business Account ID)",
+      "wabaIdHint": "Opcional. Hace falta para importar las plantillas del número. Está en WhatsApp Manager → Configuración de la cuenta.",
+      "wabaIdInvalid": "Debe ser el ID numérico de la cuenta de WhatsApp Business.",
       "phoneInvalid": "Formato inválido. Ejemplo: +52234567890",
       "displayNameLabel": "Nombre para mostrar (opcional)",
       "displayNamePlaceholder": "Ej. WhatsApp Ventas",
@@ -2874,7 +2877,27 @@
       "genericSaveError": "No se pudo guardar",
       "bodyLabel": "Texto de la plantilla",
       "bodyPlaceholder": "Hola {{1}}, ¿pudo revisar la información de {{2}}?",
-      "bodyHint": "Cópialo tal como está aprobado en Meta, con {{1}}, {{2}}… Lo necesitan los eventos programados: el agente lo lee y es lo que queda en el historial."
+      "bodyHint": "Cópialo tal como está aprobado en Meta, con {{1}}, {{2}}… Lo necesitan los eventos programados: el agente lo lee y es lo que queda en el historial.",
+      "importTitle": "Importar desde {source}",
+      "importHint": "Trae las plantillas de la WABA {wabaId}: crea las nuevas, actualiza las existentes y desactiva las que ya no están.",
+      "importNeedsWaba": "Este número no tiene WABA. Captúrala en la edición del número para poder importar.",
+      "importButton": "Importar desde {source}",
+      "importDone": "Importación lista: {total} plantillas en la WABA",
+      "importSummary": "{total} en la WABA · {created} nuevas · {updated} actualizadas · {deactivated} desactivadas",
+      "importDeactivated": "Desactivadas porque ya no existen en la WABA: {names}",
+      "importVariablesReset": "Cambiaron sus variables; revisa los nombres: {names}",
+      "importUnsupported": "Importadas pero no se pueden enviar todavía: {names}",
+      "syncedAt": "Importada: {date}",
+      "importedFieldsHint": "Importada desde la WABA: nombre, idioma y texto vienen de Meta y se actualizan al volver a importar.",
+      "namedVariablesHint": "Plantilla con variables por nombre: los nombres son los de Meta y viajan así al enviar.",
+      "unsupported": {
+        "header_media": "header con imagen, video o documento",
+        "header_variables": "header con variables",
+        "button_variables": "botón con variable",
+        "button_type": "tipo de botón no soportado",
+        "component_type": "componente no soportado (carrusel, oferta…)",
+        "authentication": "plantilla de autenticación"
+      }
     },
     "OrganizationDetail": {
       "loading": "Cargando organización",

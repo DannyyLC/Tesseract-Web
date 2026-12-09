@@ -59,6 +59,15 @@ describe('helpers de plantilla', () => {
     expect(renderTemplateBody(null, ['x'])).toBeNull();
   });
 
+  it('renderTemplateBody llena {{nombre}} por la posición del nombre en los campos', () => {
+    expect(
+      renderTemplateBody('Hola {{nombre}}, ¿pudo revisar {{ producto }}?', ['Carlos', 'el stand'], [
+        'nombre',
+        'producto',
+      ]),
+    ).toBe('Hola Carlos, ¿pudo revisar el stand?');
+  });
+
   it('templateBodyFields lee los nombres del cuerpo', () => {
     expect(templateBodyFields({ variables: { body: ['nombre', 'producto'] } } as any)).toEqual([
       'nombre',
@@ -257,8 +266,7 @@ describe('ScheduledEventAgentTurnService', () => {
     expect(whatsapp.sendTemplateMessage).toHaveBeenCalledWith(
       '5218100000000',
       '5215511111111',
-      'seguimiento_rgm',
-      'es_MX',
+      expect.objectContaining({ name: 'seguimiento_rgm', language: 'es_MX' }),
       { body: ['Carlos', 'el stand de tiro'] },
     );
     expect(conversations.addMessage).toHaveBeenCalledWith(
