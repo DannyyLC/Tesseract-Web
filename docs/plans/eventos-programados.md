@@ -496,36 +496,50 @@ importado.
 
 ## RGM (primer cliente)
 
-Su agente tiene la tool de eventos. El calendario va **en su prompt**, no en el sistema:
+Su agente tiene la tool de eventos. El calendario va **en su prompt**, no en el sistema. Reglas
+confirmadas por el usuario el 2026-12-04:
 
-| Seguimiento | Cuándo | Ventana | Qué se manda |
-|---|---|---|---|
-| 1 | 3 h después del último mensaje (RGM acepta de 2 a 5) | Abierta | Texto libre |
-| 2 | Al día siguiente | Cerrada | Plantilla |
-| 3 | A la semana | Cerrada | Plantilla |
-| 4 | Al mes | Cerrada | Plantilla |
-| 5 | Otro mes después | Cerrada | Plantilla |
-| Fin | Sin respuesta en ~2 meses | — | No programa más |
+| Paso | Cuándo | Ventana | Qué se manda | Nota del evento |
+|---|---|---|---|---|
+| 1 | 3 h después del último mensaje del cliente | Abierta | Texto libre | `seguimiento 1 de 5 (3 h)` |
+| 2 | 20 h 55 min después del paso 1 | Abierta | Texto libre | `seguimiento 2 de 5 (1 día)` |
+| 3 | 1 semana después del paso 2 | Cerrada | Plantilla | `seguimiento 3 de 5 (1 semana)` |
+| 4 | 30 días después del paso 3 | Cerrada | Plantilla | `seguimiento 4 de 5 (1 mes)` |
+| 5 | 30 días después del paso 4 | Cerrada | Plantilla | `seguimiento 5 de 5 (último)` |
+| Fin | Tras el paso 5 | — | — | No programa más |
+
+**El paso 2 cae 5 minutos antes de que cierre la ventana** para salir como mensaje normal y no
+como plantilla. El paso 1 sale a más tardar 3 h después del último mensaje del cliente, así que
+20 h 55 min después de él siempre queda dentro de las 24 h. Si por un retraso la ventana ya cerró,
+el ejecutor lo manda en modo plantilla: se cobra, pero no se pierde.
+
+**Cada seguimiento agenda el siguiente.** Al despertar por un evento, el agente lee la nota para
+saber en qué paso va; si manda el mensaje, programa el paso siguiente con su nota. La nota dice el
+paso y, en pocas palabras, en qué quedó la conversación (línea, qué faltaba).
+
+**Solo la falta de respuesta hace avanzar el calendario.** Siempre que el cliente escribe, el
+seguimiento vuelve al paso 1 (3 h), sin importar en qué paso iba. Para no llamar a la tool en cada
+mensaje, hay una tolerancia: si el pendiente ya es un paso 1 que cae a más de 1 h, se deja como
+está (queda entre 1 y 3 h, nunca más lejos). Si cae a 1 h o menos, o es un paso largo (2 a 5), se
+mueve a 3 h desde ahora con la nota del paso 1.
 
 **Solo se da seguimiento cuando hay algo que seguir:** un prospecto que sigue en el filtro o va
-hacia la cita. A quien dijo que no, no calificó o ya solicitó la cita no se le programa nada.
+hacia la cita. Si dice que no le interesa, no califica o ya solicitó la cita, el agente elimina el
+pendiente y no programa otro.
 
-**Regla para el seguimiento de 3 horas, sin mover el evento en cada mensaje:**
-- Desde su primera respuesta, si hay algo que seguir, el agente deja **un solo** seguimiento
-  pendiente a 3 h.
-- En cada turno ve en su contexto la hora actual y el evento pendiente (ver **La tool de
-  eventos**). Si el pendiente cae **entre 1 y 3 h** desde ahora, lo deja como está: no llama a la
-  tool.
-- Solo lo mueve a "dentro de 3 h" si cae en menos de 1 h (sería demasiado pronto) o si es uno
-  largo (día, semana o mes) y el cliente acaba de escribir, **siempre que siga habiendo algo que
-  seguir**; si no, lo elimina.
-- Si dice que no le interesa o ya se solicitó la cita, elimina el pendiente y no programa otro.
-- Si un seguimiento se dispara y ve que el cliente escribió hace poco, contesta con
-  `{ enviar: false }` y lo reprograma.
+**Costo:** Meta clasifica un seguimiento de ventas como plantilla de **marketing** y cobra cada
+plantilla entregada. Un lead que nunca contesta cuesta 3 plantillas (pasos 3 a 5). RGM debe saberlo
+y aprobar el texto de su plantilla con Meta.
 
-**Costo:** Meta clasifica un seguimiento de ventas como plantilla de **marketing** (incluso los
-recordatorios de retargeting) y cobra cada plantilla entregada. Un lead que nunca contesta cuesta
-4 plantillas. RGM debe saberlo y aprobar el texto de su plantilla con Meta.
+**Citas con Google Calendar (confirmado el 2026-12-04):** además del aviso por WhatsApp al asesor,
+el agente revisa disponibilidad y crea la cita en el calendario. Bloques de 1 hora (una cita a las
+13:00 ocupa de 13:00 a 14:00; la siguiente puede ser a las 14:00), dentro del horario de atención
+(lunes a viernes de 9:00 a 17:30, así que la última cita empieza a las 16:30). El horario no viene en
+la página de RGM: es el que dio el cliente. La cita se sigue diciendo **solicitada**. El agente usa
+las seis funciones de la tool (revisar, listar, ver detalle, crear, editar y eliminar) y el prompt
+lo acota: del calendario solo dice espacios libres, y solo edita o elimina la cita de su
+conversación (título con el WhatsApp del cliente, descripción con la referencia de la
+conversación). Por ahora eso depende solo del modelo; RGM casi no usa ese calendario.
 
 ## Para salir a producción
 

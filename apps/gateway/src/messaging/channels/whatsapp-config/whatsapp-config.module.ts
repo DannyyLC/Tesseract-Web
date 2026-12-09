@@ -20,6 +20,11 @@ import { MetaTransporter } from './transporters/meta.transporter';
 import { WBTransporterResolver } from './transporters/wb-transporter.resolver';
 import { WBPayloadConsumerResolver } from './payload-consumers/wb-payload-consumer.resolver';
 import { NotificationsModule } from '@/messaging/notifications/notifications.module';
+import { YCloudPartnerClient } from './ycloud/ycloud-partner.client';
+import { WhatsappEmbeddedSignupService } from './embedded-signup/whatsapp-embedded-signup.service';
+import { YCloudPartnerEventsService } from './embedded-signup/ycloud-partner-events.service';
+import { WhatsappEmbeddedSignupController } from './controllers/user-ui/whatsapp-embedded-signup.controller';
+import { YCloudPartnerWebhookController } from './controllers/webhooks/ycloud-partner-webhook.controller';
 
 @Module({
   // `ToolsModule` va por `SecretFieldsCipher`: las credenciales de `sessionData` se guardan cifradas con KMS.
@@ -33,8 +38,19 @@ import { NotificationsModule } from '@/messaging/notifications/notifications.mod
     MetaTransporter,
     WBTransporterResolver,
     WBPayloadConsumerResolver,
+    YCloudPartnerClient,
+    WhatsappEmbeddedSignupService,
+    YCloudPartnerEventsService,
   ],
-  controllers: [WhatsappConfigController, WhatsappWorkerController, WhatsappConfigAdminController],
+  // `WhatsappEmbeddedSignupController` va antes que `WhatsappConfigController`: sus rutas
+  // (`embedded-signup/...`) son más específicas que los `:id` de este último.
+  controllers: [
+    WhatsappEmbeddedSignupController,
+    YCloudPartnerWebhookController,
+    WhatsappConfigController,
+    WhatsappWorkerController,
+    WhatsappConfigAdminController,
+  ],
   exports: [WhatsappConfigService, WhatsappMessageQueueService],
 })
 export class WhatsappConfigModule {}

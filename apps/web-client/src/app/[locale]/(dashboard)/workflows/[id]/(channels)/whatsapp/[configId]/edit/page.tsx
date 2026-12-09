@@ -9,6 +9,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { toApiError } from '@/lib/api/api-error';
+import { WorkflowSelect } from './workflow-select';
 
 /** Mismo estilo de campo que el resto de pantallas de canal. */
 const INPUT_CLASSES =
@@ -30,6 +31,9 @@ export default function WorkflowWhatsappEditPage() {
 
   const [displayName, setDisplayName] = useState('');
   const [description, setDescription] = useState('');
+  // A qué workflow pertenece el número: es el que contesta sus mensajes entrantes.
+  const [targetWorkflowId, setTargetWorkflowId] = useState(workflowId);
+  const isMoving = targetWorkflowId !== workflowId;
 
   useEffect(() => {
     if (!config) return;
@@ -43,10 +47,13 @@ export default function WorkflowWhatsappEditPage() {
         id: configId,
         displayName: displayName.trim(),
         description: description.trim(),
+        // Al cambiar de workflow pierde la marca de remitente por defecto: era de este workflow, y
+        // en el otro puede haber ya un número con ella (la base solo admite uno por workflow).
+        ...(isMoving && { workflowId: targetWorkflowId, isDefaultForOutbound: false }),
       });
 
-      toast.success(t('updateSuccess'));
-      router.push(`/workflows/${workflowId}`);
+      toast.success(isMoving ? t('moveSuccess') : t('updateSuccess'));
+      router.push(`/workflows/${targetWorkflowId}`);
     } catch (caught) {
       const error = toApiError(caught);
       const backendMessage =
@@ -152,6 +159,17 @@ export default function WorkflowWhatsappEditPage() {
                     className={`resize-none ${INPUT_CLASSES}`}
                     placeholder={t('descriptionPlaceholder')}
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-sm font-medium text-text-primary">{t('workflowLabel')}</p>
+                  <p className="text-xs text-text-secondary">{t('workflowHint')}</p>
+                  <WorkflowSelect value={targetWorkflowId} onChange={setTargetWorkflowId} />
+                  {isMoving && (
+                    <p className="text-xs text-[var(--warning-text-adaptive)]">
+                      {t('workflowMoveWarning')}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex gap-3 pt-4">

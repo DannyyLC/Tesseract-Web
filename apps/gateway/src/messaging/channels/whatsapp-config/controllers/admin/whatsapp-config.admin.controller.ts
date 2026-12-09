@@ -86,6 +86,31 @@ export class WhatsappConfigAdminController {
 
     await this.assertWorkflowBelongsToOrg(organizationId, dto.workflowId);
 
+    // Si esta misma organización lo tuvo y lo borró, se restaura esa fila (recupera plantillas e
+    // historial). Una fila borrada de otra organización no se toca: aquí nace una nueva.
+    const deleted = await this.whatsappConfigService.findDeletedInOrganization(
+      organizationId,
+      dto.phoneNumber,
+    );
+    if (deleted) {
+      const restored = await this.whatsappConfigService.restoreRecord(deleted.id, {
+        workflowId: dto.workflowId,
+        approved: true,
+        provider: dto.provider === 'meta' ? 'meta' : 'ycloud',
+        presentation: { displayName: dto.displayName, description: dto.description },
+      });
+      if (dto.provider === 'meta') {
+        await this.whatsappConfigService.updateConfig(restored.id, {
+          sessionData: {
+            phoneNumberId: dto.phoneNumberId!,
+            appSecret: dto.appSecret!,
+            accessToken: dto.accessToken!,
+          },
+        });
+      }
+      return new ApiResponseBuilder().setData(toPublicConfig(restored)).build();
+    }
+
     const record = await this.whatsappConfigService.createRecordAndgenerateWebhookSecret(
       organizationId,
       dto.workflowId,
@@ -111,6 +136,7 @@ export class WhatsappConfigAdminController {
   }
 
   @Patch(':configId')
+  @Audit('update', 'organizations/whatsapp', { resourceIdParam: 'configId' })
   @ApiOperation({ summary: 'Editar teléfono, nombre/descripción o reasignar el workflow por defecto' })
   async update(
     @Param('id') organizationId: string,
@@ -146,7 +172,10 @@ export class WhatsappConfigAdminController {
 
   @Delete(':configId')
   @RequireSecondFactor()
-  @ApiOperation({ summary: 'Eliminar un número (borra también sus templates, en cascada)' })
+  @Audit('delete', 'organizations/whatsapp', { resourceIdParam: 'configId' })
+  @ApiOperation({
+    summary: 'Eliminar un número (soft delete: conserva plantillas e historial por si se restaura)',
+  })
   async remove(
     @Param('id') organizationId: string,
     @Param('configId') configId: string,

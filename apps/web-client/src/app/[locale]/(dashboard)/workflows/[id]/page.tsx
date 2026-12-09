@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import MessengerPageCard from '../_components/messenger-page-card';
 import { TelegramBotsSection } from '../_components/telegram-bots-section';
 import WhatsappNumberCard from '../_components/whatsapp-number-card';
+import { WhatsappEmbeddedSignupModal } from '../_components/whatsapp-embedded-signup-modal';
 import WorkflowAnalyticsPanel from '../_components/workflow-analytics-panel';
 import WorkflowApiKeysSection from '../_components/workflow-api-keys-section';
 import WorkflowExecutionsTable from '../_components/workflow-executions-table';
@@ -40,9 +41,6 @@ import {
   TIMEZONE_GROUPS,
   formatTimezoneLabel,
 } from '@tesseract/types';
-import { toApiError } from '@/lib/api/api-error';
-
-const WHATSAPP_PHONE_REGEX = /^\+\d{8,15}$/;
 
 /** Una tool sin acceso (token revocado) o con permisos incompletos hará fallar al agente. */
 const isToolBroken = (tool: { status?: string }) =>
@@ -71,7 +69,6 @@ export default function WorkflowDetailPage() {
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [isWhatsappModalOpen, setIsWhatsappModalOpen] = useState(false);
-  const [whatsappNumber, setWhatsappNumber] = useState('');
 
   // Form State
   const [formData, setFormData] = useState<{
@@ -92,7 +89,6 @@ export default function WorkflowDetailPage() {
   const {
     deleteWhatsappConfig,
     setisActiveStatus,
-    addWhatsappConfiguration,
     updateWhatsappConfiguration,
   } = useWhatsappMutations();
   const { deleteMessengerConfig, setisActiveStatus: setMessengerActiveStatus } =
@@ -110,8 +106,6 @@ export default function WorkflowDetailPage() {
       });
     }
   }, [workflow]);
-
-  const isWhatsappNumberValid = WHATSAPP_PHONE_REGEX.test(whatsappNumber);
 
   // Handlers
   const handleUpdate = async () => {
@@ -240,51 +234,6 @@ export default function WorkflowDetailPage() {
       </div>
     );
   }
-
-  const handleWhatsappIntegration = async () => {
-    if (!isWhatsappNumberValid) {
-      toast.error(t('invalidNumberError'));
-      return;
-    }
-
-    try {
-      await addWhatsappConfiguration.mutateAsync({
-        workflowId: id,
-        phoneNumber: whatsappNumber,
-      });
-      toast.success(t('whatsappLinkSuccess'));
-      setIsWhatsappModalOpen(false);
-      setWhatsappNumber('');
-    } catch (caught) {
-      const error = toApiError(caught);
-      const statusCode = error?.response?.status;
-      const backendMessage =
-        (typeof error?.response?.data?.message === 'string' &&
-          error.response.data.message.trim()) ||
-        (typeof error?.message === 'string' && error.message.trim()) ||
-        '';
-      const normalizedMessage = backendMessage.toLowerCase();
-      const isDuplicatePhoneError =
-        normalizedMessage.includes('whatsapp config') &&
-        normalizedMessage.includes('phone number') &&
-        normalizedMessage.includes('already exists');
-
-      if (statusCode === 409) {
-        toast.error(
-          isDuplicatePhoneError
-            ? t('duplicatePhoneError')
-            : backendMessage || t('duplicatePhoneError'),
-        );
-        console.error(error);
-        return;
-      }
-
-      toast.error(
-        isDuplicatePhoneError ? t('duplicatePhoneError') : backendMessage || t('whatsappLinkError'),
-      );
-      console.error(error);
-    }
-  };
 
   // La zona que el workflow usa cuando no tiene override. En el selector se pinta como
   // una zona más (la opción por defecto), sin hablar de herencia: al cliente le importa
@@ -758,68 +707,11 @@ export default function WorkflowDetailPage() {
         </div>
       </Modal>
 
-      {/* WhatsApp Modal */}
-      <Modal
+      <WhatsappEmbeddedSignupModal
         isOpen={isWhatsappModalOpen}
         onClose={() => setIsWhatsappModalOpen(false)}
-        title={t('whatsappModalTitle')}
-      >
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <div className="flex items-center justify-start gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface-tint)] text-text-secondary">
-                <WhatsappIcon className="h-4 w-4" />
-              </span>
-              <label className="text-sm font-medium text-text-primary">{t('whatsappLabel')}</label>
-            </div>
-
-            <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-3 text-xs leading-relaxed text-[var(--text-muted)]">
-              {t('whatsappInstruction')}
-            </p>
-
-            <input
-              type="text"
-              value={whatsappNumber}
-              onChange={(e) => {
-                const sanitizedValue = e.target.value
-                  .replace(/(?!^)\+/g, '')
-                  .replace(/[^+\d]/g, '');
-
-                setWhatsappNumber(sanitizedValue);
-              }}
-              inputMode="tel"
-              autoComplete="tel"
-              pattern="^\+\d{8,15}$"
-              maxLength={16}
-              className="w-full rounded-xl border border-transparent bg-[var(--surface-tint)] px-3 py-2 text-text-primary outline-none transition-all focus:border-info-500 focus:bg-surface"
-              placeholder="Ej. +52234567890"
-            />
-            {whatsappNumber.length > 11 && !isWhatsappNumberValid && (
-              <p className="text-sm text-[var(--danger-text-adaptive)]">{t('phoneFormatError')}</p>
-            )}
-          </div>
-
-          <div className="flex gap-3 pt-4">
-            <button
-              onClick={() => setIsWhatsappModalOpen(false)}
-              className="flex-1 rounded-xl bg-[var(--surface-tint)] px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-[var(--surface-tint-md)]"
-            >
-              {t('cancelButton')}
-            </button>
-            <button
-              onClick={handleWhatsappIntegration}
-              disabled={addWhatsappConfiguration.isPending || !isWhatsappNumberValid}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-text-inverse transition-opacity hover:opacity-90"
-            >
-              {addWhatsappConfiguration.isPending ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : (
-                t('sendRequest')
-              )}
-            </button>
-          </div>
-        </div>
-      </Modal>
+        workflowId={workflow.id}
+      />
     </PermissionGuard>
   );
 }

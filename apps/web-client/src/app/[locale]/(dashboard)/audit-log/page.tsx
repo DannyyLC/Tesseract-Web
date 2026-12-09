@@ -116,6 +116,7 @@ const KNOWN_RESOURCES = new Set([
   'tenant-tools/workflows',
   'whatsapp-config',
   'whatsapp-config/templates',
+  'whatsapp-config/embedded-signup',
   'organizations/whatsapp/templates',
   'messenger',
   'telegram-config',

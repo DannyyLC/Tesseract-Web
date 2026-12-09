@@ -1,6 +1,6 @@
 ---
 title: 'TODO — Deuda técnica detectada'
-description: 'Hallazgos pendientes de corregir: los tiers de modelo declarados y nunca aplicados, riesgos de despliegue, campos inertes en la config de WhatsApp, la imposibilidad deliberada de cambiar el país de facturación de una organización y el trato que debe recibir un downgrade de plan cuando lo que sobra son datos del cliente.'
+description: 'Hallazgos pendientes de corregir: los tiers de modelo declarados y nunca aplicados, riesgos de despliegue, campos inertes en la config de WhatsApp, la imposibilidad deliberada de cambiar el país de facturación de una organización, el trato que debe recibir un downgrade de plan cuando lo que sobra son datos del cliente y la fricción al subir imágenes a un catálogo.'
 ---
 
 ## 8. Pipeline de WhatsApp — deuda menor
@@ -76,3 +76,42 @@ Lo investigado hasta ahora (2026-11-20), pendiente de validar con un abogado:
 
 Pendiente además: **documentarlo** en el aviso de privacidad / la política de conservación (la
 bitácora guarda correo, nombre e IP de quien actúa) y en el contrato de encargado con cada cliente.
+
+## 11. Imágenes de catálogo — fricción al subir
+
+**Severidad: baja** (funciona; es experiencia de uso). Visto en la prueba de producción del
+2026-12-04.
+
+- **No se puede poner la foto al crear la fila.** La imagen cuelga de una fila que ya existe, así
+  que al crear aparece «Guarda la fila para agregarle una imagen» y hay que volver a abrirla.
+  Arreglo: dejar elegir el archivo en el formulario de alta, guardarlo en memoria y subirlo justo
+  después de que `onCreate` devuelva la fila (con su id). Si la subida falla, la fila ya quedó
+  creada: decirlo y dejar el botón de reintentar en el panel.
+- **Parece que hay que darle «Guardar» después de subir, y no.** `ImageField` guarda en el momento
+  (no forma parte del borrador), pero en modo edición aparece junto a los campos del borrador y
+  el usuario termina guardando de más. Además no hace falta entrar a «Editar»: basta expandir la
+  fila. Aclararlo en la UI (texto bajo el botón o separar la imagen del formulario).
+- **La subida casi no se nota.** Solo cambia el ícono del botón a un spinner; con fotos ligeras
+  dura menos de un segundo. Falta un estado «Subiendo…» visible y un aviso de «Imagen guardada»
+  al terminar (y otro al quitarla).
+- **El chat de prueba del editor de workflows no muestra la foto.** `test-tab.tsx` solo pinta
+  texto; la imagen que envía el agente se guarda en el mensaje y se ve en el detalle de la
+  conversación, no en la burbuja del chat de prueba.
+- **En el chat del panel de usuario la foto aparece hasta recargar.** Visto en producción el
+  2026-12-07. Causa: el stream solo trae texto, y cuando termina bien `useExecuteStream`
+  (`hooks/automation/use-workflows.ts`) **no** vuelve a pedir la conversación a propósito: hacerlo
+  cambia los ids temporales de los mensajes por los reales y framer-motion los vuelve a animar.
+  Las imágenes viven solo en `metadata.images` del mensaje guardado, así que aparecen hasta que la
+  página se monta de nuevo. Arreglo: que el gateway mande un evento SSE al final con el id real
+  del mensaje y sus imágenes (los `caption`), y que la página los pegue al último mensaje local;
+  el visor necesita el id real porque la URL es `/conversations/:id/messages/:msgId/images/:i`.
+  Alternativa más corta: refrescar el detalle solo cuando ese evento diga que hubo imágenes.
+- **Ver en grande y descargar una imagen.** Pedido el 2026-12-07, para después de validar el envío
+  por WhatsApp. Un solo componente de visor: clic en la miniatura abre la imagen en grande (cierra
+  con X, clic afuera o Esc) con botón «Descargar». Va en el detalle de la conversación (fotos que
+  mandó el agente) y en el panel de la fila del catálogo: hoy la única forma de sacar una foto es
+  exportar el ZIP completo. La descarga la resuelve el gateway con un parámetro (p.ej.
+  `?download=1`) que cambia `Content-Disposition` a `attachment` con un nombre legible
+  (`imagenes-test2.jpg`; siempre JPEG por la recodificación); el atributo `download` de `<a>` no
+  sirve porque panel y API son orígenes distintos. Mismos permisos que ver la imagen. Si después se
+  aceptan archivos, reutilizan el botón de descarga sin visor.

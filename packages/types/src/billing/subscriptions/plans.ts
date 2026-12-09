@@ -89,6 +89,12 @@ export interface PlanLimits {
   maxPendingEventsPerConversation: number;
   /** Qué tan lejos (en días) se puede programar un evento. */
   maxEventHorizonDays: number;
+  /**
+   * Números de WhatsApp vivos (sin borrar) de la organización. Se consulta solo al dar de alta uno
+   * por Embedded Signup: bajar de plan no desconecta ni borra los que ya tiene. En `0` el plan no
+   * puede conectar números. Se sube por organización con `customMaxWhatsappNumbers`.
+   */
+  maxWhatsappNumbers: number;
   monthlyCredits: number; // Créditos incluidos por mes
   overageLimit: number; // Límite de créditos en negativo (overage)
   allowOverages: boolean; // Si permite balance negativo
@@ -262,6 +268,7 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       maxDatasetRows: 100,
       maxPendingEventsPerConversation: 0,
       maxEventHorizonDays: 0,
+      maxWhatsappNumbers: 0,
       monthlyCredits: 0,
       overageLimit: 0,
       allowOverages: false,
@@ -282,6 +289,7 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       maxDatasetRows: 1000,
       maxPendingEventsPerConversation: 3,
       maxEventHorizonDays: 30,
+      maxWhatsappNumbers: 1,
       monthlyCredits: 750,
       overageLimit: 750,
       allowOverages: true,
@@ -302,6 +310,7 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       maxDatasetRows: 5000,
       maxPendingEventsPerConversation: 3,
       maxEventHorizonDays: 30,
+      maxWhatsappNumbers: 1,
       monthlyCredits: 2550,
       overageLimit: 2550,
       allowOverages: true,
@@ -323,6 +332,7 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       maxDatasetRows: 15000,
       maxPendingEventsPerConversation: 3,
       maxEventHorizonDays: 30,
+      maxWhatsappNumbers: 1,
       monthlyCredits: 6900,
       overageLimit: 6900,
       allowOverages: true,
@@ -344,6 +354,7 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       maxDatasetRows: 50000,
       maxPendingEventsPerConversation: 3,
       maxEventHorizonDays: 30,
+      maxWhatsappNumbers: 1,
       monthlyCredits: 18750,
       overageLimit: 18750,
       allowOverages: true,
@@ -368,6 +379,7 @@ export const PLANS: Record<SubscriptionPlan, BillingPlan> = {
       // organización con `customMax…`.
       maxPendingEventsPerConversation: 3,
       maxEventHorizonDays: 30,
+      maxWhatsappNumbers: 1,
       monthlyCredits: -1, // Ilimitado (se configura custom)
       overageLimit: -1, // Ilimitado (se configura custom)
       allowOverages: true,
@@ -407,6 +419,7 @@ export function getPlanLimits(
       maxDatasetRows: enterpriseConfig.customMaxDatasetRows ?? plan.limits.maxDatasetRows,
       maxPendingEventsPerConversation: plan.limits.maxPendingEventsPerConversation,
       maxEventHorizonDays: plan.limits.maxEventHorizonDays,
+      maxWhatsappNumbers: plan.limits.maxWhatsappNumbers,
       monthlyCredits: enterpriseConfig.customMonthlyCredits ?? plan.limits.monthlyCredits,
       overageLimit: enterpriseConfig.customOverageLimit ?? plan.limits.overageLimit,
       allowOverages: plan.limits.allowOverages,
