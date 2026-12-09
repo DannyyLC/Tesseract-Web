@@ -78,4 +78,14 @@ export class UpdateCustomLimitsDto {
   @IsInt()
   @Min(0)
   customMaxEventHorizonDays?: number | null;
+
+  @ApiProperty({
+    description:
+      'Custom maximum number of live WhatsApp numbers in the organization. -1 means unlimited. Only checked when a number is added: lowering it does not disconnect existing numbers. `null` clears the override back to the plan default. Optional.',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(-1)
+  customMaxWhatsappNumbers?: number | null;
 }

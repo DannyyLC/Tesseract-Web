@@ -162,6 +162,7 @@ export class OrganizationsService {
               workflows: { where: { isInternal: false, deletedAt: null } },
               apiKeys: true,
               datasets: { where: { deletedAt: null } },
+              whatsappConfigs: { where: { deletedAt: null } },
             },
           },
         },
@@ -187,6 +188,7 @@ export class OrganizationsService {
         apiKeys: organization._count.apiKeys,
         datasets: organization._count.datasets,
         datasetRows,
+        whatsappNumbers: organization._count.whatsappConfigs,
         credits: organization.creditBalance?.balance ?? 0,
       },
     };
@@ -462,6 +464,7 @@ export class OrganizationsService {
         customMaxDatasetRows: dto.customMaxDatasetRows,
         customMaxPendingEventsPerConversation: dto.customMaxPendingEventsPerConversation,
         customMaxEventHorizonDays: dto.customMaxEventHorizonDays,
+        customMaxWhatsappNumbers: dto.customMaxWhatsappNumbers,
       },
     });
 
@@ -876,7 +879,12 @@ export class OrganizationsService {
       | 'allowOverages'
     > &
       Partial<
-        Pick<Organization, 'customMaxPendingEventsPerConversation' | 'customMaxEventHorizonDays'>
+        Pick<
+          Organization,
+          | 'customMaxPendingEventsPerConversation'
+          | 'customMaxEventHorizonDays'
+          | 'customMaxWhatsappNumbers'
+        >
       >,
   ) {
     const planDefaults = PLANS[organization.plan as SubscriptionPlan].limits;
@@ -892,6 +900,7 @@ export class OrganizationsService {
         planDefaults.maxPendingEventsPerConversation,
       maxEventHorizonDays:
         organization.customMaxEventHorizonDays ?? planDefaults.maxEventHorizonDays,
+      maxWhatsappNumbers: organization.customMaxWhatsappNumbers ?? planDefaults.maxWhatsappNumbers,
       monthlyCredits: planDefaults.monthlyCredits,
       overageLimit: organization.overageLimit ?? planDefaults.overageLimit,
       allowOverages: organization.allowOverages ?? planDefaults.allowOverages,

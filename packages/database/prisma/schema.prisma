@@ -238,6 +238,8 @@ model Organization {
   // Eventos programados (docs/plans/eventos-programados.md). null = valor del plan.
   customMaxPendingEventsPerConversation Int? // Override de eventos pendientes por conversación
   customMaxEventHorizonDays             Int? // Override de qué tan lejos se puede programar un evento
+  // Números de WhatsApp vivos de la organización (alta por Embedded Signup). null = valor del plan.
+  customMaxWhatsappNumbers              Int?
 
   // Estado
   isActive  Boolean   @default(true)
@@ -274,6 +276,7 @@ model Organization {
   executions       Execution[]
   tenantTools      TenantTool[]
   whatsappConfigs  WhatsAppConfig[]
+  whatsappOnboardingSessions WhatsAppOnboardingSession[]
   messengerConfigs MessengerConfig[]
   telegramConfigs  TelegramConfig[]
   auditLogs        AuditLog[]
@@ -1473,6 +1476,7 @@ model Workflow {
   // Relaciones
   executions       Execution[]
   whatsappConfigs  WhatsAppConfig[]
+  whatsappOnboardingSessions WhatsAppOnboardingSession[]
   messengerConfigs MessengerConfig[]
   telegramConfigs  TelegramConfig[]
   tags             Tag[]                   @relation("TagToWorkflow")
@@ -1643,7 +1647,12 @@ model WhatsAppConfig {
   id String @id @default(uuid())
 
   // Identificación
-  phoneNumber String  @unique
+  // NOTE: único solo entre los números vivos (`deletedAt` NULL), con un partial unique index en el
+  // SQL (20261207120000_whatsapp_config_soft_delete). Un número borrado conserva su fila (historial
+  // de conversaciones y plantillas) y no impide que el mismo teléfono se vuelva a dar de alta.
+  // Prisma no soporta partial unique indexes: por eso aquí no lleva `@unique` y las búsquedas por
+  // teléfono son `findFirst` con `deletedAt: null`.
+  phoneNumber String
   // Ya poblado para el RGM: sin esto no se distingue de quién es cada número al
   // consultar la tabla directamente.
   displayName String?
@@ -1700,6 +1709,9 @@ model WhatsAppConfig {
   // Timestamps
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+  /// Soft delete. Un número borrado no recibe, no envía y no aparece en ninguna lista. Si la misma
+  /// organización lo vuelve a dar de alta se restaura esta fila (recupera plantillas e historial);
+  /// si es otra organización, nace una fila nueva.
   deletedAt DateTime?
 
   // Relación
@@ -1723,12 +1735,83 @@ model WhatsAppConfig {
   // unique indexes directamente (mismo patrón que ya usa `tenant_tools`, ver ese modelo).
   isDefaultForOutbound Boolean @default(false)
 
+  /// WhatsApp Business Account al que pertenece el número. Lo llena el alta por Embedded Signup
+  /// (webhook `whatsapp.business_account.updated`); NULL en los números dados de alta a mano.
+  /// Es la llave con la que un evento de la WABA (p. ej. `PARTNER_REMOVED`) encuentra sus números.
+  wabaId String?
+
   @@index([phoneNumber])
   @@index([connectionStatus])
   @@index([organizationId])
   @@index([deletedAt])
   @@index([defaultWorkflowId, isDefaultForOutbound])
+  @@index([wabaId])
   @@map("whatsapp_configs")
+}
+
+// ============================================
+// WHATSAPP EMBEDDED SIGNUP (YCloud Partner Direct Link)
+// ============================================
+
+/// Los dos modos de alta que ofrece YCloud (`onboardingType`).
+enum WhatsAppOnboardingType {
+  /// Número nuevo, solo por API.
+  WHATSAPP_BUSINESS_PLATFORM
+  /// Coexistencia: el negocio sigue usando la app de WhatsApp Business en el mismo número.
+  WHATSAPP_BUSINESS_APP
+}
+
+enum WhatsAppOnboardingStatus {
+  /// Link creado; YCloud aún no confirma la vinculación.
+  PENDING
+  /// El webhook confirmó la WABA y sus números quedaron dados de alta.
+  CONNECTED
+  /// El webhook llegó pero no se pudo completar el alta (ver `error`).
+  FAILED
+}
+
+/// Un intento de alta por Embedded Signup. El `partnerCustomerId` de YCloud es uno solo para toda
+/// la plataforma (`Y_CLOUD_PARTNER_CUSTOMER_ID`), así que no distingue clientes: lo que liga la
+/// WABA vinculada con esta sesión (y con ella organización y workflow) es el `wabaId` que el SDK
+/// entrega al navegador al terminar (`claimedWabaId`) y que luego confirma el webhook. La UI la
+/// consulta por `id` para saber cuándo terminó.
+model WhatsAppOnboardingSession {
+  id String @id @default(uuid())
+
+  onboardingType WhatsAppOnboardingType
+  status         WhatsAppOnboardingStatus @default(PENDING)
+
+  /// Llenos al confirmar la vinculación.
+  wabaId             String?
+  linkedPhoneNumbers String[] @default([])
+  error              String?
+  completedAt        DateTime?
+
+  /// Cuándo caduca el link de YCloud (2 h por defecto). Pasado eso, la UI pide uno nuevo.
+  linkExpiresAt DateTime
+
+  /// WABA que el navegador reportó al terminar el flujo (`onStatus` del SDK). Es un reclamo, no una
+  /// confirmación: solo cuenta cuando el webhook `PARTNER_ADDED` llega con ese mismo `wabaId`.
+  claimedWabaId        String?
+  claimedPhoneNumberId String?
+  claimedAt            DateTime?
+
+  /// Usuario que abrió el flujo; debe seguir activo en la organización al confirmar. Sin relación
+  /// para no atar su borrado a esta tabla.
+  requestedByUserId String
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workflowId     String
+  workflow       Workflow     @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([wabaId])
+  @@index([claimedWabaId, status])
+  @@map("whatsapp_onboarding_sessions")
 }
 
 // ============================================

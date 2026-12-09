@@ -30,7 +30,7 @@ const mockPrismaService = {
     findUnique: jest.fn(),
   },
   whatsAppConfig: {
-    findUnique: jest.fn(),
+    findFirst: jest.fn(),
   },
   messengerConfig: {
     findFirst: jest.fn(),
@@ -211,7 +211,7 @@ describe('ConversationsService', () => {
     const CONFIG = { id: 'wac-1' };
 
     beforeEach(() => {
-      mockPrismaService.whatsAppConfig.findUnique.mockResolvedValue(CONFIG);
+      mockPrismaService.whatsAppConfig.findFirst.mockResolvedValue(CONFIG);
       mockPrismaService.workflow.findUnique.mockResolvedValue({ organizationId: 'org-1' });
       mockPrismaService.endUser.upsert.mockResolvedValue({ id: 'eu-1' });
     });

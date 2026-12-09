@@ -880,7 +880,6 @@ describe('WhatsappConfigController · gestión', () => {
 
   // Un VIEWER solo consulta: las escrituras exigen OWNER/ADMIN.
   it.each([
-    'createConfig',
     'deleteConfig',
     'updateConfig',
     'setIsActive',

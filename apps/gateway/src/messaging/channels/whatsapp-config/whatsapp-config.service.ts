@@ -10,7 +10,7 @@ import { GoogleDriveService } from '@/platform/cloud/google-drive/google-drive.s
 import { maskPhone } from '@/platform/common/utils/mask-phone';
 import { normalizePhone, phoneNumberVariants } from '@/platform/common/utils/normalize-phone';
 import { PrismaService } from '@/platform/database/prisma.service';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { JsonObject } from '@prisma/client/runtime/client';
 import {
   ChatRole,
@@ -18,6 +18,7 @@ import {
   WhatsAppConnectionStatus,
   WhatsAppTemplate,
 } from '@tesseract/database';
+import { getPlanLimits } from '@tesseract/types';
 import * as crypto from 'crypto';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
@@ -35,7 +36,6 @@ import {
   whatsappSessionContext,
 } from './whatsapp-session-data';
 import { WhatsAppInboundEvent } from './dto';
-import { EmailService } from '@/messaging/notifications/email/email.service';
 import { toText } from '@/platform/common/utils/to-text';
 import { httpErrorDetail } from '@/platform/common/utils/error-message';
 
@@ -53,15 +53,13 @@ export class WhatsappConfigService {
     private readonly conversationsService: ConversationsService,
     private readonly secretFieldsCipher: SecretFieldsCipher,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
-    private readonly emailService: EmailService,
   ) {}
 
+  /** Solo números vivos: uno borrado se contesta igual que uno inexistente. */
   async getWhatsappConfigById(id: string) {
     try {
-      const account = await this.prismaService.whatsAppConfig.findUnique({
-        where: {
-          id: id,
-        },
+      const account = await this.prismaService.whatsAppConfig.findFirst({
+        where: { id, deletedAt: null },
       });
       return account;
     } catch (error) {
@@ -81,13 +79,14 @@ export class WhatsappConfigService {
    *
    * El `warn` del segundo camino no es decorativo: dice qué fila quedó con un formato distinto al
    * que manda el proveedor, que es lo que hace falta para limpiarla a mano.
+   *
+   * Solo números vivos: uno borrado no recibe ni envía. Es la puerta de todo el tráfico (webhooks
+   * entrantes y `resolveTransporter`), así que este filtro es el que apaga un número borrado.
    */
   async getWhatsappConfigByPhoneNumber(phoneNumber: string) {
     try {
       const account = await this.prismaService.whatsAppConfig.findFirst({
-        where: {
-          phoneNumber: phoneNumber,
-        },
+        where: { phoneNumber, deletedAt: null },
       });
       if (account) return account;
 
@@ -95,7 +94,7 @@ export class WhatsappConfigService {
       if (variants.length === 0) return null;
 
       const byVariant = await this.prismaService.whatsAppConfig.findFirst({
-        where: { phoneNumber: { in: variants } },
+        where: { phoneNumber: { in: variants }, deletedAt: null },
       });
 
       if (byVariant) {
@@ -114,9 +113,12 @@ export class WhatsappConfigService {
   }
 
   /**
-   * @param approved `true` solo desde el panel de super admin. El alta que hace el cliente nace
-   * pendiente (`approvedAt` NULL) y no recibe ni envía nada hasta que un super admin la aprueba
-   * (ver el comentario de `approvedAt` en schema.prisma).
+   * Crea un número nuevo. Antes de llamarlo, quien da de alta debe buscar una fila borrada de la
+   * misma organización (`findDeletedInOrganization`) y restaurarla en su lugar.
+   *
+   * @param approved `true` cuando la propiedad del número ya está probada: lo da de alta un super
+   * admin o lo vinculó su dueño por Embedded Signup. Sin aprobar (`approvedAt` NULL) no recibe ni
+   * envía nada (ver el comentario de `approvedAt` en schema.prisma).
    */
   async createRecordAndgenerateWebhookSecret(
     organizationId: string,
@@ -169,7 +171,7 @@ export class WhatsappConfigService {
   async getConfigsByOrganization(organizationId: string): Promise<WhatsAppConfig[]> {
     try {
       return await this.prismaService.whatsAppConfig.findMany({
-        where: { organizationId },
+        where: { organizationId, deletedAt: null },
         orderBy: { createdAt: 'desc' },
       });
     } catch (error) {
@@ -188,7 +190,7 @@ export class WhatsappConfigService {
     const variants = phoneNumberVariants(phoneNumber);
     if (variants.length === 0) return false;
     const other = await this.prismaService.whatsAppConfig.findFirst({
-      where: { phoneNumber: { in: variants }, id: { not: excludeConfigId } },
+      where: { phoneNumber: { in: variants }, id: { not: excludeConfigId }, deletedAt: null },
       select: { id: true },
     });
     return other !== null;
@@ -205,16 +207,122 @@ export class WhatsappConfigService {
     }
   }
 
+  /**
+   * Soft delete: el número deja de recibir y enviar, y desaparece de las listas, pero conserva sus
+   * plantillas y el historial de sus conversaciones por si la misma organización lo vuelve a dar
+   * de alta (`restoreRecord`).
+   *
+   * Se le quita la marca de remitente por defecto (el índice único parcial de esa marca no mira
+   * `deletedAt`) y se sueltan los cron triggers que lo usaban como remitente, igual que hacía el
+   * `SetNull` del borrado físico: vuelven a usar el número del workflow.
+   */
   async deleteRecord(configId: string): Promise<boolean> {
     try {
-      await this.prismaService.whatsAppConfig.delete({
-        where: { id: configId },
-      });
+      await this.prismaService.$transaction([
+        this.prismaService.whatsAppConfig.update({
+          where: { id: configId },
+          data: { deletedAt: new Date(), isDefaultForOutbound: false },
+        }),
+        this.prismaService.workflowCronTrigger.updateMany({
+          where: { whatsAppConfigId: configId },
+          data: { whatsAppConfigId: null },
+        }),
+      ]);
       return true;
     } catch (error) {
       this.logger.error('Error deleting WhatsApp config record:', error);
       return false;
     }
+  }
+
+  /**
+   * La fila borrada más reciente de esta organización con ese número (o una variante equivalente).
+   * Es la que se restaura cuando la misma organización vuelve a dar de alta el número; una fila
+   * borrada de otra organización nunca se restaura: ese alta crea una fila nueva.
+   */
+  async findDeletedInOrganization(
+    organizationId: string,
+    phoneNumber: string,
+  ): Promise<WhatsAppConfig | null> {
+    const variants = phoneNumberVariants(phoneNumber);
+    return this.prismaService.whatsAppConfig.findFirst({
+      where: {
+        organizationId,
+        phoneNumber: { in: variants.length > 0 ? variants : [phoneNumber] },
+        deletedAt: { not: null },
+      },
+      orderBy: { deletedAt: 'desc' },
+    });
+  }
+
+  /**
+   * Restaura un número borrado de la misma organización: vuelve con sus plantillas y su historial,
+   * ligado al workflow nuevo. Solo procede si ningún número vivo usa ya ese teléfono; si otro lo
+   * tiene, el índice único parcial rechaza el UPDATE y esto lanza.
+   *
+   * @param approved Igual que en `createRecordAndgenerateWebhookSecret`. No pisa una aprobación previa.
+   */
+  async restoreRecord(
+    configId: string,
+    params: {
+      workflowId: string;
+      approved?: boolean;
+      /** Solo si cambia de proveedor; las credenciales de Meta se escriben aparte (`updateConfig`). */
+      provider?: WhatsAppProvider;
+      presentation?: { displayName?: string; description?: string };
+    },
+  ): Promise<WhatsAppConfig> {
+    const restored = await this.prismaService.whatsAppConfig.update({
+      where: { id: configId },
+      data: {
+        deletedAt: null,
+        isActive: true,
+        defaultWorkflowId: params.workflowId,
+        ...(params.provider && { provider: params.provider }),
+        ...(params.presentation?.displayName?.trim() && {
+          displayName: params.presentation.displayName.trim(),
+        }),
+        ...(params.presentation?.description?.trim() && {
+          description: params.presentation.description.trim(),
+        }),
+      },
+    });
+    if (params.approved && !restored.approvedAt) {
+      return this.prismaService.whatsAppConfig.update({
+        where: { id: configId },
+        data: { approvedAt: new Date() },
+      });
+    }
+    return restored;
+  }
+
+  /**
+   * Cuántos números vivos tiene la organización y cuántos le permite su plan
+   * (`customMaxWhatsappNumbers` o el valor del plan; -1 = sin tope). Se consulta solo al dar de
+   * alta: bajar de plan no desconecta los que ya tiene.
+   *
+   * `disconnected`: de los vivos, cuántos perdieron su vinculación con Meta (`PARTNER_REMOVED`).
+   * Reconectarlos no ocupa lugar, así que con el tope lleno todavía se puede abrir el flujo de alta.
+   */
+  async getNumberQuota(
+    organizationId: string,
+  ): Promise<{ used: number; limit: number; disconnected: number }> {
+    const live = { organizationId, deletedAt: null };
+    const [organization, used, disconnected] = await Promise.all([
+      this.prismaService.organization.findUnique({
+        where: { id: organizationId },
+        select: { plan: true, customMaxWhatsappNumbers: true },
+      }),
+      this.prismaService.whatsAppConfig.count({ where: live }),
+      this.prismaService.whatsAppConfig.count({
+        where: { ...live, wabaId: { not: null }, connectionStatus: 'DISCONNECTED' },
+      }),
+    ]);
+    if (!organization) throw new NotFoundException('Organización no encontrada');
+    const limit =
+      organization.customMaxWhatsappNumbers ??
+      getPlanLimits(organization.plan).maxWhatsappNumbers;
+    return { used, limit, disconnected };
   }
 
   async getConfigsByOrganizationAndWorkflow(
@@ -226,6 +334,7 @@ export class WhatsappConfigService {
         where: {
           organizationId: organizationId,
           defaultWorkflowId: workflowId,
+          deletedAt: null,
         },
         orderBy: { createdAt: 'desc' },
       });
@@ -366,57 +475,6 @@ export class WhatsappConfigService {
     )) as JsonObject;
   }
 
-  /** 
-   * Avisa a soporte que un cliente pidió dar de alta un número. Es la señal para terminar la
-   * integración en YCloud y aprobarlo desde el panel de super admin. No lanza: si el correo
-   * falla, la solicitud sigue viva y visible como pendiente en ese panel.
-   */
-  async notifyNumberRequested(
-    config: WhatsAppConfig,
-    requester: { name: string; email: string },
-  ): Promise<void> {
-    try {
-      const organization = await this.prismaService.organization.findUnique({
-        where: { id: config.organizationId },
-        select: { name: true },
-      });
-      const workflow = config.defaultWorkflowId
-        ? await this.prismaService.workflow.findUnique({
-            where: { id: config.defaultWorkflowId },
-            select: { name: true },
-          })
-        : null;
-      const now = new Date();
-      const dateTime = `${now.toLocaleDateString('es-ES', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      })} a las ${now.toLocaleTimeString('es-ES')}`;
-
-      const sent = await this.emailService.sendServiceRequestEmail(
-        process.env.SMTP_EMAIL_FROM ?? 'no-reply@fractalops.com.mx',
-        process.env.SUPPORT_EMAIL_TO ?? 'support@fractalops.com.mx',
-        requester.email,
-        requester.name,
-        'Solicitud de alta de número de WhatsApp',
-        `Número: ${config.phoneNumber}\n` +
-          `Workflow: ${workflow?.name ?? 'sin asignar'} (${config.defaultWorkflowId ?? '-'})\n` +
-          'Queda pendiente: termina la integración en YCloud y apruébalo en el panel de super ' +
-          'admin (Organizaciones → Canales).',
-        organization?.name ?? 'Organización desconocida',
-        config.organizationId,
-        dateTime,
-      );
-      if (!sent) {
-        this.logger.error(
-          `No se pudo avisar a soporte del número ${maskPhone(config.phoneNumber)}`,
-        );
-      }
-    } catch (error) {
-      this.logger.error('Error avisando a soporte de un número nuevo:', error);
-    }
-  }
-
   /** Marca el número como verificado por un super admin. Idempotente: no pisa la fecha original. */
   async approve(configId: string): Promise<boolean> {
     try {
@@ -429,6 +487,47 @@ export class WhatsappConfigService {
       this.logger.error('Error approving WhatsApp config:', error);
       return false;
     }
+  }
+
+  /**
+   * Marca el número como vinculado a su WABA por Embedded Signup: conectado y aprobado. La
+   * aprobación manual existía porque la plataforma no podía probar de quién era un número; aquí
+   * lo prueba Meta (el dueño inició sesión y lo vinculó). No pisa una `approvedAt` previa.
+   *
+   * Lanza si la base falla: quien lo llama es un webhook que debe pedir reintento.
+   */
+  async markLinkedToWaba(configId: string, wabaId: string): Promise<void> {
+    const now = new Date();
+    await this.prismaService.whatsAppConfig.update({
+      where: { id: configId },
+      data: { wabaId, connectionStatus: 'CONNECTED', lastConnectedAt: now, connectionError: null },
+    });
+    await this.prismaService.whatsAppConfig.updateMany({
+      where: { id: configId, approvedAt: null },
+      data: { approvedAt: now },
+    });
+  }
+
+  /**
+   * La WABA dejó de estar vinculada al partner: sus números ya no reciben ni mandan nada por
+   * nosotros. No se borran (conservan historial y templates) ni se toca `isActive`, que es del
+   * cliente. Devuelve los números que cambiaron, para la bitácora. Lanza si la base falla.
+   */
+  async markWabaDisconnected(
+    wabaId: string,
+    reason: string,
+  ): Promise<Pick<WhatsAppConfig, 'id' | 'organizationId' | 'phoneNumber'>[]> {
+    const where = { wabaId, deletedAt: null };
+    const configs = await this.prismaService.whatsAppConfig.findMany({
+      where,
+      select: { id: true, organizationId: true, phoneNumber: true },
+    });
+    if (configs.length === 0) return [];
+    await this.prismaService.whatsAppConfig.updateMany({
+      where: { ...where, id: { in: configs.map((config) => config.id) } },
+      data: { connectionStatus: 'DISCONNECTED', connectionError: reason },
+    });
+    return configs;
   }
 
   async updateIsActive(configId: string, isActive: boolean): Promise<boolean> {
@@ -930,7 +1029,7 @@ export class WhatsappConfigService {
       // Mismas variantes que el lookup: esto corre en la ruta de firma inválida, antes de
       // resolver la config, y con match exacto marcaba cero filas sin decir nada.
       await this.prismaService.whatsAppConfig.updateMany({
-        where: { phoneNumber: { in: phoneNumberVariants(phoneNumber) } },
+        where: { phoneNumber: { in: phoneNumberVariants(phoneNumber) }, deletedAt: null },
         data: { connectionStatus: connectionStatus },
       });
       return true;
@@ -946,7 +1045,7 @@ export class WhatsappConfigService {
   ): Promise<boolean> {
     try {
       await this.prismaService.whatsAppConfig.updateMany({
-        where: { phoneNumber: { in: phoneNumberVariants(phoneNumber) } },
+        where: { phoneNumber: { in: phoneNumberVariants(phoneNumber) }, deletedAt: null },
         data: { connectionError: connectionError },
       });
       return true;

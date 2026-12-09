@@ -30,7 +30,6 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { ChatRole, WhatsAppConfig, WhatsAppTemplate } from '@tesseract/database';
 import * as crypto from 'crypto';
 import {
-  CreateConfigDto,
   CreateTemplateDto,
   SendTemplateDto,
   UpdateTemplateDto,
@@ -574,66 +573,8 @@ export class WhatsappConfigController {
   }
 
   // ─── Config CRUD ──────────────────────────────────────────────────────
-
-  @Post('create-config')
-  @Audit('create', 'whatsapp-config')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.OWNER, UserRole.ADMIN)
-  async createConfig(
-    @CurrentUser() currUser: UserPayload,
-    @Body() body: CreateConfigDto,
-    @Res() res: Response,
-  ): Promise<Response<ApiResponse<boolean>>> {
-    const apiResponse = new ApiResponseBuilder<boolean>();
-    const existingConfig = await this.whatsappConfigService.getWhatsappConfigByPhoneNumber(
-      body.phoneNumber,
-    );
-    if (existingConfig) {
-      apiResponse
-        .setStatusCode(HttpStatus.BAD_REQUEST)
-        .setData(false)
-        .setMessage('A WhatsApp config with this phone number already exists');
-      return res.status(HttpStatus.BAD_REQUEST).json(apiResponse.build());
-    }
-
-    // `workflowId` ya no es obligatorio (la página de Canales puede dar de alta el
-    // número sin asignarlo todavía), pero si viene, tiene que ser de esta organización
-    // — el id llega del body, no hay que confiar en él a ciegas.
-    if (body.workflowId) {
-      const workflow = await this.workflowsService.getRoutingState(
-        currUser.organizationId,
-        body.workflowId,
-      );
-      if (!workflow) {
-        apiResponse
-          .setStatusCode(HttpStatus.BAD_REQUEST)
-          .setData(false)
-          .setMessage('Workflow not found in this organization');
-        return res.status(HttpStatus.BAD_REQUEST).json(apiResponse.build());
-      }
-    }
-
-    const response = await this.whatsappConfigService.createRecordAndgenerateWebhookSecret(
-      currUser.organizationId,
-      body.workflowId,
-      body.phoneNumber,
-    );
-    if (response) {
-      // Nace pendiente: no recibe ni envía nada hasta que un super admin lo aprueba.
-      await this.whatsappConfigService.notifyNumberRequested(response, currUser);
-      apiResponse
-        .setStatusCode(HttpStatus.CREATED)
-        .setData(true)
-        .setMessage('WhatsApp number requested; pending approval');
-      return res.status(HttpStatus.CREATED).json(apiResponse.build());
-    }
-
-    apiResponse
-      .setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR)
-      .setData(false)
-      .setMessage('Failed to create WhatsApp config');
-    return res.status(HttpStatus.INTERNAL_SERVER_ERROR).json(apiResponse.build());
-  }
+  // El alta ya no se pide aquí: los números entran por Embedded Signup
+  // (`WhatsappEmbeddedSignupController`) y los da de alta el webhook de partner.
 
   @Delete(':id')
   @Audit('delete', 'whatsapp-config')

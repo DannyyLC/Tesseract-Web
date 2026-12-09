@@ -23,7 +23,8 @@ type LimitKey =
   | 'customMaxApiKeys'
   | 'customMaxWorkflows'
   | 'customMaxDatasets'
-  | 'customMaxDatasetRows';
+  | 'customMaxDatasetRows'
+  | 'customMaxWhatsappNumbers';
 
 type LimitsForm = Record<LimitKey, string>;
 
@@ -33,6 +34,7 @@ const toForm = (org: AdminOrganizationDetail): LimitsForm => ({
   customMaxWorkflows: org.customMaxWorkflows?.toString() ?? '',
   customMaxDatasets: org.customMaxDatasets?.toString() ?? '',
   customMaxDatasetRows: org.customMaxDatasetRows?.toString() ?? '',
+  customMaxWhatsappNumbers: org.customMaxWhatsappNumbers?.toString() ?? '',
 });
 
 export function LimitsTab({ org }: Props) {
@@ -48,6 +50,11 @@ export function LimitsTab({ org }: Props) {
     { key: 'customMaxWorkflows', label: t('workflows'), planLimitKey: 'maxWorkflows' },
     { key: 'customMaxDatasets', label: t('datasets'), planLimitKey: 'maxDatasets' },
     { key: 'customMaxDatasetRows', label: t('datasetRows'), planLimitKey: 'maxDatasetRows' },
+    {
+      key: 'customMaxWhatsappNumbers',
+      label: t('whatsappNumbers'),
+      planLimitKey: 'maxWhatsappNumbers',
+    },
   ];
   const { updateCustomLimits, toggleOverage } = useAdminOrganizationMutations();
 
