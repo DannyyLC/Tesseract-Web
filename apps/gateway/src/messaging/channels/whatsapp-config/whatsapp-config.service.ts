@@ -512,12 +512,15 @@ export class WhatsappConfigService {
    * La WABA dejó de estar vinculada al partner: sus números ya no reciben ni mandan nada por
    * nosotros. No se borran (conservan historial y templates) ni se toca `isActive`, que es del
    * cliente. Devuelve los números que cambiaron, para la bitácora. Lanza si la base falla.
+   *
+   * Solo números de YCloud: quien avisa es YCloud, y un número de la misma WABA conectado directo
+   * a Meta (`provider = 'meta'`) no pasa por su cuenta de partner, así que no se desconecta.
    */
   async markWabaDisconnected(
     wabaId: string,
     reason: string,
   ): Promise<Pick<WhatsAppConfig, 'id' | 'organizationId' | 'phoneNumber'>[]> {
-    const where = { wabaId, deletedAt: null };
+    const where = { wabaId, provider: 'ycloud' satisfies WhatsAppProvider, deletedAt: null };
     const configs = await this.prismaService.whatsAppConfig.findMany({
       where,
       select: { id: true, organizationId: true, phoneNumber: true },

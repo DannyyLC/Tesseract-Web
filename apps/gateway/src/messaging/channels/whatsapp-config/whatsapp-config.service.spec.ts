@@ -350,6 +350,36 @@ describe('WhatsappConfigService', () => {
     });
   });
 
+  describe('markWabaDisconnected', () => {
+    it('solo desconecta números vivos de YCloud de esa WABA', async () => {
+      const configs = [{ id: 'c1', organizationId: 'org-1', phoneNumber: '+5215555555555' }];
+      mockPrisma.whatsAppConfig.findMany.mockResolvedValue(configs);
+
+      const res = await service.markWabaDisconnected('waba-1', 'PARTNER_REMOVED');
+
+      // Un número `meta` de la misma WABA no depende de la cuenta de partner de YCloud.
+      const where = { wabaId: 'waba-1', provider: 'ycloud', deletedAt: null };
+      expect(mockPrisma.whatsAppConfig.findMany).toHaveBeenCalledWith({
+        where,
+        select: { id: true, organizationId: true, phoneNumber: true },
+      });
+      expect(mockPrisma.whatsAppConfig.updateMany).toHaveBeenCalledWith({
+        where: { ...where, id: { in: ['c1'] } },
+        data: { connectionStatus: 'DISCONNECTED', connectionError: 'PARTNER_REMOVED' },
+      });
+      expect(res).toEqual(configs);
+    });
+
+    it('no escribe nada si la WABA no tiene números de YCloud', async () => {
+      mockPrisma.whatsAppConfig.findMany.mockResolvedValue([]);
+
+      const res = await service.markWabaDisconnected('waba-1', 'PARTNER_REMOVED');
+
+      expect(mockPrisma.whatsAppConfig.updateMany).not.toHaveBeenCalled();
+      expect(res).toEqual([]);
+    });
+  });
+
   describe('getConfigsByOrganizationAndWorkflow', () => {
     it('returns list of configs', async () => {
       const list = [{ id: 'a' }];
