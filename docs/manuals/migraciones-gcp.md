@@ -3,6 +3,11 @@ title: 'Aplicar Migraciones en GCP (Cloud Run Job)'
 description: 'Método para aplicar migraciones de Prisma a Cloud SQL (instancia con IP privada) usando un Cloud Run Job, sin VM ni IP pública.'
 ---
 
+> **Desactualizado.** Este método no es el que se usa hoy. Las migraciones de producción se aplican a
+> mano en Cloud SQL Studio, con el procedimiento de "Antes de cualquier deploy" en `CLAUDE.md`
+> (`pnpm run db:pendientes` dice qué falta). Se conserva como referencia.
+
+
 La instancia de Cloud SQL **no tiene IP pública**, por lo que el Cloud SQL Auth Proxy desde tu
 máquina local **no funciona** (tu equipo está fuera de la VPC y no puede alcanzar la IP privada).
 
