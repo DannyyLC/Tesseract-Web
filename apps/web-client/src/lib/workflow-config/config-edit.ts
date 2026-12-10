@@ -59,7 +59,6 @@ export interface MediaProcessingConfig {
 
 export interface WorkflowConfig {
   graph?: {
-    type?: string;
     schema_version?: number;
     nodes?: GraphNode[];
     edges?: GraphEdge[];

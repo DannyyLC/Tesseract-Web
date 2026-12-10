@@ -2171,10 +2171,8 @@ export class WorkflowsService {
       graph?: Record<string, unknown>;
       agents?: Record<string, unknown>;
     };
-    const graphConfig = config.graph ?? {
-      type: 'react',
-      config: { max_iterations: 10, allow_interrupts: false },
-    };
+    // Siempre un pipeline. Sin `graph`, el motor responde con un error claro.
+    const graphConfig = config.graph ?? {};
     const agentsConfig = config.agents ?? {};
 
     // 2. Construir tool_instances con UUIDs como keys
@@ -3009,8 +3007,8 @@ export class WorkflowsService {
    * Valida la estructura del config según su tipo
    */
   /** Catálogo de tipos de nodo del motor (proxy del RPC GetNodeCatalog). */
-  async getNodeCatalog(graphType = 'pipeline'): Promise<Record<string, unknown>> {
-    return this.agentsService.getNodeCatalog(graphType);
+  async getNodeCatalog(): Promise<Record<string, unknown>> {
+    return this.agentsService.getNodeCatalog();
   }
 
   private async validateConfig(config: unknown) {

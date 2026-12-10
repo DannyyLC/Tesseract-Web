@@ -39,7 +39,6 @@ export class AgentMessageDto {
  *
  * CAMPOS QUE PYTHON ENVÍA:
  * - execution_time_ms: Duración de la ejecución en milisegundos
- * - graph_type: Tipo de grafo ejecutado (react, supervisor, etc) - útil para analytics
  * - agents_count: Número de agentes que participaron - útil para métricas
  * - input_tokens, output_tokens, total_tokens: Contadores totales agregados
  * - usage_by_model: Desglose de tokens por modelo (crítico para calcular costos multi-modelo)
@@ -54,14 +53,6 @@ export class ExecutionMetadataDto {
   })
   @IsOptional()
   execution_time_ms?: number;
-
-  @ApiPropertyOptional({
-    description: 'Tipo de grafo ejecutado (react, supervisor, router, sequential, parallel)',
-    example: 'react',
-  })
-  @IsOptional()
-  @IsString()
-  graph_type?: string;
 
   @ApiPropertyOptional({
     description: 'Número de agentes que participaron en la ejecución',

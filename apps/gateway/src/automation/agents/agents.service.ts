@@ -36,7 +36,7 @@ interface AgentsGrpcClient {
   ): void;
   executeStream(request: Record<string, unknown>, metadata: grpc.Metadata): Readable;
   getNodeCatalog(
-    request: { graph_type: string },
+    request: Record<string, never>,
     metadata: grpc.Metadata,
     options: grpc.CallOptions,
     callback: UnaryCallback<{ catalog_json?: string }>,
@@ -293,14 +293,14 @@ export class AgentsService implements OnModuleInit {
    * puertos, contrato de templates). Se usa para validar workflows al guardarlos
    * y será la fuente del futuro editor visual.
    */
-  async getNodeCatalog(graphType = 'pipeline'): Promise<Record<string, unknown>> {
+  async getNodeCatalog(): Promise<Record<string, unknown>> {
     return this.withRetry(
       async () => {
         const metadata = await this.buildMetadata();
         return new Promise<Record<string, unknown>>((resolve, reject) => {
           const deadline = new Date(Date.now() + 10000);
           this.grpcClient.getNodeCatalog(
-            { graph_type: graphType },
+            {},
             metadata,
             { deadline },
             (err: grpc.ServiceError | null, response: { catalog_json?: string }) => {
@@ -346,7 +346,6 @@ export class AgentsService implements OnModuleInit {
       metadata: meta
         ? {
             execution_time_ms: meta.execution_time_ms,
-            graph_type: meta.graph_type,
             agents_count: meta.agents_count,
             input_tokens: meta.input_tokens,
             output_tokens: meta.output_tokens,

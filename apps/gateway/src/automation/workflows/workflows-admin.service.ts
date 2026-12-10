@@ -83,7 +83,7 @@ export class WorkflowsAdminService {
    */
   async getEditorContext() {
     const [nodeCatalog, rows] = await Promise.all([
-      this.agentsService.getNodeCatalog('pipeline').catch((error) => {
+      this.agentsService.getNodeCatalog().catch((error) => {
         // Sin motor el editor sigue siendo usable: pierde ayudas, no la edición.
         this.logger.warn(`Node catalog unavailable: ${(error as Error).message}`);
         return null;

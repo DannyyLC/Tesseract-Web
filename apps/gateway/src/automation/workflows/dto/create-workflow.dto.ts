@@ -95,14 +95,15 @@ export class CreateWorkflowDto {
 }
 
 /**
- * Configuración de workflow tipo agente
- * Refleja la estructura del schema de Prisma para workflows basados en LangGraph
+ * Configuración de un workflow. Todo workflow es un pipeline: `graph` lleva sus nodos y
+ * aristas (contrato en docs/reference/pipeline-graph-schema.md). Los configs anteriores
+ * traen `type: 'agent'` y `graph.type: 'pipeline'`; se aceptan, pero nadie los lee.
  */
 export interface WorkflowConfig {
-  type: 'agent';
   graph: {
-    type: 'react' | 'supervisor' | 'router' | 'sequential' | 'parallel';
-    config?: Record<string, unknown>;
+    nodes?: Record<string, unknown>[];
+    edges?: Record<string, unknown>[];
+    [key: string]: unknown;
   };
   agents: Record<
     string,

@@ -3535,7 +3535,6 @@
     "GraphTab": {
       "nodesCount": "{count} nodos",
       "edgesCount": "{count} aristas",
-      "typeLabel": "tipo: {type}",
       "schemaVersion": "schema_version: {version}",
       "noIssues": "Sin referencias rotas ni nodos huérfanos.",
       "declaredEdges": "Aristas declaradas",

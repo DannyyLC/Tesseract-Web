@@ -186,8 +186,13 @@ describe('WorkflowsService', () => {
       category: WorkflowCategory.STANDARD,
       maxHistoryTokens: 1000,
       config: {
-        type: 'agent',
-        graph: { type: 'react' },
+        graph: {
+          nodes: [{ id: 'agente', type: 'agent', agent: 'agent1' }],
+          edges: [
+            { from: 'START', to: 'agente' },
+            { from: 'agente', to: 'END' },
+          ],
+        },
         agents: { agent1: { model: 'gpt-4o' } },
         models: [{ name: 'gpt-4o' }],
       },
@@ -199,7 +204,7 @@ describe('WorkflowsService', () => {
       mockOrganizationsService.canAddWorkflow.mockResolvedValue(true);
       prisma.workflow.create = jest.fn().mockResolvedValue({ id: 'wf1', ...createDto });
 
-      const result = await service.create(orgId, createDto as any);
+      const result = await service.create(orgId, createDto);
 
       expect(organizationsService.canAddWorkflow).toHaveBeenCalledWith(orgId);
       expect(prisma.workflow.create).toHaveBeenCalledWith(
@@ -438,8 +443,7 @@ describe('WorkflowsService', () => {
         organization: { id: orgId, name: 'Org 1', plan: 'STANDARD' },
         tenantTools: [],
         config: {
-          type: 'agent',
-          graph: { type: 'react' },
+          graph: { nodes: [], edges: [] },
           agents: { agent1: { model: 'gpt-4o' } },
           models: [{ name: 'gpt-4o' }],
         },
@@ -1326,8 +1330,7 @@ describe('WorkflowsService', () => {
         organization: { id: orgId, name: 'Org 1', plan: 'STANDARD' },
         tenantTools: [],
         config: {
-          type: 'agent',
-          graph: { type: 'react' },
+          graph: { nodes: [], edges: [] },
           agents: { agent1: { model: 'gpt-4o' } },
           models: [{ name: 'gpt-4o' }],
         },

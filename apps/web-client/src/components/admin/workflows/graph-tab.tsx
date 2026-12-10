@@ -52,7 +52,6 @@ export function GraphTab({ config, tenantTools }: Props) {
       <div className="flex flex-wrap gap-3 text-xs text-text-secondary">
         <span>{t('nodesCount', { count: nodes.length })}</span>
         <span>{t('edgesCount', { count: edges.length })}</span>
-        <span>{t('typeLabel', { type: config.graph?.type ?? '—' })}</span>
         <span>{t('schemaVersion', { version: config.graph?.schema_version ?? 1 })}</span>
       </div>
 

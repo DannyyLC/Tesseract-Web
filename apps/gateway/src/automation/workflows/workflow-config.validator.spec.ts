@@ -36,16 +36,24 @@ describe('WorkflowConfigValidator — capacidades del modelo', () => {
 
   const build = (rows: unknown[] = catalog) => {
     const prisma = { llmModel: { findMany: jest.fn().mockResolvedValue(rows) } };
+    const agentsService = {
+      getNodeCatalog: jest.fn().mockResolvedValue({ node_types: { agent: {} } }),
+    };
     return new WorkflowConfigValidator(
       prisma as unknown as PrismaService,
-      {} as unknown as AgentsService,
+      agentsService as unknown as AgentsService,
     );
   };
 
-  // graph.type distinto de pipeline: no consulta el catálogo de nodos del motor.
+  // Pipeline mínimo válido: estas pruebas solo miran los modelos.
   const config = (agents: Record<string, unknown>) => ({
-    type: 'agent',
-    graph: { type: 'react' },
+    graph: {
+      nodes: [{ id: 'agente', type: 'agent', agent: Object.keys(agents)[0] }],
+      edges: [
+        { from: 'START', to: 'agente' },
+        { from: 'agente', to: 'END' },
+      ],
+    },
     agents,
   });
 
@@ -222,5 +230,31 @@ describe('WorkflowConfigValidator — capacidades del modelo', () => {
     );
 
     expect(result.errors).toEqual([expect.stringContaining('Invalid models: gpt-luna')]);
+  });
+
+  describe('todo workflow es un pipeline', () => {
+    const agents = { default: { model: 'gpt-6-luna' } };
+
+    it('ignora type y graph.type: los configs que los traen siguen siendo válidos', async () => {
+      const legacy = { ...config(agents), type: 'agent' };
+      legacy.graph = { ...legacy.graph, type: 'pipeline' } as typeof legacy.graph;
+
+      expect(await build().collect(legacy)).toEqual({ valid: true, errors: [] });
+    });
+
+    it('un type distinto ya no se salta la validación', async () => {
+      const result = await build().collect({ type: 'otro', graph: {}, agents });
+
+      expect(result.errors).toEqual([
+        'Pipeline graph must have a non-empty "nodes" list',
+        'Pipeline graph must have a non-empty "edges" list',
+      ]);
+    });
+
+    it('sin graph es un error', async () => {
+      const result = await build().collect({ agents });
+
+      expect(result.errors).toEqual(['Workflow config must have a "graph" object']);
+    });
   });
 });

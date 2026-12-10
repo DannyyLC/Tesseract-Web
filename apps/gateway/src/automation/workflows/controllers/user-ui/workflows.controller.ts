@@ -57,9 +57,9 @@ export class WorkflowsController {
    */
   @Get('node-catalog')
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.VIEWER)
-  async getNodeCatalog(@Query('graphType', new DefaultValuePipe('pipeline')) graphType: string) {
+  async getNodeCatalog() {
     const apiResponse = new ApiResponseBuilder<Record<string, unknown>>();
-    const catalog = await this.workflowsService.getNodeCatalog(graphType);
+    const catalog = await this.workflowsService.getNodeCatalog();
     apiResponse.setData(catalog).setMessage('Node catalog retrieved successfully').setSuccess(true);
     return apiResponse.build();
   }

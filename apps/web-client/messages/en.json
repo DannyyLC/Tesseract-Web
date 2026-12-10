@@ -3535,7 +3535,6 @@
     "GraphTab": {
       "nodesCount": "{count} nodes",
       "edgesCount": "{count} edges",
-      "typeLabel": "type: {type}",
       "schemaVersion": "schema_version: {version}",
       "noIssues": "No broken references or orphaned nodes.",
       "declaredEdges": "Declared edges",

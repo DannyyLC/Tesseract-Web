@@ -65,7 +65,6 @@ export interface AdminWorkflowDetail extends Omit<AdminWorkflowListItem, '_count
 
 export interface EditorContext {
   nodeCatalog: {
-    graph_type: string;
     schema_version: number;
     node_types: Record<
       string,
