@@ -1,14 +1,14 @@
 ---
 title: 'Schema del grafo Pipeline'
-description: 'Contrato de `config.graph` para workflows tipo pipeline: tipos de nodo, aristas, templates, reducers y regla de evolución.'
+description: 'Contrato de `config.graph`: tipos de nodo, aristas, templates, reducers y regla de evolución.'
 ---
 
 Este documento define el contrato entre los workflows guardados en DB, el motor
 (`apps/agents`) y el futuro editor visual. **El JSON del grafo ES el contrato**:
 el editor leerá y escribirá el mismo JSON que el motor ejecuta.
 
-Para elegir entre los cinco tipos de grafo disponibles, ver
-[Tipos de Agente](/reference/agent-types). Este documento cubre solo `pipeline`.
+Todo workflow es un pipeline. Para armar los patrones comunes (agente con tools, cadena,
+clasificar y enrutar, coordinador), ver [Patrones de agente](/reference/agent-types).
 
 ## Regla de oro: evolución SOLO ADITIVA
 
@@ -20,22 +20,24 @@ Para elegir entre los cinco tipos de grafo disponibles, ver
   DB). Un workflow guardado jamás deja de funcionar en silencio.
 
 ```json
-{ "type": "pipeline", "schema_version": 1, "nodes": [...], "edges": [...] }
+{ "schema_version": 1, "nodes": [...], "edges": [...] }
 ```
 
 `schema_version` ausente = 1. El motor rechaza versiones mayores a la soportada
-(`SUPPORTED_SCHEMA_VERSION` en `graphs/pipeline_agent.py`).
+(`SUPPORTED_SCHEMA_VERSION` en `graphs/pipeline/state.py`).
 
 ## Estructura raíz
 
 | Clave               | Tipo       | Descripción                                                  |
 | ------------------- | ---------- | ------------------------------------------------------------ |
-| `type`              | string     | Tipo de grafo (`pipeline`, `react`, ...) — decide el builder |
 | `schema_version`    | int (opc)  | Versión del contrato (default 1)                             |
 | `nodes`             | list       | Nodos del grafo (ver tipos abajo)                            |
 | `edges`             | list       | Aristas (ver formas abajo)                                   |
 | `persist_variables` | list (opc) | Claves de `variables` que el Gateway persiste entre turnos   |
 | `variable_reducers` | dict (opc) | Semántica de merge por variable (ver abajo)                  |
+
+`type` (y el `"type": "agent"` de la raíz del config) ya no existen: si un config los trae, se
+ignoran.
 
 ## Aristas
 

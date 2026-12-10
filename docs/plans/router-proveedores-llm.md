@@ -427,8 +427,7 @@ un error**: no sale como `LLMCallError` ni deja la ejecución en FAILED.
 - [x] Panel: el mensaje se edita en el editor del workflow (pestaña de medios, sección de mensajes
       al usuario); las métricas del workflow muestran cuántas ejecuciones se bloquearon.
 - [ ] Pendiente de decidir: mostrar la marca en el dashboard del cliente (lista de ejecuciones).
-- [ ] Grafos legacy (react, sequential, router, supervisor) no registran el bloqueo: su respuesta
-      queda vacía. Todos los workflows en producción usan pipeline.
+- [x] Grafos legacy (react, sequential, router, supervisor): eliminados; el motor solo tiene pipeline.
 
 ## Fase 10 — Streaming (solo el panel interno, prioridad baja)
 

@@ -162,6 +162,9 @@ cuidados:
   `ALTER TABLE "llm_models" ALTER COLUMN "maxOutputTokens" DROP NOT NULL;`
 - Quitar `prompt_cache` de los agentes que lo hayan encendido: el motor anterior se lo mandaría a
   LiteLLM como un parámetro más.
+- Un workflow creado en blanco con el panel nuevo no trae `type` ni `graph.type`, y el
+  motor anterior los exige. Antes de regresar, ponerlos en esos workflows (`"type": "agent"` y
+  `"graph": {"type": "pipeline", ...}`).
 
 ### Limpieza posterior
 
