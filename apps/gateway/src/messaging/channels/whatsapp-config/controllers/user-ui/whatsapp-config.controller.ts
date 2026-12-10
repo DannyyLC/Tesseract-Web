@@ -30,7 +30,6 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { ChatRole, WhatsAppConfig, WhatsAppTemplate } from '@tesseract/database';
 import * as crypto from 'crypto';
 import {
-  CreateConfigDto,
   CreateTemplateDto,
   SendTemplateDto,
   UpdateTemplateDto,
@@ -362,9 +361,8 @@ export class WhatsappConfigController {
     // Meta/YCloud por la multimedia y, en el peor caso, el STT: hacerlo aquí, antes del
     // ACK, es lo que hacía que un audio se transcribiera dos veces (una para nada, ya
     // que el flujo normal ni siquiera usa el resultado) y arriesgaba que el proveedor
-    // diera por fallido el webhook si la transcripción tardaba. Solo dos ramas de abajo
-    // (echo con humano interviniendo, workflow apagado) necesitan el texto para dejar
-    // registro; se resuelve ahí, no aquí. El flujo normal solo encola el `body` crudo y
+    // diera por fallido el webhook si la transcripción tardaba. Solo la rama del echo
+    // necesita el texto para dejar registro; se resuelve ahí, no aquí. El flujo normal solo encola el `body` crudo y
     // deja que `interpretMessages()` del worker lo interprete ya fuera del ciclo del
     // webhook.
     let cachedMessageText: string | undefined;
@@ -380,11 +378,8 @@ export class WhatsappConfigController {
       return cachedMessageText;
     };
 
-    // Lista negra, ANTES de resolver el workflow. El orden importa: con el flujo apagado la
-    // rama de abajo registra el mensaje, y si la comprobación fuera después, un contacto
-    // bloqueado empezaría a acumular mensajes guardados cada vez que alguien apague el
-    // workflow — justo lo que el bloqueo venía a evitar. El bloqueo es sobre la persona y
-    // gana sobre cualquier estado del flujo.
+    // Lista negra, ANTES de resolver el workflow: el bloqueo es sobre la persona y gana sobre
+    // cualquier estado del flujo.
     //
     // Solo aplica a lo que ENTRA: un echo es un mensaje que el negocio decidió mandar desde
     // su propio teléfono, y la lista negra nunca fue sobre lo que sale.
@@ -428,19 +423,13 @@ export class WhatsappConfigController {
       return { received: true, ignored: 'missing-workflow' };
     }
 
-    // Con el flujo apagado nadie más lleva la conversación al día: se registra el
-    // mensaje sea cual sea su origen (cliente o negocio) para que el historial no se
-    // quede corto.
+    // Desactivar el workflow lo apaga para todos sus contactos, y apagado no guarda nada,
+    // venga del cliente o del negocio (echo). Es lo que lo distingue de intervenir una
+    // conversación: ahí el equipo atiende y el historial sí se lleva, para que el agente
+    // retome con contexto. Con el flujo apagado, en cambio, guardar dejaba al agente
+    // contestando, al reactivarlo, a pláticas que nunca fueron suyas (y los echoes quedaban
+    // como si él los hubiera escrito); además, son datos que no le sirven a nadie.
     if (!workflow.isActive) {
-      await this.recordMessageOutsideFlow(
-        account.id,
-        account.defaultWorkflowId,
-        agentPhoneNumber,
-        clientPhoneNumber,
-        isEcho,
-        await getMessageText(),
-        'inactive-workflow',
-      );
       this.logger.warn('Received message for WhatsApp config with inactive workflow', {
         reason: 'inactive-workflow',
         whatsappConfigId: account.id,
@@ -452,7 +441,7 @@ export class WhatsappConfigController {
     // Los echoes reflejan mensajes que alguien del negocio mandó desde la app de WhatsApp
     // Business (coexistencia), fuera de nuestra API: no hay nada que ejecutar, pero se
     // guardan siempre. Lo que el bot manda por API no genera echo, así que no se duplica
-    // nada. Va después de la rama del flujo apagado, que registra también los echoes.
+    // nada. Va después de la rama del flujo apagado, que no guarda ni los echoes.
     //
     // Si la conversación no estaba intervenida, una persona acaba de tomarla de facto: se
     // interviene para que el bot no siga contestando encima. Si el bot estaba generando en
@@ -600,66 +589,8 @@ export class WhatsappConfigController {
   }
 
   // ─── Config CRUD ──────────────────────────────────────────────────────
-
-  @Post('create-config')
-  @Audit('create', 'whatsapp-config')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.OWNER, UserRole.ADMIN)
-  async createConfig(
-    @CurrentUser() currUser: UserPayload,
-    @Body() body: CreateConfigDto,
-    @Res() res: Response,
-  ): Promise<Response<ApiResponse<boolean>>> {
-    const apiResponse = new ApiResponseBuilder<boolean>();
-    const existingConfig = await this.whatsappConfigService.getWhatsappConfigByPhoneNumber(
-      body.phoneNumber,
-    );
-    if (existingConfig) {
-      apiResponse
-        .setStatusCode(HttpStatus.BAD_REQUEST)
-        .setData(false)
-        .setMessage('A WhatsApp config with this phone number already exists');
-      return res.status(HttpStatus.BAD_REQUEST).json(apiResponse.build());
-    }
-
-    // `workflowId` ya no es obligatorio (la página de Canales puede dar de alta el
-    // número sin asignarlo todavía), pero si viene, tiene que ser de esta organización
-    // — el id llega del body, no hay que confiar en él a ciegas.
-    if (body.workflowId) {
-      const workflow = await this.workflowsService.getRoutingState(
-        currUser.organizationId,
-        body.workflowId,
-      );
-      if (!workflow) {
-        apiResponse
-          .setStatusCode(HttpStatus.BAD_REQUEST)
-          .setData(false)
-          .setMessage('Workflow not found in this organization');
-        return res.status(HttpStatus.BAD_REQUEST).json(apiResponse.build());
-      }
-    }
-
-    const response = await this.whatsappConfigService.createRecordAndgenerateWebhookSecret(
-      currUser.organizationId,
-      body.workflowId,
-      body.phoneNumber,
-    );
-    if (response) {
-      // Nace pendiente: no recibe ni envía nada hasta que un super admin lo aprueba.
-      await this.whatsappConfigService.notifyNumberRequested(response, currUser);
-      apiResponse
-        .setStatusCode(HttpStatus.CREATED)
-        .setData(true)
-        .setMessage('WhatsApp number requested; pending approval');
-      return res.status(HttpStatus.CREATED).json(apiResponse.build());
-    }
-
-    apiResponse
-      .setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR)
-      .setData(false)
-      .setMessage('Failed to create WhatsApp config');
-    return res.status(HttpStatus.INTERNAL_SERVER_ERROR).json(apiResponse.build());
-  }
+  // El alta ya no se pide aquí: los números entran por Embedded Signup
+  // (`WhatsappEmbeddedSignupController`) y los da de alta el webhook de partner.
 
   @Delete(':id')
   @Audit('delete', 'whatsapp-config')

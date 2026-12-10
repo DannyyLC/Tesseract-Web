@@ -414,7 +414,7 @@ un error**: no sale como `LLMCallError` ni deja la ejecución en FAILED.
 - [x] Nodo agente: registra `content_blocked` en el estado (reducer de lista) y manda el uso de esa
       llamada a `internal_usage`. De paso, una respuesta final vacía ya no pierde su uso (antes no
       viajaba en `messages` ni en ningún otro lado).
-- [x] Contrato: `ExecutionMetadata.content_blocked = 10` (`ContentBlocked`: blocked, reason, agent);
+- [x] Contrato: `ExecutionMetadata.content_blocked = 11` (el 10 es `outbound_images_json`, de develop) (`ContentBlocked`: blocked, reason, agent);
       en streaming va en el JSON de metadata. Ausente = no hubo bloqueo.
 - [x] Gateway: si hubo bloqueo y no quedó respuesta del asistente, responde con
       `config.contentPolicy.blockedMessage` o el default (`content-policy.ts`). El mensaje sigue el

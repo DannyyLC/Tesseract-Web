@@ -11,12 +11,13 @@ import logging
 from typing import AsyncIterator
 import grpc
 from agents.v1 import agents_pb2, agents_pb2_grpc
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 from api.deps import AgentExecutionRequest, validate_request, build_context
 from core.message_utils import (
     convert_message_history_to_langchain,
     convert_langchain_messages_to_dict,
     extract_human_handoff_from_messages,
+    extract_outbound_images_from_messages,
 )
 from core.llm import visible_text
 from core.llm_errors import LLMCallError
@@ -174,6 +175,7 @@ def _build_execution_metadata(
     human_handoff: dict | None,
     variables_json: str = "{}",
     content_blocked: dict | None = None,
+    outbound_images_json: str = "[]",
 ) -> agents_pb2.ExecutionMetadata:
     total_input, total_output = execution_totals(usage_by_model)
 
@@ -212,6 +214,7 @@ def _build_execution_metadata(
             if content_blocked
             else None
         ),
+        outbound_images_json=outbound_images_json,
     )
 
 
@@ -312,6 +315,11 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
                 human_handoff=human_handoff,
                 variables_json=_filter_persistent_variables(result.get("variables", {}), ctx),
                 content_blocked=_first_block(result),
+                # Solo las llamadas de ESTE turno: el historial no trae tool calls, pero el recorte
+                # deja claro que una imagen pedida en otro turno nunca se reenvía.
+                outbound_images_json=json.dumps(
+                    extract_outbound_images_from_messages(output_messages[input_count:])
+                ),
             )
 
             return agents_pb2.AgentExecutionResponse(
@@ -341,6 +349,8 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
         human_handoff: dict | None = None
         final_variables: dict = {}
         content_blocked: dict | None = None
+        # Las salidas de `send_dataset_image` de este turno, para la misma extracción que `Execute`.
+        image_tool_outputs: list[ToolMessage] = []
 
         try:
             pydantic_req = _proto_to_pydantic_request(request)
@@ -402,6 +412,12 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
                     tool_name = event.get("name", "unknown")
                     tool_output = event.get("data", {}).get("output", "")
 
+                    if str(tool_name).startswith("send_dataset_image"):
+                        content = getattr(tool_output, "content", tool_output)
+                        image_tool_outputs.append(
+                            ToolMessage(content=str(content), name=str(tool_name), tool_call_id="stream")
+                        )
+
                     if str(tool_name).startswith("request_human_handoff"):
                         reason = "Necesita atencion humana"
                         if isinstance(tool_output, str) and tool_output.strip():
@@ -451,6 +467,9 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
                     "human_handoff_requested": human_handoff,
                     "variables_json": _filter_persistent_variables(final_variables, ctx),
                     "content_blocked": content_blocked,
+                    "outbound_images_json": json.dumps(
+                        extract_outbound_images_from_messages(image_tool_outputs)
+                    ),
                 }),
             )
             yield agents_pb2.AgentStreamEvent(type="end", content="")

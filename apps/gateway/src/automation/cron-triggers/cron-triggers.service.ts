@@ -54,7 +54,7 @@ export class CronTriggersService {
 
     if (dto.whatsAppConfigId) {
       const wac = await this.prisma.whatsAppConfig.findFirst({
-        where: { id: dto.whatsAppConfigId, organizationId },
+        where: { id: dto.whatsAppConfigId, organizationId, deletedAt: null },
       });
       if (!wac) throw new NotFoundException('WhatsApp config not found');
     }
@@ -91,7 +91,7 @@ export class CronTriggersService {
 
     if (dto.whatsAppConfigId) {
       const wac = await this.prisma.whatsAppConfig.findFirst({
-        where: { id: dto.whatsAppConfigId, organizationId },
+        where: { id: dto.whatsAppConfigId, organizationId, deletedAt: null },
       });
       if (!wac) throw new NotFoundException('WhatsApp config not found');
     }

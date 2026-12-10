@@ -30,10 +30,18 @@ import remarkGfm from 'remark-gfm';
 import { Modal } from '@/components/ui/modal';
 import PermissionGuard from '@/components/auth/permission-guard';
 import { useAuth } from '@/hooks/identity/use-auth';
-import { DEFAULT_TIMEZONE, ROLE_PERMISSIONS } from '@tesseract/types';
+import { DEFAULT_TIMEZONE, ROLE_PERMISSIONS, type MessageInteractive } from '@tesseract/types';
 import { useTranslations } from 'next-intl';
 import RecordingBar from '@/components/ui/recording-bar';
 import ConversationChannelMeta from '../_components/conversation-channel-meta';
+import {
+  WhatsappOptionsPreview,
+  readWhatsappInteractive,
+} from '../_components/whatsapp-options-preview';
+import {
+  CatalogImagesPreview,
+  readCatalogImageCaptions,
+} from '../_components/catalog-images-preview';
 import ConversationEventsModal from '../_components/conversation-events-modal';
 import { useConversationEvents } from '@/hooks/automation/use-scheduled-events';
 import { toApiError } from '@/lib/api/api-error';
@@ -47,6 +55,10 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  /** Botones o lista con que salió por WhatsApp; ver `readWhatsappInteractive`. */
+  interactive?: MessageInteractive;
+  /** Descripciones de las imágenes de catálogo que mandó el agente, en orden. */
+  images?: string[];
 }
 
 /**
@@ -137,7 +149,9 @@ export default function WorkflowChatPage() {
   const canReadEvents = userPermissions.includes('scheduled_events:read');
   const canManageEvents = userPermissions.includes('scheduled_events:manage');
   const tEvents = useTranslations('ScheduledEvents');
-  const [isEventsOpen, setIsEventsOpen] = useState(false);
+  // `?events=open` llega desde el listado cuando el cierre se rechazó por eventos programados:
+  // se abren de entrada para que se puedan eliminar ahí mismo.
+  const [isEventsOpen, setIsEventsOpen] = useState(() => searchParams.get('events') === 'open');
   // Solo el conteo de vivos para el botón de la cabecera; el modal trae el detalle.
   const { data: conversationEvents = [] } = useConversationEvents(
     conversationId,
@@ -206,6 +220,8 @@ export default function WorkflowChatPage() {
         id: msg.id || Date.now().toString(),
         role: (msg.role as string).toLowerCase() as 'user' | 'assistant',
         content: msg.content,
+        interactive: readWhatsappInteractive(msg.metadata, conversationData.channel, msg.role),
+        images: readCatalogImageCaptions(msg.metadata, msg.role),
         timestamp: msg.createdAt
           ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           : '',
@@ -653,8 +669,8 @@ export default function WorkflowChatPage() {
                               }`}
                               data-tooltip={
                                 conversationData.isHumanInTheLoop
-                                  ? t('reactivateAITitle')
-                                  : t('takeControlTitle')
+                                  ? t('reactivateAIHint')
+                                  : t('takeControlHint')
                               }
                             >
                               <User size={13} className="shrink-0" />
@@ -934,9 +950,18 @@ export default function WorkflowChatPage() {
                                 ),
                               }}
                             >
-                              {msg.content}
+                              {msg.interactive ? msg.interactive.body : msg.content}
                             </ReactMarkdown>
                           </div>
+                        )}
+                        {/* Fuera del bloque `prose`, que les pondría viñetas y márgenes. */}
+                        {msg.interactive && <WhatsappOptionsPreview interactive={msg.interactive} />}
+                        {msg.images && (
+                          <CatalogImagesPreview
+                            conversationId={conversationId}
+                            messageId={msg.id}
+                            captions={msg.images}
+                          />
                         )}
                       </div>
                       {msg.timestamp && (

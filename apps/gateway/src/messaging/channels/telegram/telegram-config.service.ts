@@ -599,6 +599,21 @@ export class TelegramConfigService {
     await this.callBotApi(botToken, method, { chat_id: chatId, [field]: file.link });
   }
 
+  /** Manda imágenes por enlace, en orden. Una que falle se registra y no detiene a las demás. */
+  async sendImageLinks(
+    config: Pick<TelegramConfig, 'id' | 'botToken'>,
+    chatId: string,
+    files: { name: string; link: string }[],
+  ): Promise<void> {
+    for (const file of files) {
+      try {
+        await this.sendFile(config, chatId, { type: 'image', name: file.name, link: file.link });
+      } catch (error) {
+        this.logger.error(`Error enviando imagen ${file.name}: ${(error as Error).message}`);
+      }
+    }
+  }
+
   // ─── Post-turn actions ────────────────────────────────────────────────
 
   /**

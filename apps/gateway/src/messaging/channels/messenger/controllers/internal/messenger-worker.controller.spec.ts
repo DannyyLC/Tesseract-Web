@@ -18,7 +18,11 @@ describe('MessengerWorkerController', () => {
     handleActionsDerivatedFromMetadata: jest.fn(),
   };
   const mockLogger: any = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
-  const mockWorkflowsService: any = { getChannelPolicy: jest.fn(), execute: jest.fn() };
+  const mockWorkflowsService: any = {
+    getChannelPolicy: jest.fn(),
+    getRoutingState: jest.fn(),
+    execute: jest.fn(),
+  };
   const mockQueueService: any = {
     peekLastBufferedAt: jest.fn(),
     drainWindow: jest.fn(),
@@ -64,6 +68,7 @@ describe('MessengerWorkerController', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockWorkflowsService.getRoutingState.mockResolvedValue({ isActive: true });
 
     controller = new MessengerWorkerController(
       mockMessengerConfigService,
@@ -73,6 +78,7 @@ describe('MessengerWorkerController', () => {
       mockMediaProcessingService,
       mockConversationsService,
       mockCloudTasks,
+      { signedUrl: jest.fn() } as any,
     );
 
     // Buffer vacío: `deferIfStillTyping` no reagenda y la ventana se procesa de inmediato.

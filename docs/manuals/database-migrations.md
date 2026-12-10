@@ -3,6 +3,11 @@ title: 'Migraciones de Base de Datos'
 description: 'Proceso manual y seguro para aplicar migraciones de Prisma a Cloud SQL (PostgreSQL) en producción usando Cloud SQL Auth Proxy.'
 ---
 
+> **Desactualizado.** Este método no es el que se usa hoy. Las migraciones de producción se aplican a
+> mano en Cloud SQL Studio, con el procedimiento de "Antes de cualquier deploy" en `CLAUDE.md`
+> (`pnpm run db:pendientes` dice qué falta). Se conserva como referencia.
+
+
 Las migraciones se aplican **de forma manual y deliberada** — nunca se automatizan en CI/CD. Este proceso usa Cloud SQL Auth Proxy para crear un túnel TLS encriptado desde tu máquina local hacia Cloud SQL, sin exponer la base de datos al internet público ni manejar whitelists de IPs.
 
 > **Instancia:** `fractal-tesseract:us-central1:tesseract-db`

@@ -63,6 +63,7 @@ import {
   DEFAULT_PAGE_SIZE,
   DashboardWorkflowDto,
   DatasetField,
+  MessageImage,
   PaginatedResponse,
   WorkflowCategory as SharedWorkflowCategory,
   WorkflowMetricsDto,
@@ -79,6 +80,7 @@ import {
 } from '../agents/dto/agent-execution-request.dto';
 import { ExecutionMetadataDto } from '../agents/dto/agent-execution-response.dto';
 import { DatasetTokenService } from '../datasets/core/dataset-token.service';
+import { DatasetImagesService } from '../datasets/core/dataset-images.service';
 import { SCHEDULED_EVENTS_TOOL_NAME } from '../scheduled-events/core/scheduled-events.constants';
 import {
   EventTurnContext,
@@ -195,6 +197,7 @@ export class WorkflowsService {
     private readonly configService: ConfigService,
     private readonly configValidator: WorkflowConfigValidator,
     private readonly datasetTokenService: DatasetTokenService,
+    private readonly datasetImagesService: DatasetImagesService,
     private readonly interventionTokenService: InterventionTokenService,
     private readonly endUsersService: EndUsersService,
     private readonly secretFieldsCipher: SecretFieldsCipher,
@@ -1330,6 +1333,7 @@ export class WorkflowsService {
       const lastMessage = messages[messages.length - 1]; // Último mensaje = respuesta del asistente
       let assistantMessageSaved = false;
       let interactive: InteractiveMessage | undefined;
+      let images: MessageImage[] = [];
 
       // Alguien pudo intervenir la conversación mientras el agente generaba (p.ej. un echo de
       // la app de WhatsApp Business en coexistencia). La bandera se leyó al inicio y la
@@ -1367,14 +1371,22 @@ export class WorkflowsService {
         });
         lastMessage.content = output.content;
         interactive = output.interactive;
+        images = await this.resolveOutboundImages(
+          organizationId,
+          workflow.id,
+          agentResponse.metadata?.outbound_images_json,
+        );
+
+        const messageMetadata = {
+          ...(interactive && { interactive: interactive as unknown as Prisma.InputJsonObject }),
+          ...(images.length > 0 && { images: images as unknown as Prisma.InputJsonArray }),
+        };
 
         await this.conversationsService.addMessage(
           conversation.id,
           lastMessage.role.toUpperCase() as ChatRole,
           output.content,
-          interactive
-            ? { interactive: interactive as unknown as Prisma.InputJsonObject }
-            : undefined,
+          Object.keys(messageMetadata).length > 0 ? messageMetadata : undefined,
         );
         assistantMessageSaved = true;
 
@@ -1486,6 +1498,8 @@ export class WorkflowsService {
             }),
             // Lo lee el worker de WhatsApp para mandar botones/lista en vez del texto.
             ...(interactive && { interactive }),
+            // Las imágenes de catálogo ya validadas, que los workers mandan después del texto.
+            ...(images.length > 0 && { images }),
             conversationId: conversation.id,
           },
           cost: costUSD,
@@ -2001,12 +2015,20 @@ export class WorkflowsService {
           // 4. Guardar mensaje asistente
           if (assistantMessageBuilder) {
             // El stream es del panel: nunca hay botones, pero el bloque `[[opciones: …]]`
-            // tampoco debe quedar crudo en el historial.
+            // tampoco debe quedar crudo en el historial. Las imágenes sí: el panel las muestra.
+            const streamImages = await this.resolveOutboundImages(
+              organizationId,
+              workflow.id,
+              metadataEvent?.outbound_images_json,
+            );
             await this.conversationsService.addMessage(
               conversation.id,
               ChatRole.ASSISTANT,
               resolveAssistantOutput(assistantMessageBuilder, { interactiveAllowed: false })
                 .content,
+              streamImages.length > 0
+                ? { images: streamImages as unknown as Prisma.InputJsonArray }
+                : undefined,
             );
           }
 
@@ -2150,6 +2172,32 @@ export class WorkflowsService {
    * @param messageHistory - Historial de mensajes previo (sin incluir el mensaje actual)
    * @returns Payload listo para enviar al AgentsService
    */
+  /**
+   * Las imágenes de catálogo que pidió el agente, ya validadas contra la base (ver
+   * `DatasetImagesService.resolveOutbound`). Un fallo aquí nunca tumba la respuesta: el cliente
+   * recibe el texto sin imágenes y queda en el log.
+   */
+  private async resolveOutboundImages(
+    organizationId: string,
+    workflowId: string,
+    raw: string | undefined,
+  ): Promise<MessageImage[]> {
+    if (!raw || raw === '[]') return [];
+
+    try {
+      return await this.datasetImagesService.resolveOutbound(
+        organizationId,
+        workflowId,
+        JSON.parse(raw) as unknown,
+      );
+    } catch (error) {
+      this.logger.error(
+        `No se pudieron resolver las imágenes del workflow ${workflowId}: ${(error as Error).message}`,
+      );
+      return [];
+    }
+  }
+
   private async buildAgentPayload(
     workflow: WorkflowForPayload,
     conversation: Conversation,
@@ -2260,6 +2308,7 @@ export class WorkflowsService {
             where: {
               id: configId,
               organizationId: workflow.organizationId,
+              deletedAt: null,
               approvedAt: { not: null },
             },
             include: { templates: { where: { isActive: true } } },

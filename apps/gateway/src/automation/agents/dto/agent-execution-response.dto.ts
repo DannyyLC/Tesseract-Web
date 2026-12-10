@@ -135,6 +135,16 @@ export class ExecutionMetadataDto {
 
   @ApiPropertyOptional({
     description:
+      'Imágenes de catálogo que el agente pidió enviar en el turno, como JSON array de ' +
+      '{dataset_id, record_id, field}. Es la petición del modelo: el Gateway la revalida.',
+    example: '[{"dataset_id":"…","record_id":"…","field":"foto"}]',
+  })
+  @IsOptional()
+  @IsString()
+  outbound_images_json?: string;
+
+  @ApiPropertyOptional({
+    description:
       'El proveedor bloqueó una respuesta por seguridad en este turno. No es un error: el ' +
       'gateway contesta con el mensaje configurado (contentPolicy.blockedMessage).',
     example: { blocked: true, reason: 'refusal', agent: 'general' },

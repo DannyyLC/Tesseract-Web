@@ -85,6 +85,10 @@ medias, cómo registrar una que se aplicó a mano y por qué los índices van co
 `CLAUDE.md`, en la raíz del repo. Es la fuente de verdad; este documento no la duplica para que no se
 desincronicen.
 
+Atajos: `pnpm run db:pendientes` genera la consulta que dice qué migraciones faltan en producción (se
+pega en Cloud SQL Studio; 0 filas = al día), y `docs/setup/historial-despliegues.md` registra qué se
+desplegó en cada ocasión y qué se hizo a mano.
+
 ## 4. Linting y Formateo en CI/CD
 
 Cualquier _Pull Request_ hacia la rama principal (`main`) debería ejecutar automáticamente GitHub Actions o Google Cloud Build para verificar:

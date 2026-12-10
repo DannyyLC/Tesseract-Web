@@ -92,6 +92,11 @@ export const toolTranslationsEn: Record<
         description:
           'Returns the distinct values of a column with their count. Useful to answer which options exist when there are too many to fit in the search signature.',
       },
+      send_dataset_image: {
+        displayName: 'Send a catalog image',
+        description:
+          'Sends the customer the image of a catalog row, after the reply. Only exists in catalogs with image columns.',
+      },
     },
   },
   scheduled_events: {

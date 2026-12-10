@@ -447,6 +447,13 @@ export enum ErrorCode {
    */
   CREDITS_EXHAUSTED = 'RATE_8005',
 
+  /**
+   * La organización ya tiene el máximo de números de WhatsApp de su plan
+   * (`maxWhatsappNumbers` / `customMaxWhatsappNumbers`).
+   * HTTP Status: 403 Forbidden
+   */
+  WHATSAPP_NUMBER_LIMIT_REACHED = 'RATE_8006',
+
   // ============================================
   // 9000-9999: TAGS Y CATEGORIZACIÓN
   // ============================================

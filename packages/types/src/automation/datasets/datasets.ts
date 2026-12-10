@@ -1,3 +1,5 @@
+import type { DatasetImportImagesResult } from './images';
+
 /**
  * Datasets — las mini bases de datos que un cliente captura para que su agente las consulte.
  *
@@ -14,8 +16,12 @@
  * No hay booleano (es un `select` de dos opciones) ni texto largo (es `text` con otro widget).
  * `date` es **sin hora** a propósito: un catálogo nunca la necesita, y así se esquiva por completo
  * el problema de zonas horarias del resto del sistema.
+ *
+ * `image` guarda **una** imagen por celda: el valor de la celda es el id de la imagen y el archivo
+ * vive en Cloud Storage. No se captura escribiendo: solo se llena subiendo un archivo o importando
+ * un paquete, y el agente no la consulta, la envía (ver `images.ts`).
  */
-export const DATASET_FIELD_TYPES = ['text', 'number', 'select', 'date'] as const;
+export const DATASET_FIELD_TYPES = ['text', 'number', 'select', 'date', 'image'] as const;
 
 export type DatasetFieldType = (typeof DATASET_FIELD_TYPES)[number];
 
@@ -144,6 +150,7 @@ export interface DatasetDto extends Omit<DatasetSummaryDto, 'fieldCount' | 'work
 
 export interface DatasetRecordDto {
   id: string;
+  /** En las columnas `image`, el valor es el id de la imagen (o `null` si la celda está vacía). */
   data: Record<string, string | number | null>;
   createdAt: Date | string;
   updatedAt: Date | string;
@@ -225,4 +232,6 @@ export interface DatasetImportResultDto {
    * deje una columna entera vacía sin que nadie se entere hasta semanas después.
    */
   ignoredColumns?: string[];
+  /** Solo cuando el catálogo tiene columnas de imagen y el archivo las trae. */
+  images?: DatasetImportImagesResult;
 }

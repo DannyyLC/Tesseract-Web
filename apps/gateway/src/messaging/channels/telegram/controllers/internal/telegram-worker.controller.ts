@@ -1,7 +1,10 @@
 import { readExecutionResult } from '@/automation/executions/execution-result';
+import { DatasetImagesService } from '@/automation/datasets/core/dataset-images.service';
+import { sendCatalogImages } from '../../../shared/send-catalog-images';
 import { MediaPolicy } from '@/automation/media-processing/media-policy';
 import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { ConversationsService } from '@/messaging/conversations/conversations.service';
+import { WorkflowInactiveException } from '@/platform/common/exceptions';
 import { CloudTasksOidcGuard } from '@/platform/tasks/cloud-tasks-oidc.guard';
 import { CloudTasksService } from '@/platform/tasks/cloud-tasks.service';
 import {
@@ -88,6 +91,7 @@ export class TelegramWorkerController {
     private readonly telegramMessageQueueService: TelegramMessageQueueService,
     private readonly conversationsService: ConversationsService,
     private readonly cloudTasks: CloudTasksService,
+      private readonly datasetImagesService: DatasetImagesService,
   ) {}
 
   @Post('process-window')
@@ -168,6 +172,24 @@ export class TelegramWorkerController {
         this.logger.error('Falta defaultWorkflowId; no se puede responder', logContext);
         await this.commit(drained.processingKey);
         return { status: HttpStatus.OK, body: { processed: false, reason: 'missing-config' } };
+      }
+
+      // El webhook ya descarta lo que llega con el workflow apagado; esto cubre la ventana que
+      // se agendó con el flujo activo y lo apagaron antes de que corriera. Desactivado no
+      // responde ni guarda nada, así que se descarta aquí, antes de los efectos visibles
+      // (visto, escribiendo) y de transcribir. Sin esta guardia, `execute()` lanzaba, el
+      // worker devolvía 500 y Cloud Tasks reintentaba hasta que caducara el buffer.
+      const routing = await this.workflowsService.getRoutingState(
+        organizationId,
+        account.defaultWorkflowId,
+      );
+      if (!routing?.isActive) {
+        this.logger.warn('Workflow apagado o inexistente; la ventana se descarta', logContext);
+        await this.commit(drained.processingKey);
+        return {
+          status: HttpStatus.OK,
+          body: { processed: false, reason: routing ? 'inactive-workflow' : 'missing-workflow' },
+        };
       }
 
       // Si un humano ya tomó la conversación, el bot no emite nada en todo el turno.
@@ -276,6 +298,17 @@ export class TelegramWorkerController {
 
       await this.commit(drained.processingKey);
 
+      // Las imágenes de catálogo que pidió el agente, después del texto y ya confirmada la
+      // ventana: un reintento nunca vuelve a mandar ni el texto ni las imágenes.
+      await sendCatalogImages(
+        organizationId,
+        result?.images,
+        this.datasetImagesService,
+        (files) => this.telegramConfigService.sendImageLinks(account, chatId, files),
+        this.logger,
+        logContext,
+      );
+
       try {
         const fullConversation = await this.conversationsService.findOne(
           organizationId,
@@ -301,6 +334,14 @@ export class TelegramWorkerController {
 
       return { status: HttpStatus.OK, body: { processed: true } };
     } catch (error) {
+      if (error instanceof WorkflowInactiveException) {
+        // Lo apagaron entre la guardia de arriba y `execute()`: mismo criterio que la guardia,
+        // se descarta sin reintento.
+        await this.commit(drained.processingKey);
+        this.logger.warn('Workflow apagado al ejecutar; la ventana se descarta', logContext);
+        return { status: HttpStatus.OK, body: { processed: false, reason: 'inactive-workflow' } };
+      }
+
       if (error instanceof ForbiddenException) {
         await this.commit(drained.processingKey);
         this.logger.warn('Ejecución bloqueada, ventana confirmada sin reintento', {

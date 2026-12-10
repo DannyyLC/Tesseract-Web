@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, Download, Eraser, FileUp, Loader2, Settings2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, FileUp, Loader2, Pencil, Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DatasetField } from '@tesseract/types';
-import { ImportCsvModal } from '@/components/datasets/import-csv-modal';
+import { DatasetDangerZone } from '@/components/datasets/dataset-danger-zone';
+import { DatasetDetailsModal } from '@/components/datasets/dataset-details-modal';
+import { ImportDatasetModal } from '@/components/datasets/import-dataset-modal';
 import { RecordsGrid } from '@/components/datasets/records-grid';
 import { RecordsToolbar } from '@/components/datasets/records-toolbar';
 import { RowsSummary } from '@/components/datasets/rows-summary';
@@ -19,6 +21,7 @@ import { Modal } from '@/components/ui/modal';
 import { useDebounce } from '@/hooks/use-debounce';
 import {
   useAdminDataset,
+  useAdminDatasetMedia,
   useAdminDatasetMutations,
   useAdminDatasetRecords,
   useAdminDatasets,
@@ -69,21 +72,25 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
     { filters, sortBy: filterState.sortBy },
   );
   const {
+    updateDataset,
     updateFields,
     deleteDataset,
     clearRecords,
     createRecord,
     updateRecord,
     deleteRecords,
-    importCsv,
-    exportCsv,
   } = useAdminDatasetMutations();
+  const { media, exportPackage, onImagesChanged, onImported } = useAdminDatasetMedia(
+    organizationId,
+    datasetId,
+  );
 
   const selection = useRecordSelection(
     (records?.items ?? []).map((record) => record.id),
     `${page}|${pageSize}|${search}|${filters}|${filterState.sortBy}`,
   );
 
+  const [isEditingDetails, setIsEditingDetails] = useState(false);
   const [isEditingSchema, setIsEditingSchema] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [isDeletingSelected, setIsDeletingSelected] = useState(false);
@@ -197,16 +204,23 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
           >
             <ArrowLeft size={14} /> {t('backToDatasets')}
           </button>
-          <h2 className="text-xl font-bold text-text-primary">{dataset.name}</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-xl font-bold text-text-primary">{dataset.name}</h2>
+            <button
+              onClick={() => setIsEditingDetails(true)}
+              data-tooltip={t('editDetailsTitle')}
+              aria-label={t('editDetailsTitle')}
+              className="rounded-full p-1.5 text-text-tertiary transition-colors hover:bg-[var(--surface-tint)] hover:text-text-primary"
+            >
+              <Pencil size={14} />
+            </button>
+          </div>
           {dataset.description && (
             <p className="mt-1 max-w-2xl text-sm text-text-secondary">{dataset.description}</p>
           )}
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button className={btnGhost} onClick={() => setIsEditingSchema(true)}>
-            <Settings2 size={14} /> {t('columnsLabel')}
-          </button>
           <button
             className={btnGhost}
             onClick={() => setIsImporting(true)}
@@ -217,33 +231,24 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
           </button>
           <button
             className={btnGhost}
-            disabled={exportCsv.isPending}
-            data-tooltip={t('exportHint')}
+            disabled={exportPackage.isPending}
+            data-tooltip={
+              dataset.fields.some((field) => field.type === 'image')
+                ? t('exportHintWithImages')
+                : t('exportHint')
+            }
             onClick={() =>
-              exportCsv.mutate(
-                { organizationId, id: datasetId, name: dataset.name },
-                { onError: () => toast.error(t('exportError')) },
-              )
+              exportPackage.mutate(undefined, {
+                onError: () => toast.error(t('exportError')),
+              })
             }
           >
-            {exportCsv.isPending ? (
+            {exportPackage.isPending ? (
               <Loader2 size={14} className="animate-spin" />
             ) : (
               <Download size={14} />
             )}{' '}
             {t('export')}
-          </button>
-          <button
-            onClick={() => setIsClearing(true)}
-            className="flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-medium text-danger-600 transition-colors hover:bg-[var(--danger-tint-hover)]"
-          >
-            <Eraser size={14} /> {t('clearData')}
-          </button>
-          <button
-            onClick={() => setIsDeleting(true)}
-            className="flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-medium text-danger-600 transition-colors hover:bg-[var(--danger-tint-hover)]"
-          >
-            <Trash2 size={14} /> {t('delete')}
           </button>
         </div>
       </div>
@@ -263,18 +268,22 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
             blockedLabel={t('rowsBlockedBadge')}
             headingClassName="text-sm font-semibold text-text-primary"
           />
-          <PagePager
-            page={page}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            pageSize={pageSize}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
-            emphasis="plain"
-            className="shrink-0"
-          />
+          <div className="flex shrink-0 items-center gap-3">
+            <button className={btnGhost} onClick={() => setIsEditingSchema(true)}>
+              <Settings2 size={14} /> {t('editColumns')}
+            </button>
+            <PagePager
+              page={page}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              pageSize={pageSize}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+              emphasis="plain"
+            />
+          </div>
         </div>
 
         <RecordsToolbar
@@ -301,8 +310,27 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
           onUpdate={async (recordId, data) => {
             await updateRecord.mutateAsync({ organizationId, id: datasetId, recordId, data });
           }}
+          media={media}
+          onImagesChanged={onImagesChanged}
         />
       </section>
+
+      <DatasetDangerZone
+        onClear={() => setIsClearing(true)}
+        onDelete={() => setIsDeleting(true)}
+      />
+
+      <DatasetDetailsModal
+        isOpen={isEditingDetails}
+        onClose={() => setIsEditingDetails(false)}
+        name={dataset.name}
+        description={dataset.description ?? null}
+        isSaving={updateDataset.isPending}
+        getErrorMessage={getApiErrorMessage}
+        onSave={async (data) => {
+          await updateDataset.mutateAsync({ organizationId, id: datasetId, data });
+        }}
+      />
 
       <Modal
         isOpen={isEditingSchema}
@@ -347,13 +375,12 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
         </div>
       </Modal>
 
-      <ImportCsvModal
+      <ImportDatasetModal
         isOpen={isImporting}
         onClose={() => setIsImporting(false)}
         fields={dataset.fields}
-        onImport={({ csv, fileName }) =>
-          importCsv.mutateAsync({ organizationId, id: datasetId, csv, fileName })
-        }
+        media={media}
+        onImported={onImported}
       />
 
       <ConfirmModal

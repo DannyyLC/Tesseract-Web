@@ -24,7 +24,8 @@ export interface RecordFilters {
 const EMPTY: RecordFilters = { select: {}, range: {} };
 
 /** Qué columnas admiten filtro: las de texto ya las cubre la búsqueda libre. */
-export const isFilterable = (field: DatasetField) => field.type !== 'text';
+export const isFilterable = (field: DatasetField) =>
+  field.type === 'select' || field.type === 'number' || field.type === 'date';
 
 export const isRangeActive = (range?: RangeDraft) => !!range && (!!range.min || !!range.max);
 

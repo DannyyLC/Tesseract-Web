@@ -43,10 +43,6 @@ describe('TelegramConfigController (config CRUD)', () => {
   const cloudTasks = { enqueue: jest.fn() };
   const webhookDedup = { claim: jest.fn(), release: jest.fn() };
   const workflowsService = { getRoutingState: jest.fn(), getChannelPolicy: jest.fn(), findOne: jest.fn() };
-  const conversationsService = {
-    findOrCreateConversationFromTelegramMessage: jest.fn(),
-    addMessage: jest.fn(),
-  };
   const endUsersService = { isBlocked: jest.fn() };
 
   const controller = new TelegramConfigController(
@@ -56,7 +52,6 @@ describe('TelegramConfigController (config CRUD)', () => {
     cloudTasks as any,
     webhookDedup as any,
     workflowsService as any,
-    conversationsService as any,
     endUsersService as any,
   );
 
@@ -496,25 +491,15 @@ describe('TelegramConfigController (config CRUD)', () => {
       expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ ignored: 'missing-workflow' }));
     });
 
-    it('con el workflow apagado, registra el mensaje en el historial pero no lo procesa', async () => {
+    it('con el workflow apagado, no guarda ni procesa el mensaje', async () => {
       service.getTelegramConfigById.mockResolvedValue(approvedActiveConfig);
       workflowsService.getRoutingState.mockResolvedValue({ isActive: false });
-      workflowsService.getChannelPolicy.mockResolvedValue({ mediaPolicy: {}, presenceIndicators: false });
-      conversationsService.findOrCreateConversationFromTelegramMessage.mockResolvedValue({ id: 'conv-1' });
       const res = response();
 
       await controller.handleWebhook(CONFIG_ID, telegramUpdate(telegramMessage()), res, SECRET_HEADER);
 
-      expect(conversationsService.findOrCreateConversationFromTelegramMessage).toHaveBeenCalledWith(
-        'wf-1',
-        CONFIG_ID,
-        '555',
-        'Lu',
-      );
-      expect(conversationsService.addMessage).toHaveBeenCalledWith('conv-1', 'USER', 'Hola', {
-        source: 'telegram_message',
-      });
       expect(telegramMessageQueueService.bufferMessage).not.toHaveBeenCalled();
+      expect(cloudTasks.enqueue).not.toHaveBeenCalled();
       expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ ignored: 'inactive-workflow' }));
     });
 

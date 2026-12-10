@@ -31,22 +31,6 @@ export function useWhatsappMutations() {
     },
   });
 
-  const addWhatsappConfiguration = useMutation({
-    mutationFn: async ({
-      workflowId,
-      phoneNumber,
-    }: {
-      workflowId: string;
-      phoneNumber: string;
-    }) => {
-      const api = RootApi.getInstance().getWhatsappConfigApi();
-      return await api.addWhatsappConfiguration({ workflowId, phoneNumber });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['whatsapp', 'list'] });
-    },
-  });
-
   const updateWhatsappConfiguration = useMutation({
     mutationFn: async ({
       id,
@@ -70,7 +54,6 @@ export function useWhatsappMutations() {
   return {
     setisActiveStatus,
     deleteWhatsappConfig,
-    addWhatsappConfiguration,
     updateWhatsappConfiguration,
   };
 }

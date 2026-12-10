@@ -185,6 +185,8 @@ _Servicios externos para transcripción/OCR de archivos y compactación de conve
 _Solo si vas a probar el canal de WhatsApp._
 
 - `Y_CLOUD_API_KEY`, `Y_CLOUD_WEBHOOK_SECRET`: Credenciales del proveedor YCloud.
+- `Y_CLOUD_PARTNER_WEBHOOK_SECRET`: secreto del endpoint de YCloud que recibe `whatsapp.business_account.updated` en `/api/whatsapp-config/ycloud-partner-webhook` (altas por Embedded Signup). Sin él ese webhook responde 401 y ninguna alta se confirma.
+- `Y_CLOUD_PARTNER_CUSTOMER_ID`: `partnerCustomerId` configurado en la consola de YCloud (ask developers with ycloud access to provide it). Va en cada link de alta y el webhook de vinculación debe traer el mismo; sin él no se pueden crear links.
 
 ### Integraciones de PII y KMS (Avanzado)
 
