@@ -14,7 +14,9 @@ Este documento es la fuente de verdad del trabajo. Si se retoma en otra sesión,
 
 - [x] Investigación de las APIs de Meta y YCloud (2026-12-09, ver **Referencias**).
 - [x] Decisiones cerradas (2026-12-09, ver **Decisiones**).
-- [ ] Fase 1: crear y monitorear.
+- [x] Fase 1: crear y monitorear (2026-12-09). Migración
+  `20261209130000_whatsapp_templates_authoring`. Probado con pruebas unitarias; falta crear una
+  plantilla real contra Meta/YCloud.
 - [ ] Fase 2: editar.
 - [ ] Fase 3: estado por webhook.
 - [ ] Video de `whatsapp_business_management` para la App Review (crear una plantilla).
@@ -199,8 +201,9 @@ Mientras no exista, el estado se refresca con "Importar" (ya funciona) o un bot�
 
 ## Para salir a producción
 
-1. Migración de `components`, `rejectionReason`, `submittedAt` y `statusUpdatedAt` (bloque `DO` con
-   su registro, ver `CLAUDE.md`).
+1. Migración `20261209130000_whatsapp_templates_authoring` (`components`, `rejectionReason`,
+   `submittedAt` y `statusUpdatedAt`; solo `ADD COLUMN` nulas), en bloque `DO` con su registro (ver
+   `CLAUDE.md`). Va después de `20261209120000_whatsapp_templates_import`.
 2. Fase 3: suscripciones en el App Dashboard de Meta y en la consola de YCloud.
 3. El checklist de la importación sigue aplicando si se despliegan juntas
    (`docs/plans/importar-plantillas-whatsapp.md`).

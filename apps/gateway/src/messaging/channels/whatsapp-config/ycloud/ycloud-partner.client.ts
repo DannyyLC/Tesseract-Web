@@ -93,6 +93,19 @@ export class YCloudPartnerClient {
     return numbers.filter((number) => number.wabaId === wabaId);
   }
 
+  /**
+   * Crea una plantilla en una WABA (`POST /whatsapp/templates`). YCloud la manda a revisión de Meta y
+   * responde con la plantilla, ya con su `status` (casi siempre `PENDING`).
+   */
+  async createTemplate(template: Record<string, unknown> & { wabaId: string }): Promise<YCloudTemplate> {
+    const { data } = await firstValueFrom(
+      this.httpService.post<YCloudTemplate>(`${YCLOUD_API_BASE}/whatsapp/templates`, template, {
+        headers: ycloudHeaders(),
+      }),
+    );
+    return data;
+  }
+
   /** Plantillas de una WABA (`GET /whatsapp/templates?filter.wabaId=`), paginando. */
   async listTemplates(wabaId: string): Promise<YCloudTemplate[]> {
     const templates: YCloudTemplate[] = [];

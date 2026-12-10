@@ -1852,6 +1852,16 @@ model WhatsAppTemplate {
   unsupportedReason String?
   /// Última importación.
   syncedAt          DateTime?
+  /// Componentes completos (header, cuerpo, pie, botones y ejemplos) tal como están en Meta. Editar
+  /// en Meta reemplaza todos, así que hacen falta enteros.
+  components        Json?
+  /// Motivo del rechazo que dio Meta (`INVALID_FORMAT`, `INCORRECT_CATEGORY`…), si lo hay.
+  rejectionReason   String?
+  /// Cuándo se mandó a revisión: al crearla o editarla desde el panel, o el `createTime` de YCloud.
+  /// Meta no da esa fecha al listar, así que en las importadas de Meta queda NULL.
+  submittedAt       DateTime?
+  /// Cuándo cambió `status` por última vez. Solo se mueve si el estado cambió de verdad.
+  statusUpdatedAt   DateTime?
 
   whatsAppConfigId String
   whatsAppConfig   WhatsAppConfig @relation(fields: [whatsAppConfigId], references: [id], onDelete: Cascade)

@@ -1,5 +1,6 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import RootApi from '@/lib/api/endpoints/root-api';
+import type { WhatsAppTemplateDraft } from '@tesseract/types';
 import type {
   CreateTemplateAdminInput,
   CreateWhatsappConfigAdminInput,
@@ -67,8 +68,12 @@ export function useAdminWhatsappTemplates(organizationId: string, configId: stri
 
 export function useAdminWhatsappTemplateMutations(organizationId: string, configId: string) {
   const queryClient = useQueryClient();
+  // Los conteos por estado de la lista de números cambian con cualquier alta o revisión.
   const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: [KEY, 'templates', configId] });
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: [KEY, 'templates', configId] }),
+      queryClient.invalidateQueries({ queryKey: [KEY, 'list'] }),
+    ]);
 
   const createTemplate = useMutation({
     mutationFn: async (data: CreateTemplateAdminInput) =>
@@ -92,5 +97,23 @@ export function useAdminWhatsappTemplateMutations(organizationId: string, config
     onSuccess: invalidate,
   });
 
-  return { createTemplate, updateTemplate, deleteTemplate, importTemplates };
+  const createRemoteTemplate = useMutation({
+    mutationFn: async (draft: WhatsAppTemplateDraft) =>
+      api().createRemoteTemplate(organizationId, configId, draft),
+    onSuccess: invalidate,
+  });
+
+  const refreshStatuses = useMutation({
+    mutationFn: async () => api().refreshTemplateStatuses(organizationId, configId),
+    onSuccess: invalidate,
+  });
+
+  return {
+    createTemplate,
+    updateTemplate,
+    deleteTemplate,
+    importTemplates,
+    createRemoteTemplate,
+    refreshStatuses,
+  };
 }

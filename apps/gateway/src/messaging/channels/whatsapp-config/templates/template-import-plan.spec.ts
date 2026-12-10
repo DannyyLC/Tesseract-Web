@@ -14,6 +14,9 @@ function remote(overrides: Partial<RemoteTemplate> = {}): RemoteTemplate {
     body: 'Hola {{1}}, su cita es el {{2}}',
     bodyVariables: ['variable_1', 'variable_2'],
     unsupportedReason: null,
+    components: [{ type: 'BODY', text: 'Hola {{1}}, su cita es el {{2}}' }],
+    rejectionReason: null,
+    submittedAt: null,
     ...overrides,
   };
 }
@@ -26,6 +29,8 @@ function local(overrides: Partial<LocalTemplate> = {}): LocalTemplate {
     variables: { body: ['nombre_paciente', 'fecha_cita'] },
     isActive: true,
     parameterFormat: null,
+    status: 'APPROVED',
+    submittedAt: null,
     ...overrides,
   };
 }
@@ -147,5 +152,40 @@ describe('planTemplateImport', () => {
     expect(plan.creates).toHaveLength(1);
     expect(plan.creates[0].status).toBe('APPROVED');
     expect(plan.summary.total).toBe(2);
+  });
+
+  it('statusUpdatedAt solo se mueve si el estado cambió (y al crear)', () => {
+    const same = planTemplateImport([local()], [remote()], NOW);
+    expect(same.updates[0].data.statusUpdatedAt).toBeUndefined();
+
+    const changed = planTemplateImport([local({ status: 'PENDING' })], [remote()], NOW);
+    expect(changed.updates[0].data.statusUpdatedAt).toEqual(NOW);
+
+    const created = planTemplateImport([], [remote()], NOW);
+    expect(created.creates[0].statusUpdatedAt).toEqual(NOW);
+  });
+
+  it('submittedAt se toma del proveedor solo si no había uno guardado', () => {
+    const sent = new Date('2026-12-01T10:00:00Z');
+    const ours = new Date('2026-12-02T10:00:00Z');
+
+    const fresh = planTemplateImport([local()], [remote({ submittedAt: sent })], NOW);
+    expect(fresh.updates[0].data.submittedAt).toEqual(sent);
+
+    const kept = planTemplateImport([local({ submittedAt: ours })], [remote({ submittedAt: sent })], NOW);
+    expect(kept.updates[0].data.submittedAt).toBeUndefined();
+  });
+
+  it('guarda los componentes y el motivo de rechazo del proveedor', () => {
+    const plan = planTemplateImport(
+      [],
+      [remote({ status: 'REJECTED', rejectionReason: 'INVALID_FORMAT' })],
+      NOW,
+    );
+
+    expect(plan.creates[0]).toMatchObject({
+      rejectionReason: 'INVALID_FORMAT',
+      components: [{ type: 'BODY', text: 'Hola {{1}}, su cita es el {{2}}' }],
+    });
   });
 });

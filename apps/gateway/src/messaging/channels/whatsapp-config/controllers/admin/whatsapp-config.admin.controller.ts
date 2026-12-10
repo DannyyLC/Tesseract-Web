@@ -18,10 +18,13 @@ import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { WhatsappConfigService } from '../../whatsapp-config.service';
 import { WhatsappTemplateImportService } from '../../templates/whatsapp-template-import.service';
+import { WhatsappTemplateAuthoringService } from '../../templates/whatsapp-template-authoring.service';
 import { toPublicConfig } from '../../whatsapp-config.presenter';
 import {
   CreateAdminConfigDto,
+  CreateRemoteTemplateDto,
   CreateTemplateDto,
+  toTemplateDraft,
   UpdateTemplateDto,
   UpdateAdminWhatsappConfigDto,
 } from '../../dto';
@@ -45,6 +48,7 @@ export class WhatsappConfigAdminController {
     private readonly whatsappConfigService: WhatsappConfigService,
     private readonly workflowsService: WorkflowsService,
     private readonly templateImportService: WhatsappTemplateImportService,
+    private readonly templateAuthoringService: WhatsappTemplateAuthoringService,
   ) {}
 
   /** Valida que un workflowId, si viene, sea de esta misma organización. */
@@ -69,7 +73,16 @@ export class WhatsappConfigAdminController {
   @ApiOperation({ summary: 'Listar los números de WhatsApp de la organización' })
   async list(@Param('id') organizationId: string): Promise<ApiResponse> {
     const records = await this.whatsappConfigService.getConfigsByOrganization(organizationId);
-    return new ApiResponseBuilder().setData(records.map(toPublicConfig)).build();
+    // Lo que /admin/wb-templates muestra por número (en revisión, rechazadas): una sola consulta
+    // agrupada para todos, no una por número.
+    const counts = await this.whatsappConfigService.getTemplateStatusCounts(
+      records.map((record) => record.id),
+    );
+    const data = records.map((record) => ({
+      ...toPublicConfig(record),
+      templateStatusCounts: counts.get(record.id),
+    }));
+    return new ApiResponseBuilder().setData(data).build();
   }
 
   @Post()
@@ -251,6 +264,38 @@ export class WhatsappConfigAdminController {
     await this.getOwnedConfigOrThrow(organizationId, configId);
     const summary = await this.templateImportService.importTemplates(configId);
     return new ApiResponseBuilder().setData(summary).build();
+  }
+
+  /**
+   * Crea la plantilla en la WABA del número (siempre posicional) y la guarda en revisión. Recurso
+   * de auditoría propio: crear en Meta sale de la plataforma, no es lo mismo que capturar a mano.
+   */
+  @Post(':configId/templates/remote')
+  @Audit('create', 'organizations/whatsapp/templates/remote', { resourceIdParam: 'configId' })
+  @ApiOperation({ summary: 'Crear una plantilla en la WABA del número y mandarla a revisión' })
+  async createRemoteTemplate(
+    @Param('id') organizationId: string,
+    @Param('configId') configId: string,
+    @Body() dto: CreateRemoteTemplateDto,
+  ): Promise<ApiResponse> {
+    await this.getOwnedConfigOrThrow(organizationId, configId);
+    const template = await this.templateAuthoringService.create(configId, toTemplateDraft(dto));
+    return new ApiResponseBuilder().setData(template).build();
+  }
+
+  /**
+   * Consulta en la WABA el estado de las plantillas ya guardadas. Solo lee del proveedor y
+   * actualiza estados; no crea ni desactiva nada, así que no se audita.
+   */
+  @Post(':configId/templates/refresh-status')
+  @ApiOperation({ summary: 'Actualizar el estado de revisión de las plantillas del número' })
+  async refreshTemplateStatuses(
+    @Param('id') organizationId: string,
+    @Param('configId') configId: string,
+  ): Promise<ApiResponse> {
+    await this.getOwnedConfigOrThrow(organizationId, configId);
+    const result = await this.templateImportService.refreshStatuses(configId);
+    return new ApiResponseBuilder().setData(result).build();
   }
 
   @Post(':configId/templates')

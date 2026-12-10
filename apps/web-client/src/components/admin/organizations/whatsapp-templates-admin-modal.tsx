@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
-import { DownloadCloud, Loader2, Pencil, Plus, Power, Trash2, X } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
+import { DownloadCloud, Loader2, Pencil, Plus, Power, RefreshCw, Trash2, X } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import {
   useAdminWhatsappTemplateMutations,
@@ -11,8 +11,22 @@ import {
 } from '@/hooks/messaging/use-admin-whatsapp-config';
 import { useApiErrorMessage } from '@/hooks/shared/use-api-error-message';
 import { btnGhost, btnPrimary, inputClass, labelClass } from '@/app/[locale]/admin/_styles';
-import type { WhatsAppTemplate, WhatsAppTemplateImportSummary, WhatsAppTemplateRef } from '@tesseract/types';
+import {
+  type WhatsAppTemplate,
+  type WhatsAppTemplateImportSummary,
+  type WhatsAppTemplateRef,
+  type WhatsAppTemplateStatusGroup,
+  type WhatsAppTemplateStatusRefresh,
+  emptyTemplateStatusCounts,
+  templateStatusGroup,
+} from '@tesseract/types';
 import { isToastHandled } from '@/lib/api/api-error';
+import { WhatsappTemplateCreateForm } from './whatsapp-template-create-form';
+import {
+  STATUS_GROUP_CLASS,
+  TemplateReviewDetails,
+  TemplateStatusSummary,
+} from './whatsapp-template-status';
 
 interface Props {
   isOpen: boolean;
@@ -22,15 +36,8 @@ interface Props {
   configLabel: string;
   /** Proveedor del número: de dónde se importan las plantillas (Meta o YCloud). */
   provider: string;
-  /** Sin WABA no hay de dónde importar. */
+  /** Sin WABA no hay dónde crear ni de dónde importar. */
   wabaId: string | null;
-}
-
-/** Color del estado en Meta: texto plano con color, sin píldoras. */
-function statusClass(status: string): string {
-  if (status === 'APPROVED') return 'text-[var(--success-text-adaptive)]';
-  if (status === 'PENDING' || status === 'IN_APPEAL') return 'text-[var(--warning-text-adaptive)]';
-  return 'text-[var(--danger-text-adaptive)]';
 }
 
 const refLabel = ({ name, language }: WhatsAppTemplateRef) => `${name} (${language})`;
@@ -62,14 +69,13 @@ const EMPTY_FORM: FormState = {
 };
 
 /**
- * CRUD de templates de un número — Meta los registra por número (WABA), no por
- * organización ni por workflow, así que el schema los cuelga de `WhatsAppConfig`.
- * Cualquier workflow con acceso a este número puede mandarlos, no solo el que lo tiene
- * como default: no hace falta (ni existe) un vínculo template↔workflow.
+ * Plantillas de un número: se crean en su WABA (y se mandan a revisión), se importan de ella y se
+ * sigue su estado de revisión. El schema las cuelga de `WhatsAppConfig`; cualquier workflow con
+ * acceso al número puede mandarlas, no solo el que lo tiene como default.
  *
- * Header/botones también existen en el schema (`variables.header`/`variables.buttons`)
- * pero se quedan fuera de este formulario a propósito — el caso de uso real es casi
- * siempre variables del cuerpo.
+ * Capturar a mano queda como salida secundaria: para cuando la plantilla existe pero no se puede
+ * crear ni importar desde aquí (sin WABA, o el proveedor no responde). Ese formulario es también el
+ * de edición, que solo toca lo nuestro (nombre amigable, nombres de variables).
  */
 export function WhatsappTemplatesAdminModal({
   isOpen,
@@ -81,31 +87,67 @@ export function WhatsappTemplatesAdminModal({
   wabaId,
 }: Props) {
   const t = useTranslations('Admin.WhatsappTemplatesModal');
+  const format = useFormatter();
   const getApiErrorMessage = useApiErrorMessage();
   const { data: templates, isLoading } = useAdminWhatsappTemplates(
     organizationId,
     isOpen ? configId : null,
   );
-  const { createTemplate, updateTemplate, deleteTemplate, importTemplates } =
+  const { createTemplate, updateTemplate, deleteTemplate, importTemplates, refreshStatuses } =
     useAdminWhatsappTemplateMutations(organizationId, configId);
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
   const [lastImport, setLastImport] = useState<WhatsAppTemplateImportSummary | null>(null);
+  const [lastRefresh, setLastRefresh] = useState<WhatsAppTemplateStatusRefresh | null>(null);
+  const [statusFilter, setStatusFilter] = useState<WhatsAppTemplateStatusGroup | null>(null);
+  // "Ahora" para las fechas relativas y el aviso de 24 h. Se fija al abrir y se mueve con cada
+  // consulta a la WABA, no en cada render.
+  const [now, setNow] = useState(() => Date.now());
 
   const sourceLabel = provider === 'meta' ? 'Meta' : 'YCloud';
+
+  const counts = useMemo(() => {
+    const result = emptyTemplateStatusCounts();
+    for (const template of templates ?? []) result[templateStatusGroup(template.status)]++;
+    return result;
+  }, [templates]);
+  const visibleTemplates = useMemo(
+    () =>
+      statusFilter
+        ? (templates ?? []).filter((template) => templateStatusGroup(template.status) === statusFilter)
+        : (templates ?? []),
+    [templates, statusFilter],
+  );
 
   const handleImport = () => {
     importTemplates.mutate(undefined, {
       onSuccess: (summary) => {
         setLastImport(summary);
+        setNow(Date.now());
         toast.success(t('importDone', { total: summary.total }));
       },
       onError: (e) => !isToastHandled(e) && toast.error(getApiErrorMessage(e)),
     });
   };
 
-  const startCreate = () => {
+  const handleRefresh = () => {
+    refreshStatuses.mutate(undefined, {
+      onSuccess: (result) => {
+        setLastRefresh(result);
+        setNow(Date.now());
+        toast.success(
+          result.changed.length > 0
+            ? t('refreshChanged', { count: result.changed.length })
+            : t('refreshNoChanges'),
+        );
+      },
+      onError: (e) => !isToastHandled(e) && toast.error(getApiErrorMessage(e)),
+    });
+  };
+
+  const startManual = () => {
     setForm(EMPTY_FORM);
     setIsFormOpen(true);
   };
@@ -181,25 +223,47 @@ export function WhatsappTemplatesAdminModal({
       isOpen={isOpen}
       onClose={onClose}
       title={t('modalTitle', { config: configLabel })}
-      size="lg"
+      size="xl"
     >
+      {isCreating ? (
+        <WhatsappTemplateCreateForm
+          organizationId={organizationId}
+          configId={configId}
+          sourceLabel={sourceLabel}
+          onCancel={() => setIsCreating(false)}
+          onDone={() => {
+            setIsCreating(false);
+            setStatusFilter(null);
+            setNow(Date.now());
+          }}
+        />
+      ) : (
       <div className="space-y-4">
         <p className="text-xs text-text-secondary">{t('subtitle')}</p>
 
-        <div className="space-y-2 rounded-xl border border-border p-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-text-primary">
-                {t('importTitle', { source: sourceLabel })}
-              </p>
-              <p className="text-[11px] text-text-tertiary">
-                {wabaId ? t('importHint', { wabaId }) : t('importNeedsWaba')}
-              </p>
-            </div>
+        <div className="space-y-3 rounded-xl border border-border p-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-text-primary">
+              {t('wabaTitle', { source: sourceLabel })}
+            </p>
+            <p className="text-[11px] text-text-tertiary">
+              {wabaId ? t('wabaHint', { wabaId }) : t('importNeedsWaba')}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
             <button
-              className={`${btnPrimary} shrink-0`}
+              className={btnPrimary}
+              onClick={() => setIsCreating(true)}
+              disabled={!wabaId}
+            >
+              <Plus size={14} />
+              {t('createButton', { source: sourceLabel })}
+            </button>
+            <button
+              className={btnGhost}
               onClick={handleImport}
               disabled={!wabaId || importTemplates.isPending}
+              data-tooltip={t('importHint')}
             >
               {importTemplates.isPending ? (
                 <Loader2 size={14} className="animate-spin" />
@@ -208,7 +272,42 @@ export function WhatsappTemplatesAdminModal({
               )}
               {t('importButton', { source: sourceLabel })}
             </button>
+            <button
+              className={btnGhost}
+              onClick={handleRefresh}
+              disabled={!wabaId || !templates?.length || refreshStatuses.isPending}
+              data-tooltip={t('refreshHint')}
+            >
+              <RefreshCw size={14} className={refreshStatuses.isPending ? 'animate-spin' : undefined} />
+              {t('refreshButton')}
+            </button>
           </div>
+
+          {lastRefresh && (
+            <div className="space-y-1 border-t border-border pt-2 text-xs text-text-secondary">
+              <p>
+                {t('refreshSummary', {
+                  time: format.dateTime(new Date(lastRefresh.checkedAt), { timeStyle: 'short' }),
+                  checked: lastRefresh.checked,
+                  changed: lastRefresh.changed.length,
+                })}
+              </p>
+              {lastRefresh.changed.map((change) => (
+                <p key={refLabel(change)}>
+                  {t('refreshChange', {
+                    name: refLabel(change),
+                    from: change.from ?? t('noStatus'),
+                    to: change.to,
+                  })}
+                </p>
+              ))}
+              {lastRefresh.missing.length > 0 && (
+                <p className="text-[var(--warning-text-adaptive)]">
+                  {t('refreshMissing', { names: lastRefresh.missing.map(refLabel).join(', ') })}
+                </p>
+              )}
+            </div>
+          )}
 
           {lastImport && (
             <div className="space-y-1 border-t border-border pt-2 text-xs text-text-secondary">
@@ -247,20 +346,24 @@ export function WhatsappTemplatesAdminModal({
           )}
         </div>
 
+        {!isLoading && !!templates?.length && (
+          <TemplateStatusSummary counts={counts} selected={statusFilter} onSelect={setStatusFilter} />
+        )}
+
         {isLoading ? (
           <div className="flex justify-center py-8">
             <Loader2 size={20} className="animate-spin text-text-tertiary" />
           </div>
-        ) : !templates?.length ? (
+        ) : !visibleTemplates.length ? (
           <p className="rounded-xl border border-dashed border-border py-6 text-center text-sm text-text-secondary">
-            {t('empty')}
+            {templates?.length ? t('emptyFiltered') : t('empty')}
           </p>
         ) : (
           <ul className="space-y-2">
-            {templates.map((template) => (
+            {visibleTemplates.map((template) => (
               <li
                 key={template.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
+                className="flex items-start justify-between gap-3 rounded-xl border border-border p-3"
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-text-primary">
@@ -272,7 +375,9 @@ export function WhatsappTemplatesAdminModal({
                     {template.status && (
                       <>
                         {' · '}
-                        <span className={statusClass(template.status)}>{template.status}</span>
+                        <span className={STATUS_GROUP_CLASS[templateStatusGroup(template.status)]}>
+                          {template.status}
+                        </span>
                       </>
                     )}
                     {!template.isActive && t('inactiveSuffix')}
@@ -282,9 +387,15 @@ export function WhatsappTemplatesAdminModal({
                       {t(`unsupported.${template.unsupportedReason}`)}
                     </p>
                   )}
+                  <TemplateReviewDetails template={template} now={now} />
                   {template.syncedAt && (
                     <p className="text-[11px] text-text-tertiary">
-                      {t('syncedAt', { date: new Date(template.syncedAt).toLocaleString() })}
+                      {t('syncedAt', {
+                        date: format.dateTime(new Date(template.syncedAt), {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        }),
+                      })}
                     </p>
                   )}
                   <p className="mt-0.5 truncate font-mono text-[11px] text-text-tertiary">
@@ -408,13 +519,18 @@ export function WhatsappTemplatesAdminModal({
             </button>
           </div>
         ) : (
-          <button
-            onClick={startCreate}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border py-2.5 text-sm font-medium text-text-secondary transition-colors hover:border-border-hover hover:text-text-primary"
-          >
-            <Plus size={16} />
-            {t('addTemplate')}
-          </button>
+          // Secundario a propósito: lo normal es crear o importar. Queda para cuando la plantilla
+          // existe pero no se puede traer desde aquí.
+          <p className="text-center text-[11px] text-text-tertiary">
+            {t('manualPrompt')}{' '}
+            <button
+              type="button"
+              onClick={startManual}
+              className="font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+            >
+              {t('manualLink')}
+            </button>
+          </p>
         )}
 
         <div className="flex justify-end pt-1">
@@ -423,6 +539,7 @@ export function WhatsappTemplatesAdminModal({
           </button>
         </div>
       </div>
+      )}
     </Modal>
   );
 }

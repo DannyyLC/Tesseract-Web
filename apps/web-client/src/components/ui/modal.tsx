@@ -8,6 +8,8 @@ import { X } from 'lucide-react';
 const SIZE_CLASSES = {
   md: 'max-w-md',
   lg: 'max-w-lg',
+  /** Formularios con vista previa al lado (crear plantillas de WhatsApp). */
+  xl: 'max-w-3xl',
 } as const;
 
 interface ModalProps {

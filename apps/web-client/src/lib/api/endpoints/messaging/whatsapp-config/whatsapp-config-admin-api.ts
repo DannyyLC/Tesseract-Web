@@ -4,7 +4,9 @@ import type {
   ApiResponse,
   WhatsAppConfig,
   WhatsAppTemplate,
+  WhatsAppTemplateDraft,
   WhatsAppTemplateImportSummary,
+  WhatsAppTemplateStatusRefresh,
 } from '@tesseract/types';
 
 export type WhatsappProvider = 'ycloud' | 'meta';
@@ -143,6 +145,31 @@ class WhatsappConfigAdminApi {
   ): Promise<WhatsAppTemplateImportSummary> {
     const result = await this.apiRequestManager.post<ApiResponse<WhatsAppTemplateImportSummary>>(
       `${this.base(organizationId)}/${configId}/templates/import`,
+      {},
+    );
+    return unwrapData(result);
+  }
+
+  /** Crea la plantilla en la WABA del número (siempre posicional) y la guarda en revisión. */
+  async createRemoteTemplate(
+    organizationId: string,
+    configId: string,
+    draft: WhatsAppTemplateDraft,
+  ): Promise<WhatsAppTemplate> {
+    const result = await this.apiRequestManager.post<ApiResponse<WhatsAppTemplate>>(
+      `${this.base(organizationId)}/${configId}/templates/remote`,
+      draft,
+    );
+    return unwrapData(result);
+  }
+
+  /** Consulta en la WABA el estado de revisión de las plantillas ya guardadas. */
+  async refreshTemplateStatuses(
+    organizationId: string,
+    configId: string,
+  ): Promise<WhatsAppTemplateStatusRefresh> {
+    const result = await this.apiRequestManager.post<ApiResponse<WhatsAppTemplateStatusRefresh>>(
+      `${this.base(organizationId)}/${configId}/templates/refresh-status`,
       {},
     );
     return unwrapData(result);

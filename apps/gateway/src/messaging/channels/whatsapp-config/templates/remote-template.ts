@@ -20,6 +20,12 @@ export interface RawRemoteTemplate {
   /** Solo Meta. YCloud no lo trae: se deduce del texto. */
   parameter_format?: string;
   components?: RawTemplateComponent[];
+  /** Meta: motivo del rechazo (`NONE` si no hay). */
+  rejected_reason?: string;
+  /** YCloud: motivo del rechazo. */
+  reason?: string;
+  /** YCloud: cuándo se creó. Meta no da la fecha al listar. */
+  createTime?: string;
 }
 
 export interface RawTemplateComponent {
@@ -45,6 +51,11 @@ export interface RemoteTemplate {
    */
   bodyVariables: string[];
   unsupportedReason: WhatsAppTemplateUnsupportedReason | null;
+  /** Los componentes tal cual vienen: hacen falta para editarla en Meta. */
+  components: RawTemplateComponent[];
+  rejectionReason: string | null;
+  /** Solo YCloud trae la fecha de creación. */
+  submittedAt: Date | null;
 }
 
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
@@ -138,5 +149,20 @@ export function normalizeRemoteTemplate(raw: RawRemoteTemplate): RemoteTemplate 
     body,
     bodyVariables,
     unsupportedReason: unsupportedReasonOf(raw),
+    components: raw.components ?? [],
+    rejectionReason: rejectionReasonOf(raw),
+    submittedAt: dateOf(raw.createTime),
   };
+}
+
+/** `NONE` es como Meta dice "sin motivo". */
+function rejectionReasonOf(raw: RawRemoteTemplate): string | null {
+  const reason = (raw.rejected_reason ?? raw.reason)?.trim();
+  return reason && reason.toUpperCase() !== 'NONE' ? reason : null;
+}
+
+function dateOf(value: string | undefined): Date | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }

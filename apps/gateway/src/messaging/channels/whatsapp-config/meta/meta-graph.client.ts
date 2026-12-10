@@ -14,7 +14,8 @@ const PAGE_LIMIT = 100;
 /** Tope de páginas: evita un bucle sin fin si `paging` viniera mal. 2 000 plantillas sobran. */
 const MAX_PAGES = 20;
 
-const TEMPLATE_FIELDS = 'id,name,language,status,category,parameter_format,components';
+const TEMPLATE_FIELDS =
+  'id,name,language,status,category,parameter_format,components,rejected_reason';
 
 /**
  * Llamadas a la Graph API con el token de un número del conector `meta` (el de nuestra app). Son
@@ -30,6 +31,25 @@ export class MetaGraphClient {
     return this.listAll<RawRemoteTemplate>(`${wabaId}/message_templates`, accessToken, {
       fields: TEMPLATE_FIELDS,
     });
+  }
+
+  /**
+   * Crea una plantilla en la WABA (`POST /{waba}/message_templates`). Meta la manda a revisión y
+   * responde con su id, su estado (casi siempre `PENDING`) y la categoría que le asignó.
+   */
+  async createTemplate(
+    wabaId: string,
+    accessToken: string,
+    template: Record<string, unknown>,
+  ): Promise<{ id?: string; status?: string; category?: string }> {
+    const { data } = await firstValueFrom(
+      this.httpService.post<{ id?: string; status?: string; category?: string }>(
+        `${MetaTransporter.api_base_url}/${wabaId}/message_templates`,
+        template,
+        { headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' } },
+      ),
+    );
+    return data;
   }
 
   /** Ids de los números de la WABA (`GET /{waba}/phone_numbers`). */

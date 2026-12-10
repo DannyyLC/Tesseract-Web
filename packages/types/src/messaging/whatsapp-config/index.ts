@@ -1,3 +1,6 @@
+export * from './template-draft';
+export * from './template-status';
+
 /**
  * Lo único que la API dice de las credenciales del proveedor. Los secretos (`appSecret`,
  * `accessToken`) nunca salen del gateway: solo se informa si están cargados, para que la UI
@@ -37,6 +40,8 @@ export interface WhatsAppConfig {
   isDefaultForOutbound: boolean;
   /** WABA del número. Lo llena el Embedded Signup o un super admin a mano; hace falta para importar plantillas. */
   wabaId: string | null;
+  /** Solo en la lista del super admin: plantillas del número por estado. */
+  templateStatusCounts?: WhatsAppTemplateStatusCounts;
   organizationId: string;
   createdAt: Date;
   updatedAt: Date;
@@ -61,6 +66,14 @@ export interface WhatsAppTemplate {
   /** Por qué el envío no sabe armarla todavía. NULL = se puede enviar. */
   unsupportedReason: WhatsAppTemplateUnsupportedReason | null;
   syncedAt: Date | null;
+  /** Componentes completos tal como están en Meta (header, cuerpo, pie, botones, ejemplos). */
+  components: unknown[] | null;
+  /** Motivo del rechazo que dio Meta, si lo hay. */
+  rejectionReason: string | null;
+  /** Cuándo se mandó a revisión. NULL en las importadas de Meta (Meta no da la fecha). */
+  submittedAt: Date | null;
+  /** Cuándo cambió el estado por última vez. */
+  statusUpdatedAt: Date | null;
   whatsAppConfigId: string;
   createdAt: Date;
   updatedAt: Date;
@@ -93,6 +106,30 @@ export type WhatsAppTemplateUnsupportedReason = (typeof WHATSAPP_TEMPLATE_UNSUPP
 export interface WhatsAppTemplateRef {
   name: string;
   language: string;
+}
+
+/** Lo que devuelve `POST admin/organizations/:id/whatsapp/:configId/templates/refresh-status`. */
+export interface WhatsAppTemplateStatusRefresh {
+  /** Plantillas de este número que se encontraron en la WABA. */
+  checked: number;
+  /** Las que cambiaron de estado en esta consulta. */
+  changed: (WhatsAppTemplateRef & { from: string | null; to: string })[];
+  /** Guardadas aquí pero ausentes en la WABA. No se tocan: para eso está Importar. */
+  missing: WhatsAppTemplateRef[];
+  checkedAt: Date;
+}
+
+/**
+ * Cuántas plantillas de un número hay por estado, para ver de un vistazo dónde hay algo pendiente.
+ * `unknown` = capturadas a mano y nunca importadas (sin estado).
+ */
+export interface WhatsAppTemplateStatusCounts {
+  approved: number;
+  pending: number;
+  rejected: number;
+  /** `PAUSED` o `DISABLED`. */
+  paused: number;
+  unknown: number;
 }
 
 /** Lo que devuelve `POST admin/organizations/:id/whatsapp/:configId/templates/import`. */

@@ -18,7 +18,7 @@ import {
   WhatsAppConnectionStatus,
   WhatsAppTemplate,
 } from '@tesseract/database';
-import { getPlanLimits } from '@tesseract/types';
+import { WhatsAppTemplateStatusCounts, getPlanLimits } from '@tesseract/types';
 import * as crypto from 'crypto';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
@@ -44,6 +44,7 @@ import {
 } from './templates/template-sendability';
 import { toText } from '@/platform/common/utils/to-text';
 import { httpErrorDetail } from '@/platform/common/utils/error-message';
+import { countTemplateStatuses } from './templates/template-status-counts';
 
 const YCLOUD_API_BASE = process.env.YCLOUD_API_BASE ?? 'https://api.ycloud.com/v2';
 
@@ -184,6 +185,20 @@ export class WhatsappConfigService {
       this.logger.error('Error fetching WhatsApp configs by organization:', error);
       return [];
     }
+  }
+
+  /**
+   * Plantillas activas de cada número por estado, para la lista del super admin. Las desactivadas
+   * (ya no están en la WABA, o apagadas a mano) no cuentan.
+   */
+  async getTemplateStatusCounts(configIds: string[]): Promise<Map<string, WhatsAppTemplateStatusCounts>> {
+    if (configIds.length === 0) return new Map();
+    const rows = await this.prismaService.whatsAppTemplate.groupBy({
+      by: ['whatsAppConfigId', 'status'],
+      where: { whatsAppConfigId: { in: configIds }, isActive: true },
+      _count: { _all: true },
+    });
+    return countTemplateStatuses(configIds, rows);
   }
 
   /**

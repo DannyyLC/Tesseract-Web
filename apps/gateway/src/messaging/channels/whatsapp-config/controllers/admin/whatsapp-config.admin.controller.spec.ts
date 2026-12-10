@@ -4,6 +4,7 @@ import { WhatsappConfigAdminController } from './whatsapp-config.admin.controlle
 import { WhatsappConfigService } from '../../whatsapp-config.service';
 import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { WhatsappTemplateImportService } from '../../templates/whatsapp-template-import.service';
+import { WhatsappTemplateAuthoringService } from '../../templates/whatsapp-template-authoring.service';
 
 describe('WhatsappConfigAdminController', () => {
   let controller: WhatsappConfigAdminController;
@@ -24,6 +25,7 @@ describe('WhatsappConfigAdminController', () => {
     updateTemplate: jest.fn(),
     deleteTemplate: jest.fn(),
     getTemplate: jest.fn(),
+    getTemplateStatusCounts: jest.fn(),
   };
 
   const mockWorkflowsService = {
@@ -32,6 +34,11 @@ describe('WhatsappConfigAdminController', () => {
 
   const mockTemplateImportService = {
     importTemplates: jest.fn(),
+    refreshStatuses: jest.fn(),
+  };
+
+  const mockTemplateAuthoringService = {
+    create: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -41,12 +48,14 @@ describe('WhatsappConfigAdminController', () => {
         { provide: WhatsappConfigService, useValue: mockWhatsappConfigService },
         { provide: WorkflowsService, useValue: mockWorkflowsService },
         { provide: WhatsappTemplateImportService, useValue: mockTemplateImportService },
+        { provide: WhatsappTemplateAuthoringService, useValue: mockTemplateAuthoringService },
       ],
     }).compile();
 
     controller = module.get(WhatsappConfigAdminController);
     jest.clearAllMocks();
     mockWhatsappConfigService.findDeletedInOrganization.mockResolvedValue(null);
+    mockWhatsappConfigService.getTemplateStatusCounts.mockResolvedValue(new Map());
   });
 
   describe('importTemplates', () => {
@@ -65,6 +74,60 @@ describe('WhatsappConfigAdminController', () => {
 
       await expect(controller.importTemplates('org-1', 'c-1')).rejects.toBeInstanceOf(NotFoundException);
       expect(mockTemplateImportService.importTemplates).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('createRemoteTemplate', () => {
+    const dto = {
+      name: 'recordatorio',
+      language: 'es_MX',
+      category: 'UTILITY' as const,
+      body: 'Hola {{1}}.',
+      variables: [{ name: 'nombre', example: 'Ana' }],
+      buttons: [{ type: 'URL' as const, text: 'Ver', url: 'https://example.com' }],
+    };
+
+    it('manda el borrador al servicio en un número de esta organización', async () => {
+      mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue({ id: 'c-1', organizationId: 'org-1' });
+      mockTemplateAuthoringService.create.mockResolvedValue({ id: 'tpl-1', status: 'PENDING' });
+
+      const res = await controller.createRemoteTemplate('org-1', 'c-1', dto);
+
+      expect(mockTemplateAuthoringService.create).toHaveBeenCalledWith(
+        'c-1',
+        expect.objectContaining({
+          name: 'recordatorio',
+          variables: [{ name: 'nombre', example: 'Ana' }],
+          buttons: [{ type: 'URL', text: 'Ver', url: 'https://example.com' }],
+        }),
+      );
+      expect(res.data).toEqual({ id: 'tpl-1', status: 'PENDING' });
+    });
+
+    it('no crea en un número de otra organización', async () => {
+      mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue({ id: 'c-1', organizationId: 'org-2' });
+
+      await expect(controller.createRemoteTemplate('org-1', 'c-1', dto)).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockTemplateAuthoringService.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('refreshTemplateStatuses', () => {
+    it('no consulta estados de un número de otra organización', async () => {
+      mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue({ id: 'c-1', organizationId: 'org-2' });
+
+      await expect(controller.refreshTemplateStatuses('org-1', 'c-1')).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockTemplateImportService.refreshStatuses).not.toHaveBeenCalled();
+    });
+
+    it('devuelve lo que cambió', async () => {
+      mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue({ id: 'c-1', organizationId: 'org-1' });
+      mockTemplateImportService.refreshStatuses.mockResolvedValue({ checked: 1, changed: [], missing: [] });
+
+      const res = await controller.refreshTemplateStatuses('org-1', 'c-1');
+
+      expect(mockTemplateImportService.refreshStatuses).toHaveBeenCalledWith('c-1');
+      expect(res.data).toEqual({ checked: 1, changed: [], missing: [] });
     });
   });
 
@@ -201,9 +264,25 @@ describe('WhatsappConfigAdminController', () => {
           id: 'c-1',
           provider: 'meta',
           credentials: { phoneNumberId: null, hasAppSecret: true, hasAccessToken: true },
+          templateStatusCounts: undefined,
         },
       ]);
       expect(JSON.stringify(res.data)).not.toMatch(/tok|sec/);
+    });
+
+    it('agrega los conteos de plantillas por estado con una sola consulta', async () => {
+      const counts = { approved: 2, pending: 1, rejected: 0, paused: 0, unknown: 0 };
+      mockWhatsappConfigService.getConfigsByOrganization.mockResolvedValue([
+        { id: 'c-1', provider: 'ycloud', sessionData: null },
+        { id: 'c-2', provider: 'ycloud', sessionData: null },
+      ]);
+      mockWhatsappConfigService.getTemplateStatusCounts.mockResolvedValue(new Map([['c-1', counts]]));
+
+      const res = await controller.list('org-1');
+
+      expect(mockWhatsappConfigService.getTemplateStatusCounts).toHaveBeenCalledTimes(1);
+      expect(mockWhatsappConfigService.getTemplateStatusCounts).toHaveBeenCalledWith(['c-1', 'c-2']);
+      expect((res.data as any[])[0].templateStatusCounts).toEqual(counts);
     });
   });
 

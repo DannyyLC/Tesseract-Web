@@ -1,6 +1,7 @@
 import { BadGatewayException, BadRequestException } from '@nestjs/common';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { WhatsappTemplateImportService } from './whatsapp-template-import.service';
+import { WabaTemplatesGateway } from './waba-templates.gateway';
 
 const metaConfig = {
   id: 'cfg-meta',
@@ -54,13 +55,9 @@ describe('WhatsappTemplateImportService', () => {
       listTemplates: jest.fn().mockResolvedValue([approved('recordatorio')]),
     };
     const logger = { info: jest.fn(), error: jest.fn(), warn: jest.fn() };
-    service = new WhatsappTemplateImportService(
-      prisma as any,
-      configs as any,
-      metaGraph as any,
-      ycloud as any,
-      logger as any,
-    );
+    // El gateway real, con los clientes simulados: estas pruebas cubren también su validación.
+    const waba = new WabaTemplatesGateway(configs as any, metaGraph as any, ycloud as any, logger as any);
+    service = new WhatsappTemplateImportService(prisma as any, configs as any, waba, logger as any);
   });
 
   it('Meta: consulta con el token del número y guarda en una transacción', async () => {
@@ -160,5 +157,54 @@ describe('WhatsappTemplateImportService', () => {
     await expect(promise).rejects.toBeInstanceOf(BadGatewayException);
     await expect(promise).rejects.toThrow('meta rejected the request: (#200) Permissions error');
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  describe('refreshStatuses', () => {
+    beforeEach(() => {
+      prisma.whatsAppTemplate.findMany.mockResolvedValue([
+        { id: 'a', name: 'recordatorio', language: 'es_MX', status: 'PENDING', isActive: true },
+        { id: 'b', name: 'aprobada', language: 'es_MX', status: 'APPROVED', isActive: true },
+        { id: 'c', name: 'borrada', language: 'es_MX', status: 'APPROVED', isActive: true },
+        { id: 'd', name: 'apagada', language: 'es_MX', status: null, isActive: false },
+      ]);
+      metaGraph.listTemplates.mockResolvedValue([
+        approved('recordatorio'),
+        approved('aprobada'),
+        { ...approved('nueva'), status: 'PENDING' },
+      ]);
+    });
+
+    it('actualiza solo el estado de las guardadas; no crea ni desactiva', async () => {
+      const result = await service.refreshStatuses('cfg-meta');
+
+      expect(prisma.whatsAppTemplate.create).not.toHaveBeenCalled();
+      expect(prisma.whatsAppTemplate.updateMany).not.toHaveBeenCalled();
+      expect(prisma.whatsAppTemplate.update).toHaveBeenCalledTimes(2);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({
+        checked: 2,
+        changed: [{ name: 'recordatorio', language: 'es_MX', from: 'PENDING', to: 'APPROVED' }],
+        // La desactivada no se reporta: ya se sabía que no estaba.
+        missing: [{ name: 'borrada', language: 'es_MX' }],
+      });
+    });
+
+    it('statusUpdatedAt solo cambia en la que cambió de estado', async () => {
+      await service.refreshStatuses('cfg-meta');
+
+      const calls = prisma.whatsAppTemplate.update.mock.calls.map(([args]) => args);
+      const changed = calls.find((args) => args.where.id === 'a');
+      const same = calls.find((args) => args.where.id === 'b');
+      expect(changed.data).toMatchObject({ status: 'APPROVED', statusUpdatedAt: expect.any(Date) });
+      expect(same.data.statusUpdatedAt).toBeUndefined();
+      expect(same.data).toMatchObject({ status: 'APPROVED', syncedAt: expect.any(Date) });
+    });
+
+    it('si el número no es de la WABA, no toca nada', async () => {
+      metaGraph.listPhoneNumberIds.mockResolvedValue(['otro']);
+
+      await expect(service.refreshStatuses('cfg-meta')).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
   });
 });

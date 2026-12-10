@@ -3,7 +3,7 @@ import {
   WhatsAppTemplateParameterFormat,
   WhatsAppTemplateUnsupportedReason,
 } from '@tesseract/types';
-import { RemoteTemplate } from './remote-template';
+import { RawTemplateComponent, RemoteTemplate } from './remote-template';
 
 /** Lo que la importación necesita de una plantilla ya guardada. */
 export interface LocalTemplate {
@@ -13,6 +13,8 @@ export interface LocalTemplate {
   variables: unknown;
   isActive: boolean;
   parameterFormat: string | null;
+  status: string | null;
+  submittedAt: Date | null;
 }
 
 /** Columnas que la importación escribe. */
@@ -25,6 +27,12 @@ export interface ImportedTemplateFields {
   variables: { body: string[] };
   unsupportedReason: WhatsAppTemplateUnsupportedReason | null;
   syncedAt: Date;
+  components: RawTemplateComponent[];
+  rejectionReason: string | null;
+  /** Ausente = no se toca (ya tenía fecha, o la WABA no la da). */
+  submittedAt?: Date;
+  /** Ausente = el estado no cambió. */
+  statusUpdatedAt?: Date;
 }
 
 export interface TemplateImportPlan {
@@ -113,6 +121,7 @@ export function planTemplateImport(
       plan.summary.unsupported.push({ ...refOf(remote), reason: remote.unsupportedReason });
     }
 
+    const local = localsByKey.get(key);
     const fields = (names: string[]): ImportedTemplateFields => ({
       externalId: remote.externalId,
       status: remote.status,
@@ -122,9 +131,12 @@ export function planTemplateImport(
       variables: { body: names },
       unsupportedReason: remote.unsupportedReason,
       syncedAt: now,
+      components: remote.components,
+      rejectionReason: remote.rejectionReason,
+      ...(!local?.submittedAt && remote.submittedAt && { submittedAt: remote.submittedAt }),
+      ...(local?.status !== remote.status && { statusUpdatedAt: now }),
     });
 
-    const local = localsByKey.get(key);
     if (!local) {
       plan.creates.push({
         ...fields(remote.bodyVariables),

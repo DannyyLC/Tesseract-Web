@@ -24,7 +24,42 @@ describe('normalizeRemoteTemplate', () => {
       body: 'Hola {{1}}, su cita es el {{2}}. Gracias {{1}}',
       bodyVariables: ['variable_1', 'variable_2'],
       unsupportedReason: null,
+      components: [body('Hola {{1}}, su cita es el {{2}}. Gracias {{1}}')],
+      rejectionReason: null,
+      submittedAt: null,
     });
+  });
+
+  it('motivo de rechazo (Meta y YCloud) y fecha de envío de YCloud; NONE no es un motivo', () => {
+    const meta = normalizeRemoteTemplate({
+      name: 'a',
+      language: 'es_MX',
+      status: 'REJECTED',
+      rejected_reason: 'INVALID_FORMAT',
+      components: [body('Hola')],
+    });
+    const ycloud = normalizeRemoteTemplate({
+      name: 'b',
+      language: 'es_MX',
+      status: 'REJECTED',
+      reason: 'TAG_CONTENT_MISMATCH',
+      createTime: '2026-12-01T10:00:00.000Z',
+      components: [body('Hola')],
+    });
+    const approved = normalizeRemoteTemplate({
+      name: 'c',
+      language: 'es_MX',
+      status: 'APPROVED',
+      rejected_reason: 'NONE',
+      createTime: 'no es fecha',
+      components: [body('Hola')],
+    });
+
+    expect(meta?.rejectionReason).toBe('INVALID_FORMAT');
+    expect(ycloud?.rejectionReason).toBe('TAG_CONTENT_MISMATCH');
+    expect(ycloud?.submittedAt).toEqual(new Date('2026-12-01T10:00:00.000Z'));
+    expect(approved?.rejectionReason).toBeNull();
+    expect(approved?.submittedAt).toBeNull();
   });
 
   it('NAMED de Meta: los nombres en orden de aparición y sin repetir', () => {
