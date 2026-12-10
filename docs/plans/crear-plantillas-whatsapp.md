@@ -17,8 +17,10 @@ Este documento es la fuente de verdad del trabajo. Si se retoma en otra sesión,
 - [x] Fase 1: crear y monitorear (2026-12-09). Migración
   `20261209130000_whatsapp_templates_authoring`. Probado con pruebas unitarias; falta crear una
   plantilla real contra Meta/YCloud.
-- [ ] Fase 2: editar.
-- [ ] Fase 3: estado por webhook.
+- [x] Fase 2: editar (2026-12-09). La categoría no se edita (YCloud no lo permite y Meta no en una
+  aprobada): para otra categoría se crea otra plantilla. Sin probar contra Meta/YCloud.
+- [x] Fase 3: estado por webhook (2026-12-09). Probado con eventos simulados según la documentación;
+  faltan las suscripciones (ver **Para salir a producción**) y ver llegar un evento real.
 - [ ] Video de `whatsapp_business_management` para la App Review (crear una plantilla).
 
 ## Por qué
@@ -204,7 +206,16 @@ Mientras no exista, el estado se refresca con "Importar" (ya funciona) o un bot�
 1. Migración `20261209130000_whatsapp_templates_authoring` (`components`, `rejectionReason`,
    `submittedAt` y `statusUpdatedAt`; solo `ADD COLUMN` nulas), en bloque `DO` con su registro (ver
    `CLAUDE.md`). Va después de `20261209120000_whatsapp_templates_import`.
-2. Fase 3: suscripciones en el App Dashboard de Meta y en la consola de YCloud.
+2. Fase 3, suscripciones:
+   - **Meta:** App Dashboard → WhatsApp → Configuración → campos `message_template_status_update` y
+     `template_category_update`, en la misma URL del webhook de mensajes. La firma se valida con el
+     `appSecret` de los números `meta` de esa WABA: un número `meta` sin `wabaId` no recibe estos
+     eventos.
+   - **YCloud:** agregar `whatsapp.template.reviewed` y `whatsapp.template.category_updated` al
+     endpoint **de partner** (`/whatsapp-config/ycloud-partner-webhook`), no al de mensajes: en el de
+     mensajes se ignoran.
+   - `SUPPORT_EMAIL_TO` en el gateway: a donde llega el aviso de plantilla rechazada, pausada o
+     deshabilitada.
 3. El checklist de la importación sigue aplicando si se despliegan juntas
    (`docs/plans/importar-plantillas-whatsapp.md`).
 

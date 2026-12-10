@@ -39,6 +39,7 @@ describe('WhatsappConfigAdminController', () => {
 
   const mockTemplateAuthoringService = {
     create: jest.fn(),
+    edit: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -109,6 +110,37 @@ describe('WhatsappConfigAdminController', () => {
 
       await expect(controller.createRemoteTemplate('org-1', 'c-1', dto)).rejects.toBeInstanceOf(NotFoundException);
       expect(mockTemplateAuthoringService.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('editRemoteTemplate', () => {
+    const dto = {
+      name: 'recordatorio',
+      language: 'es_MX',
+      category: 'UTILITY' as const,
+      body: 'Hola {{1}}.',
+      variables: [{ name: 'nombre', example: 'Ana' }],
+    };
+
+    it('no edita una plantilla cuyo número es de otra organización', async () => {
+      mockWhatsappConfigService.getTemplate.mockResolvedValue({ id: 'tpl-1', whatsAppConfigId: 'c-1' });
+      mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue({ id: 'c-1', organizationId: 'org-2' });
+
+      await expect(controller.editRemoteTemplate('org-1', 'tpl-1', dto)).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockTemplateAuthoringService.edit).not.toHaveBeenCalled();
+    });
+
+    it('manda el borrador al servicio', async () => {
+      mockWhatsappConfigService.getTemplate.mockResolvedValue({ id: 'tpl-1', whatsAppConfigId: 'c-1' });
+      mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue({ id: 'c-1', organizationId: 'org-1' });
+      mockTemplateAuthoringService.edit.mockResolvedValue({ id: 'tpl-1', status: 'PENDING' });
+
+      await controller.editRemoteTemplate('org-1', 'tpl-1', dto);
+
+      expect(mockTemplateAuthoringService.edit).toHaveBeenCalledWith(
+        'tpl-1',
+        expect.objectContaining({ name: 'recordatorio', body: 'Hola {{1}}.' }),
+      );
     });
   });
 

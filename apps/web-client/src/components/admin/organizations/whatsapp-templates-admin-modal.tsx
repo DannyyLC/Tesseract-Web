@@ -3,7 +3,17 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useFormatter, useTranslations } from 'next-intl';
-import { DownloadCloud, Loader2, Pencil, Plus, Power, RefreshCw, Trash2, X } from 'lucide-react';
+import {
+  DownloadCloud,
+  FilePenLine,
+  Loader2,
+  Pencil,
+  Plus,
+  Power,
+  RefreshCw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import {
   useAdminWhatsappTemplateMutations,
@@ -18,6 +28,7 @@ import {
   type WhatsAppTemplateStatusGroup,
   type WhatsAppTemplateStatusRefresh,
   emptyTemplateStatusCounts,
+  templateEditBlockReason,
   templateStatusGroup,
 } from '@tesseract/types';
 import { isToastHandled } from '@/lib/api/api-error';
@@ -98,7 +109,8 @@ export function WhatsappTemplatesAdminModal({
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
+  /** Formulario de la WABA abierto: crear (`'new'`) o editar esa plantilla. */
+  const [remoteForm, setRemoteForm] = useState<'new' | WhatsAppTemplate | null>(null);
   const [lastImport, setLastImport] = useState<WhatsAppTemplateImportSummary | null>(null);
   const [lastRefresh, setLastRefresh] = useState<WhatsAppTemplateStatusRefresh | null>(null);
   const [statusFilter, setStatusFilter] = useState<WhatsAppTemplateStatusGroup | null>(null);
@@ -225,14 +237,17 @@ export function WhatsappTemplatesAdminModal({
       title={t('modalTitle', { config: configLabel })}
       size="xl"
     >
-      {isCreating ? (
+      {remoteForm ? (
         <WhatsappTemplateCreateForm
+          // Una instancia por plantilla: el borrador se precarga al montar.
+          key={remoteForm === 'new' ? 'new' : remoteForm.id}
           organizationId={organizationId}
           configId={configId}
           sourceLabel={sourceLabel}
-          onCancel={() => setIsCreating(false)}
+          editing={remoteForm === 'new' ? undefined : remoteForm}
+          onCancel={() => setRemoteForm(null)}
           onDone={() => {
-            setIsCreating(false);
+            setRemoteForm(null);
             setStatusFilter(null);
             setNow(Date.now());
           }}
@@ -253,7 +268,7 @@ export function WhatsappTemplatesAdminModal({
           <div className="flex flex-wrap gap-2">
             <button
               className={btnPrimary}
-              onClick={() => setIsCreating(true)}
+              onClick={() => setRemoteForm('new')}
               disabled={!wabaId}
             >
               <Plus size={14} />
@@ -414,6 +429,16 @@ export function WhatsappTemplatesAdminModal({
                   >
                     <Power size={14} />
                   </button>
+                  {!!wabaId && templateEditBlockReason(template, provider) === null && (
+                    <button
+                      onClick={() => setRemoteForm(template)}
+                      data-tooltip={t('editRemoteTitle', { source: sourceLabel })}
+                      aria-label={t('editRemoteTitle', { source: sourceLabel })}
+                      className="rounded-xl p-1.5 text-text-secondary transition-colors hover:bg-[var(--surface-tint)]"
+                    >
+                      <FilePenLine size={14} />
+                    </button>
+                  )}
                   <button
                     onClick={() => startEdit(template)}
                     data-tooltip={t('editTitle')} aria-label={t('editTitle')}

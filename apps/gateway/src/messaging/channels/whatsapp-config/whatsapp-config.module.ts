@@ -29,6 +29,7 @@ import { MetaGraphClient } from './meta/meta-graph.client';
 import { WhatsappTemplateImportService } from './templates/whatsapp-template-import.service';
 import { WhatsappTemplateAuthoringService } from './templates/whatsapp-template-authoring.service';
 import { WabaTemplatesGateway } from './templates/waba-templates.gateway';
+import { WhatsappTemplateStatusEventsService } from './templates/status-events/whatsapp-template-status-events.service';
 
 @Module({
   // `ToolsModule` va por `SecretFieldsCipher`: las credenciales de `sessionData` se guardan cifradas con KMS.
@@ -49,6 +50,7 @@ import { WabaTemplatesGateway } from './templates/waba-templates.gateway';
     WabaTemplatesGateway,
     WhatsappTemplateImportService,
     WhatsappTemplateAuthoringService,
+    WhatsappTemplateStatusEventsService,
   ],
   // `WhatsappEmbeddedSignupController` va antes que `WhatsappConfigController`: sus rutas
   // (`embedded-signup/...`) son más específicas que los `:id` de este último.

@@ -103,6 +103,12 @@ export function useAdminWhatsappTemplateMutations(organizationId: string, config
     onSuccess: invalidate,
   });
 
+  const editRemoteTemplate = useMutation({
+    mutationFn: async ({ id, draft }: { id: string; draft: WhatsAppTemplateDraft }) =>
+      api().editRemoteTemplate(organizationId, id, draft),
+    onSuccess: invalidate,
+  });
+
   const refreshStatuses = useMutation({
     mutationFn: async () => api().refreshTemplateStatuses(organizationId, configId),
     onSuccess: invalidate,
@@ -114,6 +120,7 @@ export function useAdminWhatsappTemplateMutations(organizationId: string, config
     deleteTemplate,
     importTemplates,
     createRemoteTemplate,
+    editRemoteTemplate,
     refreshStatuses,
   };
 }

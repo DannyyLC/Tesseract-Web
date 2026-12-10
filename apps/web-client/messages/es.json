@@ -2853,7 +2853,7 @@
       "inactiveSuffix": " · inactivo",
       "deactivateTitle": "Desactivar",
       "activateTitle": "Activar",
-      "editTitle": "Editar",
+      "editTitle": "Editar datos en el panel (nombre para mostrar y variables)",
       "deleteTitle": "Eliminar",
       "editFormTitle": "Editar template",
       "newFormTitle": "Capturar a mano",
@@ -3014,8 +3014,17 @@
           "button_text_invalid": "Texto de 1 a 25 caracteres, sin variables.",
           "button_url_invalid": "Enlace completo con https://, sin variables.",
           "button_phone_invalid": "Teléfono con lada internacional, por ejemplo +525512345678."
-        }
-      }
+        },
+        "editTitle": "Editar en {source}",
+        "editSubmit": "Enviar edición a revisión de {source}",
+        "editSubmitted": "Edición enviada a revisión en {source}",
+        "editError": "No se pudo editar la plantilla",
+        "editApprovedWarning": "Está aprobada: Meta permite editarla una vez al día y hasta 10 veces en 30 días. La edición vuelve a revisión; mientras tanto se sigue enviando la versión aprobada.",
+        "editNote": "La edición reemplaza todo el contenido y vuelve a mandarla a revisión.",
+        "lockedHint": "El nombre y el idioma no se pueden cambiar.",
+        "categoryLockedHint": "La categoría no se puede cambiar al editar. Para otra categoría, crea una plantilla nueva."
+      },
+      "editRemoteTitle": "Editar en {source} y mandar a revisión"
     },
     "OrganizationDetail": {
       "loading": "Cargando organización",

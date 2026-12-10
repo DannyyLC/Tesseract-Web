@@ -42,6 +42,16 @@ export interface CreatedRemoteTemplate {
   category: string | null;
 }
 
+/** La plantilla a editar, como está guardada. */
+export interface RemoteTemplateRef {
+  externalId: string | null;
+  name: string;
+  language: string;
+}
+
+/** Un id de plantilla de Meta es numérico. Se valida antes de meterlo en una URL. */
+const TEMPLATE_ID_PATTERN = /^\d{1,30}$/;
+
 /** Meta: "ya existe una plantilla con ese nombre en ese idioma". */
 const META_DUPLICATE_SUBCODE = 2388024;
 
@@ -129,6 +139,35 @@ export class WabaTemplatesGateway {
         category: created.category?.toUpperCase() ?? null,
       };
     });
+  }
+
+  /**
+   * Edita una plantilla: los `components` reemplazan a los anteriores y vuelve a revisión. Siempre
+   * posicional. La categoría no se toca: Meta no la deja cambiar en una aprobada y YCloud nunca.
+   * Devuelve el estado en que quedó (Meta no lo dice: queda en revisión).
+   */
+  async editTemplate(
+    access: WabaAccess,
+    template: RemoteTemplateRef,
+    components: TemplateComponentPayload[],
+  ): Promise<{ status: string }> {
+    if (access.provider === 'meta') {
+      const templateId = template.externalId ?? '';
+      if (!TEMPLATE_ID_PATTERN.test(templateId)) {
+        throw new BadRequestException('The template has no Meta template ID; import it first');
+      }
+      await this.call('meta', access.wabaId, () =>
+        this.metaGraph.editTemplate(templateId, access.accessToken, {
+          components,
+          parameter_format: 'POSITIONAL',
+        }),
+      );
+      return { status: 'PENDING' };
+    }
+    const edited = await this.call('ycloud', access.wabaId, () =>
+      this.ycloudPartner.editTemplate(access.wabaId, template.name, template.language, { components }),
+    );
+    return { status: edited.status?.toUpperCase() ?? 'PENDING' };
   }
 
   /**

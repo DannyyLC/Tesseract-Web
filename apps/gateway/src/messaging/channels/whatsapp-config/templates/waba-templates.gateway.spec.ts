@@ -19,17 +19,21 @@ const template = {
 };
 
 describe('WabaTemplatesGateway.createTemplate', () => {
-  let metaGraph: { createTemplate: jest.Mock };
-  let ycloud: { createTemplate: jest.Mock };
+  let metaGraph: { createTemplate: jest.Mock; editTemplate: jest.Mock };
+  let ycloud: { createTemplate: jest.Mock; editTemplate: jest.Mock };
   let logger: { error: jest.Mock };
   let gateway: WabaTemplatesGateway;
   const meta: WabaAccess = { provider: 'meta', wabaId: '123456789', accessToken: 'token' };
   const ycloudAccess: WabaAccess = { provider: 'ycloud', wabaId: '123456789' };
 
   beforeEach(() => {
-    metaGraph = { createTemplate: jest.fn().mockResolvedValue({ id: '777', status: 'PENDING', category: 'UTILITY' }) };
+    metaGraph = {
+      createTemplate: jest.fn().mockResolvedValue({ id: '777', status: 'PENDING', category: 'UTILITY' }),
+      editTemplate: jest.fn().mockResolvedValue({ success: true }),
+    };
     ycloud = {
       createTemplate: jest.fn().mockResolvedValue({ officialTemplateId: '888', status: 'pending', category: 'utility' }),
+      editTemplate: jest.fn().mockResolvedValue({ status: 'PENDING' }),
     };
     logger = { error: jest.fn() };
     gateway = new WabaTemplatesGateway({} as any, metaGraph as any, ycloud as any, logger as any);
@@ -78,5 +82,47 @@ describe('WabaTemplatesGateway.createTemplate', () => {
     await expect(promise).rejects.toBeInstanceOf(BadGatewayException);
     await expect(promise).rejects.toThrow('meta rejected the request: El cuerpo es muy corto');
     expect(JSON.stringify(logger.error.mock.calls)).not.toContain('token');
+  });
+
+  describe('editTemplate', () => {
+    const ref = { externalId: '777', name: 'recordatorio', language: 'es_MX' };
+
+    it('Meta: por id de plantilla, posicional, sin categoría; queda en revisión', async () => {
+      const result = await gateway.editTemplate(meta, ref, template.components);
+
+      expect(metaGraph.editTemplate).toHaveBeenCalledWith('777', 'token', {
+        components: template.components,
+        parameter_format: 'POSITIONAL',
+      });
+      expect(result).toEqual({ status: 'PENDING' });
+    });
+
+    it('Meta: sin id numérico no llama (no se mete en la URL)', async () => {
+      await expect(
+        gateway.editTemplate(meta, { ...ref, externalId: '../me' }, template.components),
+      ).rejects.toThrow('import it first');
+      expect(metaGraph.editTemplate).not.toHaveBeenCalled();
+    });
+
+    it('YCloud: por WABA, nombre e idioma, y usa el estado que responde', async () => {
+      ycloud.editTemplate.mockResolvedValue({ status: 'approved' });
+
+      const result = await gateway.editTemplate(ycloudAccess, { ...ref, externalId: null }, template.components);
+
+      expect(ycloud.editTemplate).toHaveBeenCalledWith('123456789', 'recordatorio', 'es_MX', {
+        components: template.components,
+      });
+      expect(result).toEqual({ status: 'APPROVED' });
+    });
+
+    it('el límite de ediciones de Meta llega como 502 con su mensaje', async () => {
+      metaGraph.editTemplate.mockRejectedValue(
+        providerError({ error: { message: 'x', error_user_msg: 'Solo se puede editar una vez al día' } }),
+      );
+
+      await expect(gateway.editTemplate(meta, ref, template.components)).rejects.toThrow(
+        'Solo se puede editar una vez al día',
+      );
+    });
   });
 });

@@ -311,6 +311,23 @@ export class WhatsappConfigAdminController {
     return new ApiResponseBuilder().setData(template).build();
   }
 
+  /**
+   * Edita la plantilla en la WABA (reemplaza sus componentes) y la deja de nuevo en revisión.
+   * Ruta más específica que `templates/:templateId`, con el mismo verbo: va antes.
+   */
+  @Patch('templates/:templateId/remote')
+  @Audit('update', 'organizations/whatsapp/templates/remote', { resourceIdParam: 'templateId' })
+  @ApiOperation({ summary: 'Editar una plantilla en la WABA y mandarla a revisión' })
+  async editRemoteTemplate(
+    @Param('id') organizationId: string,
+    @Param('templateId') templateId: string,
+    @Body() dto: CreateRemoteTemplateDto,
+  ): Promise<ApiResponse> {
+    await this.assertTemplateBelongsToOrg(organizationId, templateId);
+    const template = await this.templateAuthoringService.edit(templateId, toTemplateDraft(dto));
+    return new ApiResponseBuilder().setData(template).build();
+  }
+
   @Patch('templates/:templateId')
   @Audit('update', 'organizations/whatsapp/templates', { resourceIdParam: 'templateId' })
   @ApiOperation({ summary: 'Editar un template' })

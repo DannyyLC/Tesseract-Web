@@ -1,3 +1,5 @@
+import type { TemplateEventResult } from '../templates/status-events/whatsapp-template-status-events.service';
+
 /** `type` del evento de YCloud que avisa cambios en una WABA, incluida la vinculación por partner. */
 export const YCLOUD_BUSINESS_ACCOUNT_UPDATED = 'whatsapp.business_account.updated';
 
@@ -60,4 +62,5 @@ export type PartnerEventResult =
   | { received: true; action: 'unlinked'; wabaId: string; affectedConfigs: number }
   | { received: true; action: 'ignored'; reason: string }
   | { received: true; action: 'failed'; sessionId: string; reason: string }
+  | { received: true; action: 'template'; result: TemplateEventResult }
   | { received: true; duplicate: true };

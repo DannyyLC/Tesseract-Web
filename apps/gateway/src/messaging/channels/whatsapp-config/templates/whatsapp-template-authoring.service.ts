@@ -10,6 +10,7 @@ import { Prisma, WhatsAppTemplate } from '@tesseract/database';
 import {
   WhatsAppTemplateDraft,
   buildTemplateDraftComponents,
+  templateEditBlockReason,
   validateTemplateDraft,
 } from '@tesseract/types';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
@@ -37,12 +38,7 @@ export class WhatsappTemplateAuthoringService {
   async create(configId: string, draft: WhatsAppTemplateDraft): Promise<WhatsAppTemplate> {
     // Las mismas reglas que el panel: si alguien llama la API sin pasar por él, no se le manda a
     // Meta algo que va a rechazar.
-    const { errors } = validateTemplateDraft(draft);
-    if (errors.length > 0) {
-      throw new BadRequestException(
-        `Invalid template: ${errors.map((error) => `${error.field} (${error.code})`).join(', ')}`,
-      );
-    }
+    assertValidDraft(draft);
 
     const config = await this.whatsappConfigService.getWhatsappConfigById(configId);
     if (!config) throw new NotFoundException('WhatsApp config not found');
@@ -100,5 +96,70 @@ export class WhatsappTemplateAuthoringService {
         'The template was created in the WhatsApp Business Account but could not be saved here. Use Import to bring it.',
       );
     }
+  }
+
+  /**
+   * Edita la plantilla en la WABA: reemplaza sus componentes y la manda de nuevo a revisión. El
+   * nombre, el idioma y la categoría no cambian (la categoría no la deja cambiar YCloud, ni Meta en
+   * una aprobada). Solo `APPROVED`, `REJECTED` o `PAUSED`; una aprobada, una vez al día como mucho
+   * (lo aplica Meta y su rechazo llega tal cual).
+   */
+  async edit(templateId: string, draft: WhatsAppTemplateDraft): Promise<WhatsAppTemplate> {
+    const template = await this.prisma.whatsAppTemplate.findUnique({ where: { id: templateId } });
+    if (!template) throw new NotFoundException('Template not found');
+
+    const config = await this.whatsappConfigService.getWhatsappConfigById(template.whatsAppConfigId);
+    if (!config) throw new NotFoundException('WhatsApp config not found');
+
+    const block = templateEditBlockReason(template, config.provider);
+    if (block) {
+      throw new BadRequestException(`This template cannot be edited in the provider (${block})`);
+    }
+    if (draft.name.trim() !== template.name || draft.language.trim() !== template.language) {
+      throw new BadRequestException('The name and language of a template cannot be changed');
+    }
+    // La categoría no viaja en la edición; se valida con la guardada para no rechazar por ella.
+    const edited = { ...draft, category: template.category ?? draft.category } as WhatsAppTemplateDraft;
+    assertValidDraft(edited);
+
+    const access = await this.waba.access(config);
+    const components = buildTemplateDraftComponents(edited);
+    const { status } = await this.waba.editTemplate(access, template, components);
+
+    const now = new Date();
+    try {
+      return await this.prisma.whatsAppTemplate.update({
+        where: { id: template.id },
+        data: {
+          displayName: draft.displayName?.trim() || null,
+          body: edited.body.trim(),
+          variables: { body: edited.variables.map((variable) => variable.name.trim()) },
+          components: components as Prisma.InputJsonValue,
+          status,
+          rejectionReason: null,
+          parameterFormat: 'POSITIONAL',
+          syncedAt: now,
+          submittedAt: now,
+          ...(status !== template.status && { statusUpdatedAt: now }),
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Plantilla ${template.name} (${template.language}) editada en la WABA ${access.wabaId} ` +
+          `para ${maskPhone(config.phoneNumber)}, pero no se pudo guardar: ${describeError(error)}`,
+      );
+      throw new InternalServerErrorException(
+        'The template was edited in the WhatsApp Business Account but could not be saved here. Use Import to refresh it.',
+      );
+    }
+  }
+}
+
+function assertValidDraft(draft: WhatsAppTemplateDraft): void {
+  const { errors } = validateTemplateDraft(draft);
+  if (errors.length > 0) {
+    throw new BadRequestException(
+      `Invalid template: ${errors.map((error) => `${error.field} (${error.code})`).join(', ')}`,
+    );
   }
 }

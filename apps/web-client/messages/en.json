@@ -2853,7 +2853,7 @@
       "inactiveSuffix": " · inactive",
       "deactivateTitle": "Deactivate",
       "activateTitle": "Activate",
-      "editTitle": "Edit",
+      "editTitle": "Edit panel data (display name and variables)",
       "deleteTitle": "Delete",
       "editFormTitle": "Edit template",
       "newFormTitle": "Enter manually",
@@ -3014,8 +3014,17 @@
           "button_text_invalid": "1 to 25 characters, no variables.",
           "button_url_invalid": "Full link starting with https://, no variables.",
           "button_phone_invalid": "Phone with country code, e.g. +525512345678."
-        }
-      }
+        },
+        "editTitle": "Edit on {source}",
+        "editSubmit": "Submit edit for {source} review",
+        "editSubmitted": "Edit submitted for review on {source}",
+        "editError": "Couldn't edit the template",
+        "editApprovedWarning": "It's approved: Meta allows editing it once a day and up to 10 times in 30 days. The edit goes back to review; meanwhile the approved version keeps being sent.",
+        "editNote": "Editing replaces all the content and sends it back to review.",
+        "lockedHint": "The name and language can't be changed.",
+        "categoryLockedHint": "The category can't be changed when editing. For another category, create a new template."
+      },
+      "editRemoteTitle": "Edit on {source} and send to review"
     },
     "OrganizationDetail": {
       "loading": "Loading organization",

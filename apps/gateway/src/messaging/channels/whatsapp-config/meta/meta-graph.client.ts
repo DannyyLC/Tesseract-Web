@@ -52,6 +52,25 @@ export class MetaGraphClient {
     return data;
   }
 
+  /**
+   * Edita una plantilla (`POST /{template_id}`). Los `components` reemplazan todos los anteriores y
+   * la plantilla vuelve a revisión. Meta solo responde `{ success: true }`.
+   */
+  async editTemplate(
+    templateId: string,
+    accessToken: string,
+    edit: Record<string, unknown>,
+  ): Promise<{ success?: boolean }> {
+    const { data } = await firstValueFrom(
+      this.httpService.post<{ success?: boolean }>(
+        `${MetaTransporter.api_base_url}/${encodeURIComponent(templateId)}`,
+        edit,
+        { headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' } },
+      ),
+    );
+    return data;
+  }
+
   /** Ids de los números de la WABA (`GET /{waba}/phone_numbers`). */
   async listPhoneNumberIds(wabaId: string, accessToken: string): Promise<string[]> {
     const numbers = await this.listAll<{ id?: string }>(`${wabaId}/phone_numbers`, accessToken, {

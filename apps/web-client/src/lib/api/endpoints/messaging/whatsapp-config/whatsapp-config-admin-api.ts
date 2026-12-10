@@ -163,6 +163,19 @@ class WhatsappConfigAdminApi {
     return unwrapData(result);
   }
 
+  /** Edita la plantilla en la WABA (reemplaza sus componentes) y la manda de nuevo a revisión. */
+  async editRemoteTemplate(
+    organizationId: string,
+    templateId: string,
+    draft: WhatsAppTemplateDraft,
+  ): Promise<WhatsAppTemplate> {
+    const result = await this.apiRequestManager.patch<ApiResponse<WhatsAppTemplate>>(
+      `${this.base(organizationId)}/templates/${templateId}/remote`,
+      draft,
+    );
+    return unwrapData(result);
+  }
+
   /** Consulta en la WABA el estado de revisión de las plantillas ya guardadas. */
   async refreshTemplateStatuses(
     organizationId: string,

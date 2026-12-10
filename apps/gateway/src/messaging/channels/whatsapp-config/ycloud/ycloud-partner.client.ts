@@ -106,6 +106,25 @@ export class YCloudPartnerClient {
     return data;
   }
 
+  /**
+   * Edita una plantilla (`PATCH /whatsapp/templates/{waba}/{name}/{language}`). Los `components`
+   * reemplazan todos los anteriores; YCloud no permite cambiar la categoría. Responde la plantilla.
+   */
+  async editTemplate(
+    wabaId: string,
+    name: string,
+    language: string,
+    edit: { components: unknown[] },
+  ): Promise<YCloudTemplate> {
+    const path = [wabaId, name, language].map(encodeURIComponent).join('/');
+    const { data } = await firstValueFrom(
+      this.httpService.patch<YCloudTemplate>(`${YCLOUD_API_BASE}/whatsapp/templates/${path}`, edit, {
+        headers: ycloudHeaders(),
+      }),
+    );
+    return data;
+  }
+
   /** Plantillas de una WABA (`GET /whatsapp/templates?filter.wabaId=`), paginando. */
   async listTemplates(wabaId: string): Promise<YCloudTemplate[]> {
     const templates: YCloudTemplate[] = [];

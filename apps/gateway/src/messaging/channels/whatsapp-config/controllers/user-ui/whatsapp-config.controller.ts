@@ -38,6 +38,11 @@ import {
 import { IWBPayloadConsumer, WBEventTypes } from '../../payload-consumers/wb-payload-consumer.interface';
 import { WBPayloadConsumerResolver } from '../../payload-consumers/wb-payload-consumer.resolver';
 import { splitMetaWebhook } from '../../payload-consumers/split-meta-webhook';
+import {
+  hasMetaNonTemplateChanges,
+  hasMetaTemplateChanges,
+} from '../../templates/status-events/template-status-event';
+import { WhatsappTemplateStatusEventsService } from '../../templates/status-events/whatsapp-template-status-events.service';
 import { PublicWhatsAppConfig, toPublicConfig } from '../../whatsapp-config.presenter';
 import { ApiResponse, ApiResponseBuilder, UserRole } from '@tesseract/types';
 import { Response } from 'express';
@@ -70,6 +75,7 @@ export class WhatsappConfigController {
     private readonly whatsappMessageQueueService: WhatsappMessageQueueService,
     private readonly cloudTasks: CloudTasksService,
     private readonly webhookDedup: WebhookDedupService,
+    private readonly templateStatusEvents: WhatsappTemplateStatusEventsService,
     private readonly workflowsService: WorkflowsService,
     private readonly conversationsService: ConversationsService,
     private readonly endUsersService: EndUsersService,
@@ -149,6 +155,21 @@ export class WhatsappConfigController {
         provider = WEBHOOK_PROVIDER_YCLOUD;
       } else {
         provider = WEBHOOK_PROVIDER_META_WHATSAPP;
+      }
+
+      // Estado y categoría de plantillas de Meta: llegan por la WABA, sin número, así que no pasan
+      // por el consumer de mensajes (que valida la firma con el app secret del número). Si el lote
+      // trae además mensajes, estos siguen por el camino de siempre.
+      if (provider === WEBHOOK_PROVIDER_META_WHATSAPP && hasMetaTemplateChanges(body)) {
+        const rawTemplateBody = (res.req as unknown as { rawBody?: Buffer }).rawBody;
+        const outcome = await this.templateStatusEvents.processMetaWebhook(
+          rawTemplateBody,
+          headers['x-hub-signature-256'],
+          body,
+        );
+        if (outcome.status !== HttpStatus.OK || !hasMetaNonTemplateChanges(body)) {
+          return res.status(outcome.status).send(outcome.body);
+        }
       }
       const webhookConsumer = await this.payloadConsumerResolver.forProvider(provider, body);
 

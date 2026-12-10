@@ -27,6 +27,7 @@ describe('WhatsappConfigController · handleWebhook', () => {
   const mockQueueService: any = { bufferMessage: jest.fn(), buildWindowId: jest.fn(() => 'w-1') };
   const mockCloudTasks: any = { enqueue: jest.fn() };
   const mockWebhookDedup: any = { claim: jest.fn(), release: jest.fn() };
+  const mockTemplateStatusEvents: any = { processMetaWebhook: jest.fn() };
   const mockWorkflowsService: any = { getRoutingState: jest.fn() };
   const mockConversationsService: any = {
     findActiveWhatsappConversation: jest.fn(),
@@ -82,6 +83,7 @@ describe('WhatsappConfigController · handleWebhook', () => {
       mockQueueService,
       mockCloudTasks,
       mockWebhookDedup,
+      mockTemplateStatusEvents,
       mockWorkflowsService,
       mockConversationsService,
       mockEndUsersService,
@@ -127,6 +129,55 @@ describe('WhatsappConfigController · handleWebhook', () => {
       await controller.handleWebhook(body, createResponse(Buffer.from('{}')), {});
 
       expect(mockPayloadConsumerResolver.forProvider).toHaveBeenCalledWith('meta', body);
+    });
+  });
+
+  // ─── Plantillas de Meta ─────────────────────────────────────────────────
+
+  describe('cambios de plantilla de Meta', () => {
+    const templateChange = (field: string) => ({
+      field,
+      value: { event: 'APPROVED', message_template_name: 'x', message_template_language: 'es' },
+    });
+    const templateBody = {
+      object: 'whatsapp_business_account',
+      entry: [{ id: '123456789', changes: [templateChange('message_template_status_update')] }],
+    };
+
+    it('van al servicio de plantillas, no al consumer de mensajes', async () => {
+      mockTemplateStatusEvents.processMetaWebhook.mockResolvedValue({
+        status: 200,
+        body: { received: true, results: [] },
+      });
+      const raw = Buffer.from(JSON.stringify(templateBody));
+      const res = createResponse(raw);
+
+      await controller.handleWebhook(templateBody, res, metaHeaders);
+
+      expect(mockTemplateStatusEvents.processMetaWebhook).toHaveBeenCalledWith(raw, 'sha256=abc', templateBody);
+      expect(mockPayloadConsumerResolver.forProvider).not.toHaveBeenCalled();
+      // Sin número no hay a quién marcar desconectado: eso solo lo hace el camino de mensajes.
+      expect(mockWhatsappConfigService.updateConnectionStatusByPhoneNumber).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it('con firma inválida contesta lo que diga el servicio (401) y no sigue', async () => {
+      mockTemplateStatusEvents.processMetaWebhook.mockResolvedValue({
+        status: 401,
+        body: { received: false },
+      });
+      const res = createResponse(Buffer.from('{}'));
+
+      await controller.handleWebhook(templateBody, res, metaHeaders);
+
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(mockPayloadConsumerResolver.forProvider).not.toHaveBeenCalled();
+    });
+
+    it('un webhook de YCloud nunca se trata como plantilla de Meta', async () => {
+      await controller.handleWebhook(templateBody, createResponse(Buffer.from('{}')), ycloudHeaders);
+
+      expect(mockTemplateStatusEvents.processMetaWebhook).not.toHaveBeenCalled();
     });
   });
 
@@ -763,6 +814,7 @@ describe('WhatsappConfigController · gestión', () => {
   };
   const controller = new WhatsappConfigController(
     service,
+    {} as any,
     {} as any,
     {} as any,
     {} as any,

@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft, Braces, ExternalLink, Loader2, Phone, Plus, Reply, Send, X } from 'lucide-react';
 import {
+  type WhatsAppTemplate,
+  draftFromTemplate,
   TEMPLATE_DRAFT_LANGUAGES,
   TEMPLATE_DRAFT_LIMITS,
   type TemplateDraftButton,
@@ -25,7 +27,9 @@ import {
   dangerBannerClass,
   inputClass,
   labelClass,
+  noteClass,
   selectTriggerClass,
+  warningBannerClass,
 } from '@/app/[locale]/admin/_styles';
 
 interface Props {
@@ -33,6 +37,12 @@ interface Props {
   configId: string;
   /** "Meta" o "YCloud": a dónde se manda a revisión. */
   sourceLabel: string;
+  /**
+   * Con una plantilla, edita en vez de crear: precarga lo guardado, no deja cambiar nombre, idioma
+   * ni categoría, y al enviar la manda de nuevo a revisión. Solo para las que
+   * `templateEditBlockReason` permite.
+   */
+  editing?: WhatsAppTemplate;
   onDone: () => void;
   onCancel: () => void;
 }
@@ -45,7 +55,7 @@ interface Props {
 function toSnakeCase(value: string): string {
   return value
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[\s-]+/g, '_')
     .replace(/[^a-z0-9_]/g, '');
@@ -70,7 +80,7 @@ const NEW_BUTTON: Record<TemplateDraftButton['type'], TemplateDraftButton> = {
 };
 
 /**
- * Crea una plantilla en la WABA del número y la manda a revisión. Siempre posicional: el cuerpo
+ * Crea (o edita) una plantilla en la WABA del número y la manda a revisión. Siempre posicional: el cuerpo
  * lleva `{{1}}`, `{{2}}`… y cada uno tiene un nombre (para el agente) y un ejemplo (para Meta). Las
  * reglas son las mismas que aplica el gateway (`validateTemplateDraft`), así que lo que pasa aquí no
  * lo rechaza el servidor por forma, solo Meta por contenido.
@@ -79,14 +89,21 @@ export function WhatsappTemplateCreateForm({
   organizationId,
   configId,
   sourceLabel,
+  editing,
   onDone,
   onCancel,
 }: Props) {
   const t = useTranslations('Admin.WhatsappTemplatesModal.Create');
   const getApiErrorMessage = useApiErrorMessage();
-  const { createRemoteTemplate } = useAdminWhatsappTemplateMutations(organizationId, configId);
+  const { createRemoteTemplate, editRemoteTemplate } = useAdminWhatsappTemplateMutations(
+    organizationId,
+    configId,
+  );
+  const submission = editing ? editRemoteTemplate : createRemoteTemplate;
 
-  const [draft, setDraft] = useState<WhatsAppTemplateDraft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<WhatsAppTemplateDraft>(
+    () => (editing && draftFromTemplate(editing)) || EMPTY_DRAFT,
+  );
   const [showErrors, setShowErrors] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -151,17 +168,19 @@ export function WhatsappTemplateCreateForm({
     setShowErrors(true);
     setServerError(null);
     if (validation.errors.length > 0) return;
-    createRemoteTemplate.mutate(draft, {
+    const options = {
       onSuccess: () => {
-        toast.success(t('submitted', { source: sourceLabel }));
+        toast.success(t(editing ? 'editSubmitted' : 'submitted', { source: sourceLabel }));
         onDone();
       },
-      onError: (e) => {
+      onError: (e: unknown) => {
         // El motivo de Meta va arriba del formulario: es lo que hay que corregir.
         setServerError(getApiErrorMessage(e));
-        if (!isToastHandled(e)) toast.error(t('submitError'));
+        if (!isToastHandled(e)) toast.error(t(editing ? 'editError' : 'submitError'));
       },
-    });
+    };
+    if (editing) editRemoteTemplate.mutate({ id: editing.id, draft }, options);
+    else createRemoteTemplate.mutate(draft, options);
   };
 
   const languageOptions = TEMPLATE_DRAFT_LANGUAGES.map((code) => ({
@@ -176,21 +195,34 @@ export function WhatsappTemplateCreateForm({
           <ArrowLeft size={14} />
           {t('back')}
         </button>
-        <p className="text-sm font-medium text-text-primary">{t('title', { source: sourceLabel })}</p>
+        <p className="text-sm font-medium text-text-primary">
+          {editing ? t('editTitle', { source: sourceLabel }) : t('title', { source: sourceLabel })}
+        </p>
       </div>
 
       {serverError && <div className={dangerBannerClass}>{serverError}</div>}
+      {/* Una aprobada sigue enviándose mientras se revisa la edición, pero tiene límites. */}
+      {editing?.status === 'APPROVED' ? (
+        <div className={warningBannerClass}>{t('editApprovedWarning')}</div>
+      ) : (
+        editing && <div className={noteClass}>{t('editNote')}</div>
+      )}
 
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_240px]">
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t('nameLabel')} hint={t('nameHint')} error={fieldError('name')}>
+            <Field
+              label={t('nameLabel')}
+              hint={editing ? t('lockedHint') : t('nameHint')}
+              error={fieldError('name')}
+            >
               <input
                 className={inputClass}
                 value={draft.name}
                 maxLength={TEMPLATE_DRAFT_LIMITS.name}
                 onChange={(e) => update({ name: toSnakeCase(e.target.value) })}
                 placeholder="recordatorio_cita"
+                disabled={!!editing}
               />
             </Field>
             <Field label={t('displayNameLabel')} hint={t('displayNameHint')}>
@@ -204,22 +236,35 @@ export function WhatsappTemplateCreateForm({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('languageLabel')} error={fieldError('language')}>
-              <InfiniteSelect
-                triggerClassName={selectTriggerClass}
-                value={draft.language}
-                onChange={(language) => update({ language })}
-                options={languageOptions}
-              />
+              {/* Al editar, nombre, idioma y categoría quedan fijos: ni Meta ni YCloud los cambian. */}
+              {editing ? (
+                <input className={inputClass} value={draft.language} disabled />
+              ) : (
+                <InfiniteSelect
+                  triggerClassName={selectTriggerClass}
+                  value={draft.language}
+                  onChange={(language) => update({ language })}
+                  options={languageOptions}
+                />
+              )}
             </Field>
-            <Field label={t('categoryLabel')} hint={t(`categoryHint.${draft.category}`)} error={fieldError('category')}>
-              <SegmentedControl<TemplateDraftCategory>
-                value={draft.category}
-                onChange={(category) => update({ category })}
-                options={[
-                  { value: 'UTILITY', label: t('categories.UTILITY') },
-                  { value: 'MARKETING', label: t('categories.MARKETING') },
-                ]}
-              />
+            <Field
+              label={t('categoryLabel')}
+              hint={editing ? t('categoryLockedHint') : t(`categoryHint.${draft.category}`)}
+              error={fieldError('category')}
+            >
+              {editing ? (
+                <input className={inputClass} value={t(`categories.${draft.category}`)} disabled />
+              ) : (
+                <SegmentedControl<TemplateDraftCategory>
+                  value={draft.category}
+                  onChange={(category) => update({ category })}
+                  options={[
+                    { value: 'UTILITY', label: t('categories.UTILITY') },
+                    { value: 'MARKETING', label: t('categories.MARKETING') },
+                  ]}
+                />
+              )}
             </Field>
           </div>
 
@@ -388,10 +433,10 @@ export function WhatsappTemplateCreateForm({
           type="button"
           className={btnPrimary}
           onClick={handleSubmit}
-          disabled={createRemoteTemplate.isPending}
+          disabled={submission.isPending}
         >
-          {createRemoteTemplate.isPending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-          {t('submit', { source: sourceLabel })}
+          {submission.isPending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+          {editing ? t('editSubmit', { source: sourceLabel }) : t('submit', { source: sourceLabel })}
         </button>
       </div>
     </div>
