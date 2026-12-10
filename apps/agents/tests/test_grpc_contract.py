@@ -115,7 +115,6 @@ class TestContentBlocked:
     def _metadata(self, content_blocked):
         return _build_execution_metadata(
             execution_time_ms=1,
-            graph_type="pipeline",
             agents_count=1,
             usage_by_model={},
             human_handoff=None,
@@ -148,7 +147,6 @@ class TestModelUsageCache:
     def test_manda_los_tokens_de_cache(self):
         metadata = _build_execution_metadata(
             execution_time_ms=1,
-            graph_type="pipeline",
             agents_count=1,
             usage_by_model={
                 "claude-haiku-5-5": {
@@ -175,7 +173,6 @@ class TestModelUsageCache:
     def test_sin_datos_de_cache_van_en_cero(self):
         metadata = _build_execution_metadata(
             execution_time_ms=1,
-            graph_type="pipeline",
             agents_count=1,
             usage_by_model={
                 "claude-haiku-5-5": {"input_tokens": 100, "output_tokens": 20, "total_tokens": 120}

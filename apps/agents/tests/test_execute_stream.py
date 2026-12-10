@@ -46,7 +46,7 @@ class FakeGraph:
 
 
 async def collect(events):
-    with patch.object(grpc_servicer, "create_agent_graph", return_value=FakeGraph(events)):
+    with patch.object(grpc_servicer, "create_pipeline_agent", return_value=FakeGraph(events)):
         servicer = grpc_servicer.AgentsServicer()
         return [e async for e in servicer.ExecuteStream(request(), SimpleNamespace())]
 

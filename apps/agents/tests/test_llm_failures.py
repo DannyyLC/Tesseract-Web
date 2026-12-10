@@ -217,7 +217,7 @@ async def _execute(monkeypatch, exc):
             graph_config={"type": "pipeline"}, agents_config={}, get_agent_config=lambda name: {},
         ),
     )
-    monkeypatch.setattr(grpc_servicer, "create_agent_graph", lambda ctx: RaisingGraph(exc))
+    monkeypatch.setattr(grpc_servicer, "create_pipeline_agent", lambda ctx: RaisingGraph(exc))
 
     context = FakeGrpcContext()
     with pytest.raises(RuntimeError, match="aborted"):

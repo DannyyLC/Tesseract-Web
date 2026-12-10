@@ -21,7 +21,7 @@ def make_ctx(**overrides) -> TenantContext:
         user_id="test-user",
         channel="dashboard",
         timezone="UTC",
-        graph_config={"type": "react"},
+        graph_config={"nodes": [], "edges": []},
         agents_config={"default": {"model": "gpt-4o", "temperature": 0.7}},
         agent_tool_instances={
             "default": {
@@ -45,7 +45,7 @@ class TestTenantContext:
         ctx = make_ctx()
         assert ctx.tenant_id == "test-tenant"
         assert ctx.workflow_id == "test-workflow"
-        assert ctx.graph_config["type"] == "react"
+        assert ctx.graph_config == {"nodes": [], "edges": []}
 
     def test_missing_required_field_raises(self):
         with pytest.raises(ValueError, match="tenant_id"):

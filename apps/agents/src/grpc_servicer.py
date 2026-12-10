@@ -2,7 +2,7 @@
 gRPC Servicer — implementación del contrato AgentsService.
 
 Adapta la lógica existente de api/routes.py al transporte gRPC.
-La lógica de negocio (build_context, create_agent_graph, tokens) no cambia.
+La lógica de negocio (build_context, create_pipeline_agent, tokens) no cambia.
 """
 
 import json
@@ -13,7 +13,6 @@ import grpc
 from agents.v1 import agents_pb2, agents_pb2_grpc
 from langchain_core.messages import HumanMessage
 from api.deps import AgentExecutionRequest, validate_request, build_context
-from core.agent_factory import build_initial_state, create_agent_graph
 from core.message_utils import (
     convert_message_history_to_langchain,
     convert_langchain_messages_to_dict,
@@ -22,7 +21,7 @@ from core.message_utils import (
 from core.llm import visible_text
 from core.llm_errors import LLMCallError
 from core.usage import UsageAccumulator, execution_totals
-from graphs.pipeline import NO_STREAM_TAG, get_node_catalog
+from graphs.pipeline import NO_STREAM_TAG, create_pipeline_agent, get_node_catalog, initial_state
 
 logger = logging.getLogger(__name__)
 
@@ -170,7 +169,6 @@ def _first_block(state: dict) -> dict | None:
 
 def _build_execution_metadata(
     execution_time_ms: int,
-    graph_type: str,
     agents_count: int,
     usage_by_model: dict,
     human_handoff: dict | None,
@@ -198,7 +196,6 @@ def _build_execution_metadata(
 
     return agents_pb2.ExecutionMetadata(
         execution_time_ms=execution_time_ms,
-        graph_type=graph_type,
         agents_count=agents_count,
         input_tokens=total_input,
         output_tokens=total_output,
@@ -244,13 +241,6 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
         context: grpc.aio.ServicerContext,
     ) -> agents_pb2.NodeCatalogResponse:
         """Catálogo autodescriptivo de tipos de nodo (ver graphs/pipeline/catalog.py)."""
-        graph_type = request.graph_type or "pipeline"
-        if graph_type != "pipeline":
-            await context.abort(
-                grpc.StatusCode.INVALID_ARGUMENT,
-                f"No hay catálogo para graph_type '{graph_type}' (disponible: pipeline)",
-            )
-
         return agents_pb2.NodeCatalogResponse(catalog_json=json.dumps(get_node_catalog()))
 
     async def Execute(
@@ -265,7 +255,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
             pydantic_req = _proto_to_pydantic_request(request)
             validated = validate_request(pydantic_req)
             ctx = build_context(validated)
-            graph = create_agent_graph(ctx)
+            graph = create_pipeline_agent(ctx)
 
             messages = convert_message_history_to_langchain(validated.message_history)
             messages.append(HumanMessage(content=validated.user_message))
@@ -274,9 +264,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
             # Cargar variables persistidas de la conversación (las popula el Gateway). Las variables
             # efímeras (p.ej. reroute_count) no llegan aquí y el grafo las inicializa cuando las necesita.
             persisted_variables = validated.user_metadata.get("variables", {}) or {}
-            result = graph.invoke(build_initial_state(
-                ctx.graph_config.get("type", ""), messages, persisted_variables,
-            ))
+            result = graph.invoke(initial_state(messages, persisted_variables))
             execution_time_ms = int((time.time() - start_time) * 1000)
 
             output_messages = result.get("messages", [])
@@ -319,7 +307,6 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
 
             metadata = _build_execution_metadata(
                 execution_time_ms=execution_time_ms,
-                graph_type=ctx.graph_config.get("type", ""),
                 agents_count=len(ctx.agents_config),
                 usage_by_model=usage_by_model,
                 human_handoff=human_handoff,
@@ -359,7 +346,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
             pydantic_req = _proto_to_pydantic_request(request)
             validated = validate_request(pydantic_req)
             ctx = build_context(validated, streaming=True)
-            graph = create_agent_graph(ctx)
+            graph = create_pipeline_agent(ctx)
 
             default_model = (ctx.get_agent_config("default") or {}).get("model", "unknown")
             accumulator = UsageAccumulator(default_model)
@@ -371,9 +358,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
             persisted_variables = validated.user_metadata.get("variables", {}) or {}
 
             async for event in graph.astream_events(
-                build_initial_state(
-                    ctx.graph_config.get("type", ""), messages, persisted_variables,
-                ),
+                initial_state(messages, persisted_variables),
                 version="v2",
             ):
                 event_type = event.get("event", "")

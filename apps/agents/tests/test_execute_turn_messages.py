@@ -67,7 +67,7 @@ async def _execute(monkeypatch, new_messages):
             get_agent_config=lambda name: {},
         ),
     )
-    monkeypatch.setattr(grpc_servicer, "create_agent_graph", lambda ctx: FakeGraph(new_messages))
+    monkeypatch.setattr(grpc_servicer, "create_pipeline_agent", lambda ctx: FakeGraph(new_messages))
 
     context = FakeGrpcContext()
     response = await grpc_servicer.AgentsServicer().Execute(

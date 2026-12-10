@@ -1,1 +1,1 @@
-"""Graphs module - LangGraph agent implementations."""
+"""Grafos del motor. Solo existe el pipeline (graphs/pipeline)."""

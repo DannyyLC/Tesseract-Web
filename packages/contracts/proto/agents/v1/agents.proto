@@ -14,8 +14,8 @@ service AgentsService {
 // ── Node catalog ──────────────────────────────────────────────────────────────
 
 message NodeCatalogRequest {
-  // Tipo de grafo (por ahora solo "pipeline"; vacío = todos los disponibles)
-  string graph_type = 1;
+  reserved 1;
+  reserved "graph_type";
 }
 
 message NodeCatalogResponse {
@@ -140,7 +140,8 @@ message AgentExecutionResponse {
 
 message ExecutionMetadata {
   int64                   execution_time_ms       = 1;
-  string                  graph_type              = 2;
+  reserved 2;
+  reserved "graph_type";
   int32                   agents_count            = 3;
   // Totales de la ejecución. input_tokens es la entrada TOTAL (incluye caché leída y escrita);
   // el desglose por precio va en usage_by_model.
