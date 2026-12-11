@@ -115,23 +115,3 @@ bitácora guarda correo, nombre e IP de quien actúa) y en el contrato de encarg
   (`imagenes-test2.jpg`; siempre JPEG por la recodificación); el atributo `download` de `<a>` no
   sirve porque panel y API son orígenes distintos. Mismos permisos que ver la imagen. Si después se
   aceptan archivos, reutilizan el botón de descarga sin visor.
-
-## 12. Editor de prompts del superadmin — la vista salta con cada tecla
-
-Reportado el 2026-12-09 editando un prompt largo (pestaña Agents del editor de workflows, ~34 mil
-caracteres y 369 líneas): con cada tecla, y también al hacer clic, la vista se mueve y se pierde el
-punto donde se escribe. Prioridad alta: hoy editar un prompt largo ahí es casi imposible.
-
-- **Causa probable (la del teclazo):** la autoexpansión de `PromptEditor`
-  (`components/admin/workflows/prompt-editor.tsx`) hace `el.style.height = 'auto'` y luego le pone
-  `scrollHeight` en cada cambio de `value`. Por un instante el textarea mide ~2 renglones, la
-  página se encoge, el navegador recorta el scroll del contenedor y, al volver a crecer, no regresa
-  a donde estaba.
-- **Arreglo:** no colapsar la altura en cada tecla. Opciones: CSS `field-sizing: content` (sin JS;
-  revisar soporte de navegadores), guardar y restaurar el `scrollTop` del contenedor que hace
-  scroll alrededor del cambio de altura, o medir con un clon oculto y solo cambiar la altura cuando
-  de verdad cambie.
-- **El salto al hacer clic** no tiene causa confirmada: reproducirlo después de quitar el colapso
-  (puede ser el mismo efecto o un `scrollIntoView`/foco en `agents-tab.tsx`).
-- Criterio de cierre: en un prompt de 300+ líneas, escribir y hacer clic en medio del texto no
-  mueve la vista.

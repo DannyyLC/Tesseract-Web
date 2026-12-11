@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { twMerge } from 'tailwind-merge';
+import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { usePathname, useRouter } from '@/i18n/routing';
@@ -89,6 +90,9 @@ const NON_DRAFT_TABS: TabId[] = [
 ];
 
 const draftKey = (id: string, version: number) => `wf-draft:${id}:${version}`;
+
+/** Botones de la barra de abajo: más bajos que los del resto del panel, para que la barra ocupe menos. */
+const FOOTER_BTN = 'shrink-0 gap-1.5 whitespace-nowrap rounded-lg px-3 py-1 text-xs';
 
 /**
  * Borra los borradores de versiones anteriores de este workflow. Sin esto, cada
@@ -215,9 +219,14 @@ function WorkflowEditor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workflow, loadedVersion, workflowId]);
 
+  // Lo que se deriva del borrador completo (comparar, revisar, guardarlo en localStorage)
+  // va con una copia diferida: con un prompt de decenas de miles de caracteres, hacerlo en
+  // cada tecla trababa el textarea. React lo recalcula cuando el tecleo le deja tiempo.
+  const deferredDraft = useDeferredValue(draft);
+
   const isDirty = useMemo(
-    () => !!original && !!draft && !isEqualConfig(original, draft),
-    [original, draft],
+    () => !!original && !!deferredDraft && !isEqualConfig(original, deferredDraft),
+    [original, deferredDraft],
   );
 
   // Ajustes, Historial y Probar no tocan `draft`: Ajustes guarda metadata por su cuenta
@@ -228,22 +237,33 @@ function WorkflowEditor() {
   // siempre, en cuanto hay algo pendiente.
   const showConfigFooter = isDirty || !NON_DRAFT_TABS.includes(tab);
 
+  // La barra de abajo es `fixed` y tapa las últimas líneas de la ventana: sin este margen, al
+  // escribir en un prompt largo el navegador dejaba el cursor detrás de ella.
+  useEffect(() => {
+    if (!showConfigFooter) return;
+    const root = document.documentElement;
+    root.style.scrollPaddingBottom = '4rem';
+    return () => {
+      root.style.scrollPaddingBottom = '';
+    };
+  }, [showConfigFooter]);
+
   const changes = useMemo(
-    () => (original && draft ? diffLocal(original, draft) : []),
-    [original, draft],
+    () => (original && deferredDraft ? diffLocal(original, deferredDraft) : []),
+    [original, deferredDraft],
   );
 
   const tLint = useTranslations('Admin.LintConfig');
   const lintIssues = useMemo(
     () =>
-      draft
+      deferredDraft
         ? lintConfig(
-            draft,
+            deferredDraft,
             (workflow?.tenantTools ?? []).map((tool) => tool.id),
             tLint,
           )
         : [],
-    [draft, workflow, tLint],
+    [deferredDraft, workflow, tLint],
   );
   const lintErrors = lintIssues.filter((i) => i.severity === 'error');
 
@@ -255,12 +275,26 @@ function WorkflowEditor() {
   // modal propio — ninguno lo permite desde ~2016 — así que en vez de pelear con
   // eso, se quitó: ya no hace falta, no hay nada que se pierda de verdad.
   useEffect(() => {
-    if (!workflow || !draft) return;
+    if (!workflow || !deferredDraft) return;
     if (loadedVersion === null) return;
     const key = draftKey(workflowId, loadedVersion);
-    if (isDirty) localStorage.setItem(key, JSON.stringify(draft));
+    if (isDirty) localStorage.setItem(key, JSON.stringify(deferredDraft));
     else localStorage.removeItem(key);
-  }, [draft, isDirty, workflow, workflowId, loadedVersion]);
+  }, [deferredDraft, isDirty, workflow, workflowId, loadedVersion]);
+
+  // Alto de la barra superior como `--editor-header-h`: las columnas fijas de las pestañas
+  // (la lista de agentes) se acomodan debajo de ella aunque se parta en dos renglones.
+  const headerObserver = useRef<ResizeObserver | null>(null);
+  const headerRef = useCallback((el: HTMLDivElement | null) => {
+    headerObserver.current?.disconnect();
+    headerObserver.current = null;
+    if (!el) return;
+    const sync = () =>
+      el.parentElement?.style.setProperty('--editor-header-h', `${el.offsetHeight}px`);
+    sync();
+    headerObserver.current = new ResizeObserver(sync);
+    headerObserver.current.observe(el);
+  }, []);
 
   const handleChange = useCallback((next: WorkflowConfig) => {
     setDraft(next);
@@ -350,14 +384,14 @@ function WorkflowEditor() {
   }
 
   return (
-    <div className={`w-full ${showConfigFooter ? 'pb-24' : ''}`}>
+    <div className={`w-full ${showConfigFooter ? 'pb-20' : ''}`}>
       {/*
         Barra propia del editor, pegada al borde del área de contenido: se sangra el
         padding del layout con márgenes negativos y queda fija al hacer scroll, para
         que las pestañas sigan a mano en un documento largo. En móvil arranca bajo el
         header del layout (h-14); en escritorio no hay header, así que va a top-0.
       */}
-      <div className={stickyHeaderClass}>
+      <div ref={headerRef} className={stickyHeaderClass}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pt-4 md:px-6 lg:px-8">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="text-xl font-bold text-text-primary">{workflow.name}</h1>
@@ -475,12 +509,12 @@ function WorkflowEditor() {
         solo confundían.
       */}
       {showConfigFooter && (
-        <div className="bg-surface/80 fixed inset-x-0 bottom-0 z-20 h-16 border-t border-border px-4 backdrop-blur-xl transition-[left] duration-300 md:px-6 lg:left-[var(--admin-sidebar-w)] lg:px-8">
+        <div className="bg-surface/80 fixed inset-x-0 bottom-0 z-20 h-11 border-t border-border px-4 backdrop-blur-xl transition-[left] duration-300 md:px-6 lg:left-[var(--admin-sidebar-w)] lg:px-8">
           {/*
             `flex-nowrap` + `overflow-x-auto` y no `flex-wrap`: con varios botones, en
             cuanto el ancho disponible bajaba un poco (aparece la scrollbar, se achica la
             ventana) la fila pasaba a dos líneas y la barra crecía de alto. Con altura fija
-            (`h-16`) y una sola línea que scrollea horizontal si hace falta, nunca cambia
+            (`h-11`) y una sola línea que scrollea horizontal si hace falta, nunca cambia
             de tamaño.
           */}
           <div className="flex h-full flex-nowrap items-center justify-end gap-2 overflow-x-auto">
@@ -490,37 +524,37 @@ function WorkflowEditor() {
               </span>
             )}
             <button
-              className={`${btnGhost} shrink-0 whitespace-nowrap`}
+              className={twMerge(btnGhost, FOOTER_BTN)}
               onClick={handleValidate}
               disabled={validateConfig.isPending}
             >
               {validateConfig.isPending ? (
-                <Loader2 size={14} className="animate-spin" />
+                <Loader2 size={13} className="animate-spin" />
               ) : (
-                <ListChecks size={14} />
+                <ListChecks size={13} />
               )}
               {t('validate')}
             </button>
             <button
-              className={`${btnGhost} shrink-0 whitespace-nowrap`}
+              className={twMerge(btnGhost, FOOTER_BTN)}
               onClick={() => setChangesOpen(true)}
               disabled={!isDirty}
             >
               {t('viewChanges', { count: changes.length })}
             </button>
             <button
-              className={`${btnDangerGhost} shrink-0 whitespace-nowrap`}
+              className={twMerge(btnDangerGhost, FOOTER_BTN)}
               onClick={() => setDiscardOpen(true)}
               disabled={!isDirty}
             >
-              <Undo2 size={14} /> {t('discard')}
+              <Undo2 size={13} /> {t('discard')}
             </button>
             <button
-              className={`${btnPrimary} shrink-0 whitespace-nowrap`}
+              className={twMerge(btnPrimary, FOOTER_BTN)}
               onClick={() => setSaveOpen(true)}
               disabled={!isDirty}
             >
-              <Save size={14} /> {t('save')}
+              <Save size={13} /> {t('save')}
             </button>
           </div>
         </div>

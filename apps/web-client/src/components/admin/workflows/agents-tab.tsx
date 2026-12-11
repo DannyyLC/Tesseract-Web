@@ -187,8 +187,15 @@ export function AgentsTab({ config, onChange, models, tenantTools }: Props) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-      {/* Lista lateral */}
-      <div className="flex flex-col overflow-hidden rounded-2xl border border-border">
+      {/*
+        Lista lateral. En escritorio queda fija y con scroll propio, para cambiar de agente sin
+        volver arriba desde un prompt largo. `top` es donde ya está al cargar (barra superior,
+        `--editor-header-h`, que mide la página, más su `mb-6`), así que no se mueve al bajar.
+        Un sticky no sale de su contenedor: al final del scroll la grilla termina 7rem antes del
+        borde (`pb-20` de la página + `p-8` del layout). Si la lista fuera más alta que el espacio
+        hasta ahí, la grilla la empujaría hacia arriba, debajo de la barra; de ahí el tope.
+      */}
+      <div className="flex flex-col overflow-hidden rounded-2xl border border-border lg:sticky lg:top-[calc(var(--editor-header-h,7rem)_+_1.5rem)] lg:max-h-[calc(100vh_-_var(--editor-header-h,7rem)_-_9.5rem)] lg:self-start">
         <div className="relative border-b border-border p-2">
           <Search
             size={14}
@@ -202,7 +209,7 @@ export function AgentsTab({ config, onChange, models, tenantTools }: Props) {
           />
         </div>
 
-        <ul className="max-h-[560px] space-y-1 overflow-y-auto p-2">
+        <ul className="max-h-[560px] min-h-0 flex-1 space-y-1 overflow-y-auto p-2 lg:max-h-none">
           {visible.map((key) => (
             <li key={key}>
               <button

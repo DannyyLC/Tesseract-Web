@@ -84,7 +84,8 @@ export function NodesTab({ config, onChange, nodeCatalog, tenantTools }: Props) 
 
   return (
     <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-      <div className="flex flex-col overflow-hidden rounded-2xl border border-border">
+      {/* Fija y con scroll propio en escritorio; el porqué de `top` y del tope, en agents-tab.tsx. */}
+      <div className="flex flex-col overflow-hidden rounded-2xl border border-border lg:sticky lg:top-[calc(var(--editor-header-h,7rem)_+_1.5rem)] lg:max-h-[calc(100vh_-_var(--editor-header-h,7rem)_-_9.5rem)] lg:self-start">
         <div className="relative border-b border-border p-2">
           <Search
             size={14}
@@ -98,7 +99,7 @@ export function NodesTab({ config, onChange, nodeCatalog, tenantTools }: Props) 
           />
         </div>
 
-        <ul className="max-h-[560px] space-y-1 overflow-y-auto p-2">
+        <ul className="max-h-[560px] min-h-0 flex-1 space-y-1 overflow-y-auto p-2 lg:max-h-none">
           {visible.map(({ node, index }) => (
             <li key={node?.id ?? index}>
               <button
