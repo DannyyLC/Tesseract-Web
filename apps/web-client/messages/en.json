@@ -4174,5 +4174,11 @@
     "errorToast": "Could not accept the invitation. Please try again.",
     "processing": "Creating account...",
     "submitButton": "Create my account"
+  },
+  "ImageViewer": {
+    "title": "Image",
+    "close": "Close",
+    "download": "Download",
+    "downloadError": "The image couldn't be downloaded."
   }
 }

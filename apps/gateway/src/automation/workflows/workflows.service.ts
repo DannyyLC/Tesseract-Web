@@ -1947,16 +1947,61 @@ export class WorkflowsService {
       clientStream.destroy(err);
     });
 
+    /** Guarda la respuesta del asistente con las imágenes de catálogo que pidió el agente. */
+    const saveAssistantMessage = async () => {
+      // El stream es del panel: nunca hay botones, pero el bloque `[[opciones: …]]`
+      // tampoco debe quedar crudo en el historial. Las imágenes sí: el panel las muestra.
+      const images = await this.resolveOutboundImages(
+        organizationId,
+        workflow.id,
+        metadataEvent?.outbound_images_json,
+      );
+      const message = await this.conversationsService.addMessage(
+        conversation.id,
+        ChatRole.ASSISTANT,
+        resolveAssistantOutput(assistantMessageBuilder, { interactiveAllowed: false }).content,
+        images.length > 0 ? { images: images as unknown as Prisma.InputJsonArray } : undefined,
+      );
+      return { id: message.id, images };
+    };
+
     rawStream.on('end', () => {
       // Limpiar el heartbeat al finalizar
       clearInterval(keepAliveInterval);
 
-      // Cerrar el stream del cliente inmediatamente para que el front reciba
-      // el fin de la respuesta (reader done). El post-procesamiento (guardado en
-      // DB, cálculo de costos, créditos) continúa en background y no escribe al cliente.
-      clientStream.end();
-
       void (async () => {
+        // Con imágenes, el mensaje se guarda ANTES de cerrar: el panel necesita su id real para
+        // pedirlas (`/conversations/:id/messages/:messageId/images/:i`) y así las pinta en el
+        // mensaje que ya tiene en pantalla, sin volver a pedir la conversación (eso remonta los
+        // mensajes y los re-anima). Solo esos turnos esperan el guardado; los demás cierran ya.
+        let assistantMessageSaved = false;
+        const outboundImages = metadataEvent?.outbound_images_json?.trim();
+        if (assistantMessageBuilder && outboundImages && outboundImages !== '[]') {
+          try {
+            const saved = await saveAssistantMessage();
+            assistantMessageSaved = true;
+            if (saved.images.length > 0) {
+              clientStream.write(
+                `event: images\ndata: ${JSON.stringify({
+                  conversationId: conversation.id,
+                  messageId: saved.id,
+                  images: saved.images.map((image) => ({ caption: image.caption })),
+                })}\n\n`,
+              );
+            }
+          } catch (error) {
+            // Se reintenta abajo como cualquier turno; el panel las verá al recargar.
+            this.logger.error(
+              `Error guardando el mensaje con imágenes de ${execution.id}: ${(error as Error).message}`,
+            );
+          }
+        }
+
+        // Cerrar el stream del cliente para que el front reciba el fin de la respuesta
+        // (reader done). El post-procesamiento (costos, créditos, estadísticas) continúa
+        // en background y no escribe al cliente.
+        clientStream.end();
+
         this.logger.log(`Stream finalizado para ejecución ${execution.id}`);
 
         try {
@@ -2012,24 +2057,9 @@ export class WorkflowsService {
             }
           }
 
-          // 4. Guardar mensaje asistente
-          if (assistantMessageBuilder) {
-            // El stream es del panel: nunca hay botones, pero el bloque `[[opciones: …]]`
-            // tampoco debe quedar crudo en el historial. Las imágenes sí: el panel las muestra.
-            const streamImages = await this.resolveOutboundImages(
-              organizationId,
-              workflow.id,
-              metadataEvent?.outbound_images_json,
-            );
-            await this.conversationsService.addMessage(
-              conversation.id,
-              ChatRole.ASSISTANT,
-              resolveAssistantOutput(assistantMessageBuilder, { interactiveAllowed: false })
-                .content,
-              streamImages.length > 0
-                ? { images: streamImages as unknown as Prisma.InputJsonArray }
-                : undefined,
-            );
+          // 4. Guardar mensaje asistente (si no se guardó ya arriba por traer imágenes)
+          if (assistantMessageBuilder && !assistantMessageSaved) {
+            await saveAssistantMessage();
           }
 
           // 4b. Persistir el estado del workflow (ya filtrado por el servicer vía persist_variables)

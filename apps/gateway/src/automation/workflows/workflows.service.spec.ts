@@ -1474,6 +1474,67 @@ describe('WorkflowsService', () => {
         // El detalle interno se queda en la ejecución, no viaja al cliente.
         expect(output).not.toContain('agents_config');
       });
+
+      describe('imágenes de catálogo en el stream', () => {
+        const resolved = [
+          { datasetId: 'ds-1', recordId: 'r1', fieldKey: 'foto', imageId: 'img-1', caption: 'Foto · Hilux' },
+        ];
+
+        /** Corre un turno de stream y devuelve lo que recibió el cliente y lo que se guardó. */
+        const runStream = async (outboundImagesJson: string) => {
+          (mockConversationsService as any).addMessage = jest.fn().mockResolvedValue({ id: 'msg-1' });
+          const raw = new PassThrough({ objectMode: true });
+          const client = (service as any).handleStreamFilteringAndMonitoring(
+            raw,
+            { id: 'exec1' },
+            { id: 'conv1' },
+            wfMock,
+            orgId,
+          ) as PassThrough;
+
+          let output = '';
+          client.on('data', (chunk: Buffer) => (output += chunk.toString()));
+          const ended = new Promise((resolve) => client.on('end', resolve));
+
+          raw.write({ type: 'token', content: 'Le comparto la foto.' });
+          raw.write({
+            type: 'metadata',
+            metadata: JSON.stringify({ outbound_images_json: outboundImagesJson }),
+          });
+          raw.end();
+          await ended;
+          // Deja correr el post-procesamiento en background (costos, guardado si no fue antes).
+          await new Promise((resolve) => setImmediate(resolve));
+
+          const saves = (mockConversationsService as any).addMessage.mock.calls.filter(
+            (call: unknown[]) => call[1] === 'ASSISTANT',
+          );
+          return { output, saves };
+        };
+
+        it('guarda el mensaje antes de cerrar y avisa al panel con su id real', async () => {
+          mockDatasetImagesService.resolveOutbound.mockResolvedValue(resolved);
+
+          const { output, saves } = await runStream(
+            JSON.stringify([{ dataset_id: 'ds-1', record_id: 'r1', field: 'foto' }]),
+          );
+
+          // Solo la descripción: lo demás (dataset, fila, imagen) no sale del gateway.
+          expect(output).toContain(
+            'event: images\ndata: {"conversationId":"conv1","messageId":"msg-1","images":[{"caption":"Foto · Hilux"}]}\n\n',
+          );
+          // Una sola vez: el post-procesamiento no lo vuelve a guardar.
+          expect(saves).toHaveLength(1);
+          expect(saves[0][3]).toEqual({ images: resolved });
+        });
+
+        it('sin imágenes no manda el evento', async () => {
+          const { output, saves } = await runStream('[]');
+
+          expect(output).not.toContain('event: images');
+          expect(saves).toHaveLength(1);
+        });
+      });
     });
   });
 
