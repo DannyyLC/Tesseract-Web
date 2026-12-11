@@ -287,7 +287,9 @@ function describeParamProblem(
     case 'value-not-allowed':
       return (
         `${model} does not accept ${problem.param}="${String(params[problem.param])}". ` +
-        `Allowed values: ${problem.allowed.join(', ')}`
+        (problem.allowed.length > 0
+          ? `Allowed values: ${problem.allowed.join(', ')}`
+          : `The model catalog lists no values for ${problem.param}: define them in LLM models.`)
       );
   }
 }

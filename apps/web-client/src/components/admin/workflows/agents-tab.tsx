@@ -357,33 +357,21 @@ export function AgentsTab({ config, onChange, models, tenantTools }: Props) {
                       <label className={labelClass} htmlFor={`model-param-${param}`}>
                         {param}
                       </label>
-                      {values.length > 0 ? (
-                        <select
-                          id={`model-param-${param}`}
-                          className={inputClass}
-                          value={values.includes(text) ? text : ''}
-                          onChange={(e) =>
-                            onChange(setModelParam(config, selected, param, e.target.value))
-                          }
-                        >
-                          <option value="">{t('modelParamUnset')}</option>
-                          {values.map((v) => (
-                            <option key={v} value={v}>
-                              {v}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          id={`model-param-${param}`}
-                          className={inputClass}
-                          value={text}
-                          placeholder={t('modelParamUnset')}
-                          onChange={(e) =>
-                            onChange(setModelParam(config, selected, param, e.target.value.trim()))
-                          }
-                        />
-                      )}
+                      <select
+                        id={`model-param-${param}`}
+                        className={inputClass}
+                        value={values.includes(text) ? text : ''}
+                        onChange={(e) =>
+                          onChange(setModelParam(config, selected, param, e.target.value))
+                        }
+                      >
+                        <option value="">{t('modelParamUnset')}</option>
+                        {values.map((v) => (
+                          <option key={v} value={v}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   );
                 })}

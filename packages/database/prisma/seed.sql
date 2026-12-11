@@ -18,7 +18,7 @@ ON CONFLICT ("name") DO UPDATE SET "isActive" = true, "updatedAt" = now();
 -- Modelos LLM
 
 INSERT INTO "llm_models" ("id", "provider", "modelName", "tier", "llmCategoryId", "inputPricePer1m", "outputPricePer1m", "supportsPromptCache", "cacheReadPricePer1m", "cacheWritePricePer1m", "contextWindow", "recommendedMaxTokens", "maxOutputTokens", "supportsTemperature", "allowedParams", "effectiveFrom", "effectiveTo", "isActive", "currency", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), 'openai', 'gpt-6-luna', 'BASIC', (SELECT "id" FROM "llm_model_categories" WHERE "name" = 'chat'), 0.1, 0.5, false, NULL, NULL, 1050000, 128000, 128000, true, '{"reasoning_effort":[]}'::jsonb, TIMESTAMP '2026-01-01 00:00:00.000', NULL, true, 'USD', now(), now())
+VALUES (gen_random_uuid(), 'openai', 'gpt-6-luna', 'BASIC', (SELECT "id" FROM "llm_model_categories" WHERE "name" = 'chat'), 0.1, 0.5, false, NULL, NULL, 1050000, 128000, 128000, true, '{"reasoning_effort":["none","low","medium","high","xhigh","max"]}'::jsonb, TIMESTAMP '2026-01-01 00:00:00.000', NULL, true, 'USD', now(), now())
 ON CONFLICT ("provider", "modelName", "effectiveFrom") DO UPDATE SET
   "tier" = EXCLUDED."tier",
   "llmCategoryId" = EXCLUDED."llmCategoryId",
@@ -58,7 +58,7 @@ ON CONFLICT ("provider", "modelName", "effectiveFrom") DO UPDATE SET
   "updatedAt" = now();
 
 INSERT INTO "llm_models" ("id", "provider", "modelName", "tier", "llmCategoryId", "inputPricePer1m", "outputPricePer1m", "supportsPromptCache", "cacheReadPricePer1m", "cacheWritePricePer1m", "contextWindow", "recommendedMaxTokens", "maxOutputTokens", "supportsTemperature", "allowedParams", "effectiveFrom", "effectiveTo", "isActive", "currency", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), 'openai', 'gpt-5.4-mini', 'BASIC', (SELECT "id" FROM "llm_model_categories" WHERE "name" = 'chat'), 0.75, 4.5, false, NULL, NULL, 400000, 128000, 128000, true, '{"reasoning_effort":[]}'::jsonb, TIMESTAMP '2026-01-01 00:00:00.000', NULL, true, 'USD', now(), now())
+VALUES (gen_random_uuid(), 'openai', 'gpt-5.4-mini', 'BASIC', (SELECT "id" FROM "llm_model_categories" WHERE "name" = 'chat'), 0.75, 4.5, false, NULL, NULL, 400000, 128000, 128000, true, '{"reasoning_effort":["none","low","medium","high","xhigh"]}'::jsonb, TIMESTAMP '2026-01-01 00:00:00.000', NULL, true, 'USD', now(), now())
 ON CONFLICT ("provider", "modelName", "effectiveFrom") DO UPDATE SET
   "tier" = EXCLUDED."tier",
   "llmCategoryId" = EXCLUDED."llmCategoryId",
@@ -78,7 +78,7 @@ ON CONFLICT ("provider", "modelName", "effectiveFrom") DO UPDATE SET
   "updatedAt" = now();
 
 INSERT INTO "llm_models" ("id", "provider", "modelName", "tier", "llmCategoryId", "inputPricePer1m", "outputPricePer1m", "supportsPromptCache", "cacheReadPricePer1m", "cacheWritePricePer1m", "contextWindow", "recommendedMaxTokens", "maxOutputTokens", "supportsTemperature", "allowedParams", "effectiveFrom", "effectiveTo", "isActive", "currency", "createdAt", "updatedAt")
-VALUES (gen_random_uuid(), 'openai', 'gpt-5.6-luna', 'STANDARD', (SELECT "id" FROM "llm_model_categories" WHERE "name" = 'chat'), 0.2, 1.2, false, NULL, NULL, 1050000, 128000, 128000, true, '{"reasoning_effort":[]}'::jsonb, TIMESTAMP '2026-01-01 00:00:00.000', NULL, true, 'USD', now(), now())
+VALUES (gen_random_uuid(), 'openai', 'gpt-5.6-luna', 'STANDARD', (SELECT "id" FROM "llm_model_categories" WHERE "name" = 'chat'), 0.2, 1.2, false, NULL, NULL, 1050000, 128000, 128000, true, '{"reasoning_effort":["none","low","medium","high","xhigh","max"]}'::jsonb, TIMESTAMP '2026-01-01 00:00:00.000', NULL, true, 'USD', now(), now())
 ON CONFLICT ("provider", "modelName", "effectiveFrom") DO UPDATE SET
   "tier" = EXCLUDED."tier",
   "llmCategoryId" = EXCLUDED."llmCategoryId",

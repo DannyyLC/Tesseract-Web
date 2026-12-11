@@ -38,8 +38,8 @@ const models: EditorContext['models'] = [
     tier: 'BASIC',
     supportsTemperature: true,
     supportsPromptCache: false,
-    allowedParams: { reasoning_effort: [] },
-    params: [{ name: 'reasoning_effort', type: 'string', values: [] }],
+    allowedParams: { reasoning_effort: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] },
+    params: [{ name: 'reasoning_effort', type: 'string', values: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] }],
   },
 ];
 
@@ -74,12 +74,22 @@ describe('incompatibleFields', () => {
     ]);
   });
 
-  it('con lista vacía acepta cualquier valor y no toca lo válido', () => {
+  it('acepta un valor de su lista y no toca lo válido', () => {
     const agent = { temperature: 1, model_params: { reasoning_effort: 'none' } };
     expect(incompatibleFields(agent, caps('gpt-6-luna'))).toEqual({
       temperature: false,
       params: [],
     });
+  });
+});
+
+describe('incompatibleFields con una fila sin valores', () => {
+  it('no acepta ningún valor para un parámetro sin lista', () => {
+    const stale = { ...caps('gpt-6-luna'), allowedParams: { reasoning_effort: [] } };
+    stale.params = [{ name: 'reasoning_effort', type: 'string', values: [] }];
+    expect(incompatibleFields({ model_params: { reasoning_effort: 'turbo' } }, stale).params).toEqual([
+      'reasoning_effort',
+    ]);
   });
 });
 

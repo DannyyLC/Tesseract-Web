@@ -51,6 +51,8 @@ export interface LlmModelCatalogFields {
  * - `allowedParams` solo puede habilitar parámetros que el contrato del proveedor declara
  *   (`PROVIDER_PARAMS`): uno que el conector no sabe mandar nunca llegaría al proveedor. Una
  *   capacidad nueva se agrega primero al contrato, en código.
+ * - Cada parámetro de `allowedParams` lista al menos un valor: sin lista, el editor no tendría
+ *   qué ofrecer y el validador no podría rechazar un valor inventado.
  */
 export function llmModelCatalogProblems(fields: LlmModelCatalogFields): string[] {
   const problems: string[] = [];
@@ -91,6 +93,16 @@ export function llmModelCatalogProblems(fields: LlmModelCatalogFields): string[]
           `Parámetros disponibles: ${Array.from(known).join(', ') || 'ninguno'}.`,
       );
     }
+  }
+
+  const withoutValues = Object.entries(fields.allowedParams)
+    .filter(([, values]) => values.length === 0)
+    .map(([name]) => name);
+  if (withoutValues.length > 0) {
+    problems.push(
+      `allowedParams: ${withoutValues.join(', ')} no tiene valores. Lista los que acepta el ` +
+        'modelo, p. ej. reasoning_effort: none, low, medium, high.',
+    );
   }
 
   return problems;

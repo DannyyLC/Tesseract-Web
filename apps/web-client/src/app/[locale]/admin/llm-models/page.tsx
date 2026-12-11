@@ -59,7 +59,7 @@ function fmtPrice(v: string) {
 /** `allowedParams` → texto editable: una línea `parametro: valor1, valor2` por parámetro. */
 function formatAllowedParams(params: Record<string, string[]> | undefined): string {
   return Object.entries(params ?? {})
-    .map(([name, values]) => (values.length ? `${name}: ${values.join(', ')}` : `${name}:`))
+    .map(([name, values]) => `${name}: ${values.join(', ')}`)
     .join('\n');
 }
 
@@ -67,7 +67,7 @@ const PARAM_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 
 /**
  * Texto del formulario → `allowedParams`. Misma forma que valida el gateway
- * (`IsAllowedParams`): nombres en snake_case y valores sin vacíos. Devuelve la línea
+ * (`IsAllowedParams`): nombres en snake_case y al menos un valor. Devuelve la línea
  * (1-based) del primer error para señalarla en el formulario.
  */
 function parseAllowedParams(
@@ -89,6 +89,7 @@ function parseAllowedParams(
             .split(',')
             .map((v) => v.trim())
             .filter(Boolean);
+    if (values.length === 0) return { ok: false, line: i + 1 };
     value[name] = values;
   }
   return { ok: true, value };

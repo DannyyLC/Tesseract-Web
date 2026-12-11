@@ -95,7 +95,7 @@ export const llmModels: LlmModelSeed[] = [
     contextWindow: 1050000,
     recommendedMaxTokens: 128000,
     maxOutputTokens: 128000,
-    allowedParams: { reasoning_effort: [] },
+    allowedParams: { reasoning_effort: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] },
   },
   {
     provider: 'openai',
@@ -120,7 +120,7 @@ export const llmModels: LlmModelSeed[] = [
     contextWindow: 400000,
     recommendedMaxTokens: 128000,
     maxOutputTokens: 128000,
-    allowedParams: { reasoning_effort: [] },
+    allowedParams: { reasoning_effort: ['none', 'low', 'medium', 'high', 'xhigh'] },
   },
   {
     provider: 'openai',
@@ -132,7 +132,7 @@ export const llmModels: LlmModelSeed[] = [
     contextWindow: 1050000,
     recommendedMaxTokens: 128000,
     maxOutputTokens: 128000,
-    allowedParams: { reasoning_effort: [] },
+    allowedParams: { reasoning_effort: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] },
   },
   {
     provider: 'anthropic',

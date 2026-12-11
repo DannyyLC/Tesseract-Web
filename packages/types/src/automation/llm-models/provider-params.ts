@@ -8,8 +8,8 @@ import type { LlmProvider } from './llm-models';
  * coincidan). Una capacidad nueva de un proveedor se agrega aquí y en el proto.
  *
  * El contrato dice qué EXISTE; el catálogo (`llm_models`) dice qué acepta cada modelo:
- * - `string`: el modelo lo habilita en `allowedParams`, con su lista de valores (vacía =
- *   cualquiera).
+ * - `string`: el modelo lo habilita en `allowedParams`, con la lista de valores que acepta
+ *   (al menos uno: todos los parámetros `string` del contrato son de opciones fijas).
  * - `boolean` con `requires: 'promptCache'`: lo habilita `supportsPromptCache`.
  */
 
@@ -42,7 +42,7 @@ export interface ModelParamCapabilities {
   supportsPromptCache: boolean;
 }
 
-/** Un parámetro que el modelo acepta. `values` solo aplica a `string` (vacía = cualquiera). */
+/** Un parámetro que el modelo acepta. `values` solo aplica a `string`: los únicos valores válidos. */
 export interface AcceptedModelParam {
   name: string;
   type: ProviderParamType;
@@ -96,11 +96,7 @@ export function modelParamProblems(
       problems.push({ param, reason: 'not-accepted', accepted: Array.from(accepted.keys()) });
     } else if (typeof value !== spec.type) {
       problems.push({ param, reason: 'wrong-type', expected: spec.type });
-    } else if (
-      spec.type === 'string' &&
-      spec.values.length > 0 &&
-      !spec.values.includes(value as string)
-    ) {
+    } else if (spec.type === 'string' && !spec.values.includes(value as string)) {
       problems.push({ param, reason: 'value-not-allowed', allowed: spec.values });
     }
   }

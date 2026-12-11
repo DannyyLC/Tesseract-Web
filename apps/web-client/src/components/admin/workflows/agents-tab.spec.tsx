@@ -57,8 +57,8 @@ const models: EditorContext['models'] = [
     tier: 'BASIC',
     supportsTemperature: true,
     supportsPromptCache: false,
-    allowedParams: { reasoning_effort: [] },
-    params: [{ name: 'reasoning_effort', type: 'string', values: [] }],
+    allowedParams: { reasoning_effort: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] },
+    params: [{ name: 'reasoning_effort', type: 'string', values: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] }],
   },
   {
     id: '4',
@@ -130,12 +130,12 @@ describe('AgentsTab — capacidades del modelo', () => {
     expect(latest.agents?.ventas?.model_params).toEqual({ reasoning_effort: 'high' });
   });
 
-  it('con lista vacía ofrece un campo de texto libre', () => {
+  it('ofrece solo los valores que el modelo declara', () => {
     render(<Harness agent={{ model: 'gpt-6-luna', model_params: { reasoning_effort: 'none' } }} />);
 
-    const input = screen.getByLabelText('reasoning_effort');
-    expect(input.tagName).toBe('INPUT');
-    expect(input).toHaveValue('none');
+    const select = screen.getByLabelText('reasoning_effort');
+    expect(select.tagName).toBe('SELECT');
+    expect(select).toHaveValue('none');
   });
 
   it('al cambiar a un modelo que no los acepta quita temperature y model_params y lo avisa', async () => {

@@ -16,7 +16,7 @@ describe('WorkflowConfigValidator — capacidades del modelo', () => {
       provider: 'openai',
       effectiveTo: null,
       supportsTemperature: true,
-      allowedParams: { reasoning_effort: [] },
+      allowedParams: { reasoning_effort: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] },
     },
     {
       modelName: 'gpt-6-luna',
@@ -110,12 +110,23 @@ describe('WorkflowConfigValidator — capacidades del modelo', () => {
     ]);
   });
 
-  it('lista vacía en allowedParams acepta cualquier valor', async () => {
-    const result = await build().collect(
-      config({ default: { model: 'gpt-5.6-luna', model_params: { reasoning_effort: 'xhigh' } } }),
+  it('un parámetro sin valores en el catálogo no acepta ninguno', async () => {
+    // Filas guardadas antes de exigir valores: el editor no puede aceptar uno inventado.
+    const result = await build([
+      {
+        modelName: 'gpt-5.6-luna',
+        provider: 'openai',
+        effectiveTo: null,
+        supportsTemperature: true,
+        allowedParams: { reasoning_effort: [] },
+      },
+    ]).collect(
+      config({ default: { model: 'gpt-5.6-luna', model_params: { reasoning_effort: 'turbo' } } }),
     );
 
-    expect(result.valid).toBe(true);
+    expect(result.errors).toEqual([
+      expect.stringContaining('The model catalog lists no values for reasoning_effort'),
+    ]);
   });
 
   it('valida cada fallback con los parámetros del agente', async () => {

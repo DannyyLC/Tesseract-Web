@@ -91,6 +91,9 @@ const NON_DRAFT_TABS: TabId[] = [
 
 const draftKey = (id: string, version: number) => `wf-draft:${id}:${version}`;
 
+/** Código con el que el gateway rechaza guardar un config que no pasa la validación. */
+const INVALID_CONFIG_ERROR = 'WORKFLOW_2003';
+
 /** Botones de la barra de abajo: más bajos que los del resto del panel, para que la barra ocupe menos. */
 const FOOTER_BTN = 'shrink-0 gap-1.5 whitespace-nowrap rounded-lg px-3 py-1 text-xs';
 
@@ -363,6 +366,13 @@ function WorkflowEditor() {
           const status = error.response?.status;
           if (status === 409) {
             toast.error(t('conflictError'), { duration: 10000 });
+            return;
+          }
+          // El guardado solo dice "config inválido"; el detalle lo da "Validar", que lo pinta
+          // en su panel. Se cierra el diálogo para que el panel quede a la vista.
+          if (error.errorCode === INVALID_CONFIG_ERROR) {
+            setSaveOpen(false);
+            handleValidate();
             return;
           }
           toast.error(getApiErrorMessage(e));

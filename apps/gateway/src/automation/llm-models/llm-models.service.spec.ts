@@ -139,12 +139,22 @@ describe('LlmModelsService', () => {
             ...createDto,
             provider: 'anthropic',
             modelName: 'claude-haiku-5-5',
-            allowedParams: { reasoning_effort: [] },
+            allowedParams: { reasoning_effort: ['low'] },
           }),
         ).rejects.toThrow(BadRequestException);
         await expect(
           service.create({ ...createDto, allowedParams: { reasoning_effort: ['none', 'low'] } }),
         ).resolves.toEqual({ id: 'model-1' });
+      });
+
+      it('rechaza un parámetro sin valores', async () => {
+        const error: unknown = await service
+          .create({ ...createDto, allowedParams: { reasoning_effort: [] } })
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect(JSON.stringify((error as BadRequestException).getResponse())).toContain(
+          'reasoning_effort no tiene valores',
+        );
       });
 
       it('rechaza un tope de salida mayor que la ventana de contexto', async () => {
