@@ -121,3 +121,89 @@ describe('RecordsGrid — fila expandible', () => {
     expect(onCreate).toHaveBeenCalledWith({ nombre: 'Tres', descripcion: '', precio: '' });
   });
 });
+
+jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+
+describe('RecordsGrid — imagen en el formulario de la fila', () => {
+  const imageFields: DatasetField[] = [
+    { key: 'nombre', label: 'Nombre', type: 'text', order: 0 },
+    { key: 'foto', label: 'Foto', type: 'image', order: 1 },
+  ];
+  const photo = new File(['x'], 'foto.jpg', { type: 'image/jpeg' });
+
+  beforeAll(() => {
+    // jsdom no implementa las URL de blob que usa la vista previa.
+    URL.createObjectURL = jest.fn(() => 'blob:preview');
+    URL.revokeObjectURL = jest.fn();
+  });
+
+  function renderWithMedia(setImage: jest.Mock) {
+    const media = {
+      imageUrl: jest.fn(() => 'http://api/img'),
+      setImage,
+      removeImage: jest.fn().mockResolvedValue(undefined),
+    };
+    const onCreate = jest.fn().mockResolvedValue({ id: 'nuevo', data: {} });
+    const onImagesChanged = jest.fn();
+    render(
+      <RecordsGrid
+        fields={imageFields}
+        records={[]}
+        onCreate={onCreate}
+        onUpdate={jest.fn()}
+        media={media as never}
+        onImagesChanged={onImagesChanged}
+      />,
+    );
+    return { media, onCreate, onImagesChanged };
+  }
+
+  const pickPhoto = async (user: ReturnType<typeof userEvent.setup>) => {
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, photo);
+  };
+
+  it('al crear la fila deja elegir la foto y la sube con el id de la fila nueva', async () => {
+    const user = userEvent.setup();
+    const setImage = jest.fn().mockResolvedValue(undefined);
+    const { onCreate, onImagesChanged } = renderWithMedia(setImage);
+
+    await user.click(screen.getByRole('button', { name: /addRow/ }));
+    await pickPhoto(user);
+
+    // Elegirla no sube nada: espera a «Guardar», como los demás campos.
+    expect(setImage).not.toHaveBeenCalled();
+    expect(screen.getByText('imagePendingHint')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'save' }));
+
+    expect(onCreate).toHaveBeenCalled();
+    expect(setImage).toHaveBeenCalledWith('nuevo', 'foto', photo);
+    expect(onImagesChanged).toHaveBeenCalled();
+  });
+
+  it('si la foto falla, la fila ya quedó creada y se dice así', async () => {
+    const user = userEvent.setup();
+    const setImage = jest.fn().mockRejectedValue(new Error('red'));
+    const { onCreate } = renderWithMedia(setImage);
+
+    await user.click(screen.getByRole('button', { name: /addRow/ }));
+    await pickPhoto(user);
+    await user.click(screen.getByRole('button', { name: 'save' }));
+
+    expect(onCreate).toHaveBeenCalled();
+    expect(screen.getByText('imageFailedAfterSave')).toBeInTheDocument();
+  });
+
+  it('cancelar descarta la foto elegida sin subirla', async () => {
+    const user = userEvent.setup();
+    const setImage = jest.fn();
+    renderWithMedia(setImage);
+
+    await user.click(screen.getByRole('button', { name: /addRow/ }));
+    await pickPhoto(user);
+    await user.click(screen.getByRole('button', { name: 'cancel' }));
+
+    expect(setImage).not.toHaveBeenCalled();
+  });
+});

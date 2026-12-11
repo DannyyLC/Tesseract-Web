@@ -2206,7 +2206,14 @@
     "imageTooLarge": "The image is larger than 10 MB.",
     "imageUploadError": "The image could not be uploaded",
     "imageRemoveError": "The image could not be removed",
-    "imageAfterCreate": "Save the row to add an image to it."
+    "imageSaved": "Image saved",
+    "imageRemoved": "Image removed",
+    "imageUploading": "Uploading…",
+    "imageRemoving": "Removing…",
+    "imageUndo": "Undo",
+    "imagePendingHint": "Saved when you click \"Save\".",
+    "imageFailedAfterSave": "The row was saved, but the image couldn't be uploaded. Try again from the row.",
+    "columnTypeLabel": "Column type"
   },
   "MessengerChannelEdit": {
     "title": "Edit Messenger channel",

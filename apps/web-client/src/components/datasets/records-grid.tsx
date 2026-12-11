@@ -2,11 +2,19 @@
 
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowDown, ArrowUp, ChevronDown, Plus, Sigma } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Loader2, Plus, Sigma } from 'lucide-react';
+import { toast } from 'sonner';
 import { DatasetField, DatasetRecordDto } from '@tesseract/types';
 import { Checkbox } from '@/components/ui/checkbox';
+import { InfiniteSelect } from '@/components/ui/infinite-select';
 import type { DatasetMediaApi } from '@/lib/api/endpoints/automation/datasets/dataset-media-api';
-import { ImageField, ImageThumb } from './dataset-image-cell';
+import {
+  ImageField,
+  ImageThumb,
+  StagedImageField,
+  imageIdOf,
+  type ImageChange,
+} from './dataset-image-cell';
 import { ColumnFilter } from './column-filter';
 import { RecordsSelection } from './use-record-selection';
 import { isFilterable, RecordFiltersState } from './use-record-filters';
@@ -56,7 +64,8 @@ interface RecordsGridProps {
   filterState?: RecordFiltersState;
   /** Hay búsqueda o filtros activos: cambia el mensaje de tabla vacía. */
   filtered?: boolean;
-  onCreate: (data: Record<string, unknown>) => Promise<void>;
+  /** Devuelve la fila creada: con su id se suben las imágenes elegidas en el formulario. */
+  onCreate: (data: Record<string, unknown>) => Promise<DatasetRecordDto | null | void>;
   onUpdate: (recordId: string, data: Record<string, unknown>) => Promise<void>;
   /** Para mostrar y cambiar las imágenes. Sin él, las columnas de imagen se ven vacías. */
   media?: DatasetMediaApi;
@@ -144,7 +153,9 @@ export function RecordsGrid({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<RowDraft>({});
   const [creating, setCreating] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<'row' | 'images' | null>(null);
+  /** Imágenes elegidas o quitadas en el formulario; se aplican al guardar. */
+  const [imageChanges, setImageChanges] = useState<Record<string, ImageChange>>({});
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -156,6 +167,7 @@ export function RecordsGrid({
     setEditingId(record.id);
     setExpandedId(record.id);
     setDraft(toDraft(fields, record));
+    setImageChanges({});
     setError(null);
   };
 
@@ -164,33 +176,67 @@ export function RecordsGrid({
     setExpandedId(null);
     setCreating(true);
     setDraft(toDraft(fields));
+    setImageChanges({});
     setError(null);
   };
 
   const cancel = () => {
     setEditingId(null);
     setCreating(false);
+    setImageChanges({});
     setError(null);
   };
 
   const save = async () => {
-    setSaving(true);
+    setSaving('row');
     setError(null);
 
+    let recordId: string | null = editingId;
     try {
       if (creating) {
-        await onCreate(draft);
+        const created = await onCreate(draft);
+        recordId = created?.id ?? null;
       } else if (editingId) {
         await onUpdate(editingId, draft);
       }
-      cancel();
     } catch (caught) {
       // El backend valida contra el schema (un número mal escrito, una opción que no existe) y
       // ese mensaje es más útil que uno genérico: dice exactamente qué celda está mal.
       setError(caught instanceof Error ? caught.message : t('saveError'));
-    } finally {
-      setSaving(false);
+      setSaving(null);
+      return;
     }
+
+    // La fila ya quedó guardada. Las imágenes van después porque necesitan su id; si alguna
+    // falla, se dice así y se deja la fila abierta, donde el botón de subir sirve para reintentar.
+    const changes = Object.entries(imageChanges);
+    if (changes.length > 0 && media) {
+      setSaving('images');
+      let failed = !recordId;
+      if (recordId) {
+        for (const [fieldKey, change] of changes) {
+          try {
+            if (change) await media.setImage(recordId, fieldKey, change);
+            else await media.removeImage(recordId, fieldKey);
+          } catch {
+            failed = true;
+          }
+        }
+      }
+      onImagesChanged?.();
+      setSaving(null);
+      cancel();
+      if (failed) {
+        if (recordId) setExpandedId(recordId);
+        setError(t('imageFailedAfterSave'));
+        return;
+      }
+      toast.success(t(changes.some(([, change]) => change) ? 'imageSaved' : 'imageRemoved'));
+      return;
+    }
+
+    setSaving(null);
+    cancel();
   };
 
   const renderEditor = (field: DatasetField, record?: DatasetRecordDto) => {
@@ -213,35 +259,40 @@ export function RecordsGrid({
       );
     }
 
+    // Dentro del formulario la imagen espera a «Guardar», como los demás campos.
     if (field.type === 'image') {
-      return record && media ? (
-        <ImageField
-          record={record}
+      if (!media) return <span className="block px-2 py-1 text-text-tertiary">—</span>;
+      const imageId = record ? imageIdOf(record, field) : null;
+      return (
+        <StagedImageField
           field={field}
-          media={media}
-          canEdit
-          onChanged={() => onImagesChanged?.()}
+          currentSrc={record && imageId ? media.imageUrl(record.id, field.key, imageId) : null}
+          change={imageChanges[field.key]}
+          onChange={(next) =>
+            setImageChanges((current) => {
+              const copy = { ...current };
+              if (next === undefined) delete copy[field.key];
+              else copy[field.key] = next;
+              return copy;
+            })
+          }
         />
-      ) : (
-        <span className="block px-2 py-1 text-xs text-text-tertiary">{t('imageAfterCreate')}</span>
       );
     }
 
     if (field.type === 'select') {
       return (
-        <select
+        <InfiniteSelect
           value={value}
-          onChange={(event) => onChange(event.target.value)}
-          aria-label={field.label}
-          className={className}
-        >
-          <option value="">—</option>
-          {(field.options ?? []).map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
+          onChange={onChange}
+          ariaLabel={field.label}
+          placeholder="—"
+          options={[
+            { value: '', label: '—' },
+            ...(field.options ?? []).map((option) => ({ value: option, label: option })),
+          ]}
+          triggerClassName="flex w-full items-center justify-between rounded-lg border border-border bg-surface px-2 py-1 text-sm text-text-primary outline-none transition-colors focus:bg-surface-secondary"
+        />
       );
     }
 
@@ -275,16 +326,18 @@ export function RecordsGrid({
     <div className="flex justify-end gap-2">
       <button
         onClick={cancel}
-        className="rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-[var(--surface-tint)]"
+        disabled={saving !== null}
+        className="rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-[var(--surface-tint)] disabled:opacity-50"
       >
         {t('cancel')}
       </button>
       <button
         onClick={save}
-        disabled={saving}
-        className="rounded-xl bg-accent px-4 py-2 text-sm font-medium text-text-inverse disabled:opacity-50"
+        disabled={saving !== null}
+        className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-text-inverse disabled:opacity-50"
       >
-        {t('save')}
+        {saving && <Loader2 size={14} className="animate-spin" />}
+        {saving === 'images' ? t('imageUploading') : t('save')}
       </button>
     </div>
   );

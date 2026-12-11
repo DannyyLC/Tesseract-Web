@@ -2206,7 +2206,14 @@
     "imageTooLarge": "La imagen pesa más de 10 MB.",
     "imageUploadError": "No se pudo subir la imagen",
     "imageRemoveError": "No se pudo quitar la imagen",
-    "imageAfterCreate": "Guarda la fila para poder agregarle una imagen."
+    "imageSaved": "Imagen guardada",
+    "imageRemoved": "Imagen quitada",
+    "imageUploading": "Subiendo…",
+    "imageRemoving": "Quitando…",
+    "imageUndo": "Deshacer",
+    "imagePendingHint": "Se guarda al darle «Guardar».",
+    "imageFailedAfterSave": "La fila se guardó, pero la imagen no se pudo subir. Vuelve a intentarlo desde la fila.",
+    "columnTypeLabel": "Tipo de columna"
   },
   "MessengerChannelEdit": {
     "title": "Editar canal de Messenger",
