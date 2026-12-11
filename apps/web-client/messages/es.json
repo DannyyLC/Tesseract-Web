@@ -626,7 +626,7 @@
     "metaDescription": "Cómo Tesseract, la plataforma de automatización con IA de Fractal, recopila, usa, protege y comparte la información, incluidos los datos de usuario de Google.",
     "heading": "Política de Privacidad",
     "description": "Cómo Tesseract, la plataforma de automatización con inteligencia artificial de Fractal, recopila, usa, protege y comparte tu información, incluidos los datos que obtiene de Google cuando conectas tu cuenta.",
-    "lastUpdated": "Última actualización: 11 de noviembre de 2026",
+    "lastUpdated": "Última actualización: 10 de diciembre de 2026",
     "who": {
       "id": "quienes-somos",
       "label": "Quiénes somos",
@@ -651,7 +651,7 @@
       "row5Label": "Datos de Google",
       "row5Value": "Solo si conectas una cuenta de Google. Se describen en detalle en la sección <bold>Datos de usuario de Google</bold>.",
       "row6Label": "Datos técnicos",
-      "row6Value": "Dirección IP, registros de acceso y de errores, usados para seguridad y diagnóstico."
+      "row6Value": "Dirección IP, registros de acceso y de errores, y la bitácora de seguridad de las acciones realizadas en la plataforma, usados para seguridad y diagnóstico."
     },
     "use": {
       "id": "uso",
@@ -761,7 +761,8 @@
       "bullet1": "Conservamos los datos mientras la cuenta de la organización esté activa.",
       "bullet2": "Tras una cancelación, los datos se conservan según lo descrito en nuestras <policies>Políticas</policies>, para que la organización pueda reactivar su cuenta sin perder información.",
       "bullet3": "La organización puede solicitar la eliminación anticipada de sus datos escribiendo a <mail>support@fractalops.com.mx</mail>.",
-      "bullet4": "Las copias de respaldo se eliminan en su ciclo normal de rotación."
+      "bullet4": "Las copias de respaldo se eliminan en su ciclo normal de rotación.",
+      "bullet5": "La bitácora de seguridad registra quién realiza cada acción en la plataforma (correo, nombre, rol, dirección IP, navegador y fecha). Se conserva <bold>cinco años</bold>, aun si se elimina la cuenta, con el único propósito de determinar posibles responsabilidades, que es el plazo de prescripción aplicable. Al cumplirse, se elimina automáticamente."
     },
     "rights": {
       "id": "derechos",
@@ -909,7 +910,7 @@
     "s2Status2Label": "Plan Free o suscripción cancelada",
     "s2Status2Desc": "Acceso de lectura. El Cliente puede ver sus datos, historial y configuración, pero no ejecutar workflows. El saldo de créditos se conserva y vuelve a estar disponible al contratar o reactivar un plan de pago.",
     "s2Status3Label": "Eliminación de datos",
-    "s2Status3Desc": "Los datos se conservan por un período prolongado. Fractal notificará al Cliente con suficiente anticipación antes de proceder con cualquier eliminación definitiva.",
+    "s2Status3Desc": "Los datos se conservan por un período prolongado. Fractal notificará al Cliente con suficiente anticipación antes de proceder con cualquier eliminación definitiva. La bitácora de seguridad es la excepción: se conserva cinco años en todos los casos y después se elimina automáticamente, como se describe en el Aviso de Privacidad.",
     "s2SubTitle": "Reactivación",
     "s2SubText": "El Cliente puede contratar o reactivar un plan de pago en cualquier momento. Sus datos, workflows, historial y saldo de créditos acumulado se conservan íntegramente y vuelven a estar disponibles de inmediato.",
     "s3Id": "soporte",

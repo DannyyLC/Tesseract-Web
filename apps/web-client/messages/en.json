@@ -626,7 +626,7 @@
     "metaDescription": "How Tesseract, Fractal's AI automation platform, collects, uses, protects and shares information, including Google user data.",
     "heading": "Privacy Policy",
     "description": "How Tesseract, Fractal's AI-powered automation platform, collects, uses, protects and shares your information, including the data it obtains from Google when you connect your account.",
-    "lastUpdated": "Last updated: November 11, 2026",
+    "lastUpdated": "Last updated: December 10, 2026",
     "who": {
       "id": "who-we-are",
       "label": "Who we are",
@@ -651,7 +651,7 @@
       "row5Label": "Google data",
       "row5Value": "Only if you connect a Google account. Described in detail in the <bold>Google user data</bold> section.",
       "row6Label": "Technical data",
-      "row6Value": "IP address, access and error logs, used for security and troubleshooting."
+      "row6Value": "IP address, access and error logs, and the security log of actions performed on the platform, used for security and troubleshooting."
     },
     "use": {
       "id": "use",
@@ -761,7 +761,8 @@
       "bullet1": "We keep data while the organization's account is active.",
       "bullet2": "After a cancellation, data is kept as described in our <policies>Policies</policies>, so the organization can reactivate its account without losing information.",
       "bullet3": "The organization can request early deletion of its data by writing to <mail>support@fractalops.com.mx</mail>.",
-      "bullet4": "Backups are deleted in their normal rotation cycle."
+      "bullet4": "Backups are deleted in their normal rotation cycle.",
+      "bullet5": "The security log records who performs each action on the platform (email, name, role, IP address, browser and date). It is kept for <bold>five years</bold>, even if the account is deleted, solely to determine possible liabilities, which is the applicable limitation period. After that it is deleted automatically."
     },
     "rights": {
       "id": "rights",
@@ -909,7 +910,7 @@
     "s2Status2Label": "Free Plan or cancelled subscription",
     "s2Status2Desc": "Read access. The Client can view their data, history, and settings, but cannot run workflows. The credit balance is preserved and becomes available again upon subscribing or reactivating a paid plan.",
     "s2Status3Label": "Data deletion",
-    "s2Status3Desc": "Data is retained for an extended period. Fractal will notify the Client with sufficient advance notice before proceeding with any permanent deletion.",
+    "s2Status3Desc": "Data is retained for an extended period. Fractal will notify the Client with sufficient advance notice before proceeding with any permanent deletion. The security log is the exception: it is kept for five years in every case and then deleted automatically, as described in the Privacy Notice.",
     "s2SubTitle": "Reactivation",
     "s2SubText": "The Client can subscribe or reactivate a paid plan at any time. Their data, workflows, history, and accumulated credit balance are fully preserved and become available again immediately.",
     "s3Id": "support",

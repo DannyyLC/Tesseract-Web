@@ -42,10 +42,13 @@ para futuras iteraciones.
       no de la LFPDPPP. La transferencia internacional de datos (almacenamiento en Google Cloud
       us-central) debe apoyarse en bases validas bajo la LFPDPPP (consentimiento, necesidad
       contractual, art. 36/37).
-- [ ] **Periodos de retencion concretos** (hoy "periodo prolongado", sin plazo).
+- [ ] **Periodos de retencion concretos** (hoy "periodo prolongado", sin plazo). Ya tiene plazo
+      la bitacora de seguridad: 5 anos (prescripcion de sanciones, LFPA art. 79), publicado en
+      el aviso y en Politicas; falta el resto de los datos. Validar con un abogado.
 - [ ] **Politica de cookies / tracking**.
 - [ ] **Obligacion de notificacion de brechas de seguridad**.
-- [ ] **Referenciar un DPA / contrato de encargo** entre Fractal y el Cliente.
+- [ ] **Referenciar un DPA / contrato de encargo** entre Fractal y el Cliente. Debe incluir
+      que la bitacora de seguridad (correo, nombre, IP) se conserva 5 anos.
 
 ---
 
