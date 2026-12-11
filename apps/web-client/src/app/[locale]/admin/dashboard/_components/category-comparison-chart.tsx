@@ -44,7 +44,7 @@ export function CategoryComparisonChart({ rows }: Props) {
   }));
 
   return (
-    <div className="rounded-2xl border border-border bg-surface">
+    <div className="rounded-2xl border border-border bg-dashboard-background">
       <h3 className="border-b border-border p-5 text-lg font-semibold text-text-primary">
         {t('title')}
       </h3>

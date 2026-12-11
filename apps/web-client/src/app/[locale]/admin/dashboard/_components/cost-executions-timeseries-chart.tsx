@@ -30,7 +30,7 @@ export function CostExecutionsTimeseriesChart({ points }: Props) {
   const hasData = points.some((point) => point.executions > 0);
 
   return (
-    <div className="rounded-2xl border border-border bg-surface">
+    <div className="rounded-2xl border border-border bg-dashboard-background">
       <h3 className="border-b border-border p-5 text-lg font-semibold text-text-primary">
         {t('title')}
       </h3>
