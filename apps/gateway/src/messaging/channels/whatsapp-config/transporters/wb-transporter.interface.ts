@@ -35,6 +35,11 @@ export interface WBTemplateVariables {
   body?: string[];
   header?: string[];
   buttons?: string[];
+  /**
+   * Plantillas con header `IMAGE`: la imagen, como enlace que Meta pueda descargar al entregar el
+   * mensaje. Va en lugar de `header` (un header de imagen no lleva texto).
+   */
+  headerImage?: { link: string };
 }
 
 export interface WBTemplate {

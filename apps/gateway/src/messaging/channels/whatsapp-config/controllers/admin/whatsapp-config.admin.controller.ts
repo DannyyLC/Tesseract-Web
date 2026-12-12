@@ -6,10 +6,15 @@ import {
   Get,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
+  Put,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import { Request, Response } from 'express';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { ApiResponse, ApiResponseBuilder, UserRole } from '@tesseract/types';
 import { JwtAuthGuard } from '@/identity/auth/guards/jwt-auth.guard';
@@ -19,11 +24,14 @@ import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { WhatsappConfigService } from '../../whatsapp-config.service';
 import { WhatsappTemplateImportService } from '../../templates/whatsapp-template-import.service';
 import { WhatsappTemplateAuthoringService } from '../../templates/whatsapp-template-authoring.service';
+import { TemplateHeaderImageService } from '../../templates/template-header-image.service';
+import { sendStoredImage, uploadedImageOf } from '@/automation/datasets/core/image-response';
 import { toPublicConfig } from '../../whatsapp-config.presenter';
 import {
   CreateAdminConfigDto,
   CreateRemoteTemplateDto,
   CreateTemplateDto,
+  SetTemplateHeaderImageDto,
   toTemplateDraft,
   UpdateTemplateDto,
   UpdateAdminWhatsappConfigDto,
@@ -49,6 +57,7 @@ export class WhatsappConfigAdminController {
     private readonly workflowsService: WorkflowsService,
     private readonly templateImportService: WhatsappTemplateImportService,
     private readonly templateAuthoringService: WhatsappTemplateAuthoringService,
+    private readonly templateHeaderImages: TemplateHeaderImageService,
   ) {}
 
   /** Valida que un workflowId, si viene, sea de esta misma organización. */
@@ -284,6 +293,36 @@ export class WhatsappConfigAdminController {
   }
 
   /**
+   * Sube la imagen del header de una plantilla, como cuerpo binario (`application/octet-stream`).
+   * Solo la guarda: se usa al crear o editar la plantilla (`headerImageId`) o al asignársela a una
+   * ya existente. Se valida por sus bytes y se vuelve a generar como JPEG.
+   */
+  @Put(':configId/templates/header-image')
+  @ApiOperation({ summary: 'Subir la imagen del header de una plantilla' })
+  async uploadTemplateHeaderImage(
+    @Param('id') organizationId: string,
+    @Param('configId') configId: string,
+    @Req() req: Request,
+  ): Promise<ApiResponse> {
+    await this.getOwnedConfigOrThrow(organizationId, configId);
+    const imageId = await this.templateHeaderImages.store(configId, uploadedImageOf(req));
+    return new ApiResponseBuilder().setData({ imageId }).build();
+  }
+
+  /** La imagen de un header, para verla en el panel. */
+  @Get(':configId/templates/header-image/:imageId')
+  @ApiOperation({ summary: 'Ver la imagen del header de una plantilla' })
+  async getTemplateHeaderImage(
+    @Param('id') organizationId: string,
+    @Param('configId') configId: string,
+    @Param('imageId', ParseUUIDPipe) imageId: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    await this.getOwnedConfigOrThrow(organizationId, configId);
+    sendStoredImage(res, this.templateHeaderImages.stream(configId, imageId));
+  }
+
+  /**
    * Consulta en la WABA el estado de las plantillas ya guardadas. Solo lee del proveedor y
    * actualiza estados; no crea ni desactiva nada, así que no se audita.
    */
@@ -325,6 +364,23 @@ export class WhatsappConfigAdminController {
   ): Promise<ApiResponse> {
     await this.assertTemplateBelongsToOrg(organizationId, templateId);
     const template = await this.templateAuthoringService.edit(templateId, toTemplateDraft(dto));
+    return new ApiResponseBuilder().setData(template).build();
+  }
+
+  /**
+   * Asigna la imagen que se envía por defecto en una plantilla con header de imagen. No pasa por
+   * Meta. Ruta más específica que `templates/:templateId`, con el mismo verbo: va antes.
+   */
+  @Patch('templates/:templateId/header-image')
+  @Audit('update', 'organizations/whatsapp/templates', { resourceIdParam: 'templateId' })
+  @ApiOperation({ summary: 'Asignar la imagen por defecto del header de una plantilla' })
+  async setTemplateHeaderImage(
+    @Param('id') organizationId: string,
+    @Param('templateId') templateId: string,
+    @Body() dto: SetTemplateHeaderImageDto,
+  ): Promise<ApiResponse> {
+    await this.assertTemplateBelongsToOrg(organizationId, templateId);
+    const template = await this.templateAuthoringService.setHeaderImage(templateId, dto.imageId);
     return new ApiResponseBuilder().setData(template).build();
   }
 

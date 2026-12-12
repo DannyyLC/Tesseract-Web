@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, Braces, ExternalLink, Loader2, Phone, Plus, Reply, Send, X } from 'lucide-react';
+import { ArrowLeft, Braces, ExternalLink, Image as ImageIcon, Loader2, Phone, Plus, Reply, Send, Type, X } from 'lucide-react';
 import {
   type WhatsAppTemplate,
   draftFromTemplate,
@@ -11,12 +11,15 @@ import {
   TEMPLATE_DRAFT_LIMITS,
   type TemplateDraftButton,
   type TemplateDraftCategory,
+  type TemplateDraftHeaderFormat,
   type TemplateDraftVariable,
   type WhatsAppTemplateDraft,
   renumberTemplatePlaceholders,
   validateTemplateDraft,
 } from '@tesseract/types';
 import { InfiniteSelect } from '@/components/ui/infinite-select';
+import RootApi from '@/lib/api/endpoints/root-api';
+import { WhatsappTemplateHeaderImagePicker } from './whatsapp-template-header-image-picker';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useAdminWhatsappTemplateMutations } from '@/hooks/messaging/use-admin-whatsapp-config';
 import { useApiErrorMessage } from '@/hooks/shared/use-api-error-message';
@@ -37,6 +40,8 @@ interface Props {
   configId: string;
   /** "Meta" o "YCloud": a dónde se manda a revisión. */
   sourceLabel: string;
+  /** `WhatsAppConfig.provider`. El header con imagen solo se ofrece en YCloud. */
+  provider: string;
   /**
    * Con una plantilla, edita en vez de crear: precarga lo guardado, no deja cambiar nombre, idioma
    * ni categoría, y al enviar la manda de nuevo a revisión. Solo para las que
@@ -89,6 +94,7 @@ export function WhatsappTemplateCreateForm({
   organizationId,
   configId,
   sourceLabel,
+  provider,
   editing,
   onDone,
   onCancel,
@@ -183,6 +189,13 @@ export function WhatsappTemplateCreateForm({
     else createRemoteTemplate.mutate(draft, options);
   };
 
+  const headerFormat: TemplateDraftHeaderFormat = draft.headerFormat ?? 'TEXT';
+  const headerImageUrl = draft.headerImageId
+    ? RootApi.getInstance()
+        .getWhatsappConfigAdminApi()
+        .templateHeaderImageUrl(organizationId, configId, draft.headerImageId)
+    : null;
+
   const languageOptions = TEMPLATE_DRAFT_LANGUAGES.map((code) => ({
     value: code,
     label: `${t(`languages.${code}`)} (${code})`,
@@ -268,14 +281,41 @@ export function WhatsappTemplateCreateForm({
             </Field>
           </div>
 
-          <Field label={t('headerLabel')} hint={t('headerHint')} error={fieldError('header')}>
-            <input
-              className={inputClass}
-              value={draft.header ?? ''}
-              maxLength={TEMPLATE_DRAFT_LIMITS.header}
-              onChange={(e) => update({ header: e.target.value })}
-            />
-          </Field>
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className={`${labelClass} mb-0`}>{t('headerLabel')}</label>
+              {/* Solo YCloud recibe la imagen de ejemplo como enlace; Meta directo pide otro flujo. */}
+              {provider === 'ycloud' && (
+                <SegmentedControl<TemplateDraftHeaderFormat>
+                  value={headerFormat}
+                  onChange={(format) => update({ headerFormat: format })}
+                  options={[
+                    { value: 'TEXT', label: t('headerFormats.TEXT'), icon: Type },
+                    { value: 'IMAGE', label: t('headerFormats.IMAGE'), icon: ImageIcon },
+                  ]}
+                />
+              )}
+            </div>
+            {headerFormat === 'IMAGE' ? (
+              <Field error={fieldError('headerImageId')}>
+                <WhatsappTemplateHeaderImagePicker
+                  organizationId={organizationId}
+                  configId={configId}
+                  imageId={draft.headerImageId}
+                  onUploaded={(headerImageId) => update({ headerImageId })}
+                />
+              </Field>
+            ) : (
+              <Field hint={t('headerHint')} error={fieldError('header')}>
+                <input
+                  className={inputClass}
+                  value={draft.header ?? ''}
+                  maxLength={TEMPLATE_DRAFT_LIMITS.header}
+                  onChange={(e) => update({ header: e.target.value })}
+                />
+              </Field>
+            )}
+          </div>
 
           <div>
             <div className="mb-1 flex items-center justify-between gap-2">
@@ -415,7 +455,11 @@ export function WhatsappTemplateCreateForm({
 
         <div className="md:sticky md:top-0 md:self-start">
           <p className={labelClass}>{t('previewTitle')}</p>
-          <TemplatePreview draft={draft} emptyBody={t('previewEmpty')} />
+          <TemplatePreview
+            draft={draft}
+            headerImageUrl={headerFormat === 'IMAGE' ? headerImageUrl : null}
+            emptyBody={t('previewEmpty')}
+          />
           <p className="mt-2 text-[11px] text-text-tertiary">{t('previewHint')}</p>
         </div>
       </div>
@@ -482,7 +526,15 @@ function AddButton({ icon: Icon, label, onClick }: { icon: typeof Plus; label: s
 }
 
 /** Cómo la verá el contacto, con los ejemplos en lugar de `{{n}}`. */
-function TemplatePreview({ draft, emptyBody }: { draft: WhatsAppTemplateDraft; emptyBody: string }) {
+function TemplatePreview({
+  draft,
+  headerImageUrl,
+  emptyBody,
+}: {
+  draft: WhatsAppTemplateDraft;
+  headerImageUrl: string | null;
+  emptyBody: string;
+}) {
   const body = draft.body.replace(/\{\{\s*(\d+)\s*\}\}/g, (match, n: string) => {
     const example = draft.variables[Number(n) - 1]?.example.trim();
     return example || match;
@@ -493,7 +545,18 @@ function TemplatePreview({ draft, emptyBody }: { draft: WhatsAppTemplateDraft; e
   return (
     <div className="rounded-2xl bg-[var(--surface-tint)] p-3">
       <div className="rounded-xl rounded-tl-sm border border-border bg-surface px-3 py-2 shadow-sm">
-        {draft.header?.trim() && (
+        {draft.headerFormat === 'IMAGE' ? (
+          <div className="-mx-2 -mt-1 mb-2 aspect-[1.91/1] overflow-hidden rounded-lg bg-[var(--surface-tint)]">
+            {headerImageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- imagen privada servida por el gateway
+              <img src={headerImageUrl} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center text-text-tertiary">
+                <ImageIcon size={20} />
+              </div>
+            )}
+          </div>
+        ) : draft.header?.trim() && (
           <p className="mb-1 text-sm font-semibold text-text-primary">{draft.header.trim()}</p>
         )}
         <p className="whitespace-pre-wrap break-words text-sm text-text-primary">

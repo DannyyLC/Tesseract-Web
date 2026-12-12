@@ -33,6 +33,7 @@ import {
 } from '@tesseract/types';
 import { isToastHandled } from '@/lib/api/api-error';
 import { WhatsappTemplateCreateForm } from './whatsapp-template-create-form';
+import { WhatsappTemplateHeaderImagePicker } from './whatsapp-template-header-image-picker';
 import {
   STATUS_GROUP_CLASS,
   TemplateReviewDetails,
@@ -104,7 +105,7 @@ export function WhatsappTemplatesAdminModal({
     organizationId,
     isOpen ? configId : null,
   );
-  const { createTemplate, updateTemplate, deleteTemplate, importTemplates, refreshStatuses } =
+  const { createTemplate, updateTemplate, deleteTemplate, importTemplates, refreshStatuses, setHeaderImage } =
     useAdminWhatsappTemplateMutations(organizationId, configId);
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -244,6 +245,7 @@ export function WhatsappTemplatesAdminModal({
           organizationId={organizationId}
           configId={configId}
           sourceLabel={sourceLabel}
+          provider={provider}
           editing={remoteForm === 'new' ? undefined : remoteForm}
           onCancel={() => setRemoteForm(null)}
           onDone={() => {
@@ -401,6 +403,28 @@ export function WhatsappTemplatesAdminModal({
                     <p className="truncate text-[11px] text-[var(--danger-text-adaptive)]">
                       {t(`unsupported.${template.unsupportedReason}`)}
                     </p>
+                  )}
+                  {/* La imagen por defecto se cambia aquí sin pasar por Meta: Meta aprueba el
+                      formato, no una imagen fija. Sin ella, el agente no ve la plantilla. */}
+                  {template.headerFormat === 'IMAGE' && !template.unsupportedReason && (
+                    <div className="mt-1.5 space-y-1">
+                      {!template.headerImageId && (
+                        <p className="text-[11px] text-[var(--warning-text-adaptive)]">
+                          {t('headerImageMissing')}
+                        </p>
+                      )}
+                      <WhatsappTemplateHeaderImagePicker
+                        compact
+                        organizationId={organizationId}
+                        configId={configId}
+                        imageId={template.headerImageId}
+                        busy={setHeaderImage.isPending && setHeaderImage.variables?.id === template.id}
+                        onUploaded={async (imageId) => {
+                          await setHeaderImage.mutateAsync({ id: template.id, imageId });
+                          toast.success(t('headerImageSaved'));
+                        }}
+                      />
+                    </div>
                   )}
                   <TemplateReviewDetails template={template} now={now} />
                   {template.syncedAt && (

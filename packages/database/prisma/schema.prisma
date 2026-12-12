@@ -1862,6 +1862,13 @@ model WhatsAppTemplate {
   submittedAt       DateTime?
   /// Cuándo cambió `status` por última vez. Solo se mueve si el estado cambió de verdad.
   statusUpdatedAt   DateTime?
+  /// Formato del header según Meta (`TEXT`, `IMAGE`…). NULL = sin header o una plantilla de antes
+  /// de esta columna; para el envío ambos son "sin imagen".
+  headerFormat      String?
+  /// Imagen que se manda en el header de una plantilla `IMAGE` cuando el envío no trae otra. Vive en
+  /// `DATASET_MEDIA_BUCKET` como `whatsapp-templates/{whatsAppConfigId}/{headerImageId}.jpg`. Sin
+  /// ella, una plantilla `IMAGE` solo sale si el envío trae su propia imagen.
+  headerImageId     String?
 
   whatsAppConfigId String
   whatsAppConfig   WhatsAppConfig @relation(fields: [whatsAppConfigId], references: [id], onDelete: Cascade)

@@ -2889,7 +2889,7 @@
       "importedFieldsHint": "Importada desde la WABA: nombre, idioma y texto vienen de Meta y se actualizan al volver a importar.",
       "namedVariablesHint": "Plantilla con variables por nombre: los nombres son los de Meta y viajan así al enviar.",
       "unsupported": {
-        "header_media": "header con imagen, video o documento",
+        "header_media": "header con video, documento o ubicación",
         "header_variables": "header con variables",
         "button_variables": "botón con variable",
         "button_type": "tipo de botón no soportado",
@@ -3013,7 +3013,9 @@
           "quick_replies_not_grouped": "Las respuestas rápidas van juntas, antes que los enlaces y el teléfono.",
           "button_text_invalid": "Texto de 1 a 25 caracteres, sin variables.",
           "button_url_invalid": "Enlace completo con https://, sin variables.",
-          "button_phone_invalid": "Teléfono con lada internacional, por ejemplo +525512345678."
+          "button_phone_invalid": "Teléfono con lada internacional, por ejemplo +525512345678.",
+          "header_format_invalid": "Formato de encabezado no válido.",
+          "header_image_required": "Sube la imagen del encabezado."
         },
         "editTitle": "Editar en {source}",
         "editSubmit": "Enviar edición a revisión de {source}",
@@ -3022,9 +3024,24 @@
         "editApprovedWarning": "Está aprobada: Meta permite editarla una vez al día y hasta 10 veces en 30 días. La edición vuelve a revisión; mientras tanto se sigue enviando la versión aprobada.",
         "editNote": "La edición reemplaza todo el contenido y vuelve a mandarla a revisión.",
         "lockedHint": "El nombre y el idioma no se pueden cambiar.",
-        "categoryLockedHint": "La categoría no se puede cambiar al editar. Para otra categoría, crea una plantilla nueva."
+        "categoryLockedHint": "La categoría no se puede cambiar al editar. Para otra categoría, crea una plantilla nueva.",
+        "headerFormats": {
+          "TEXT": "Texto",
+          "IMAGE": "Imagen"
+        }
       },
-      "editRemoteTitle": "Editar en {source} y mandar a revisión"
+      "editRemoteTitle": "Editar en {source} y mandar a revisión",
+      "HeaderImage": {
+        "upload": "Subir imagen",
+        "replace": "Cambiar imagen",
+        "hint": "JPG, PNG o WebP. Se manda como JPEG; Meta la usa como ejemplo al revisar y es la que se envía si el envío no trae otra.",
+        "previewAlt": "Imagen del encabezado",
+        "invalidType": "El archivo no es una imagen JPG, PNG o WebP.",
+        "tooLarge": "La imagen pesa más de 10 MB.",
+        "uploadError": "No se pudo subir la imagen."
+      },
+      "headerImageMissing": "Sin imagen asignada: el agente no la verá hasta que le subas una.",
+      "headerImageSaved": "Imagen guardada. Los siguientes envíos la usarán."
     },
     "OrganizationDetail": {
       "loading": "Cargando organización",

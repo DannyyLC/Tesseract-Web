@@ -57,7 +57,7 @@ describe('draftFromTemplate', () => {
   });
 
   it('lo que el formulario no sabe armar devuelve null', () => {
-    expect(draftFromTemplate(template({ components: [{ type: 'HEADER', format: 'IMAGE' }, { type: 'BODY', text: 'x' }] }))).toBeNull();
+    expect(draftFromTemplate(template({ components: [{ type: 'HEADER', format: 'DOCUMENT' }, { type: 'BODY', text: 'x' }] }))).toBeNull();
     expect(draftFromTemplate(template({ components: [{ type: 'BODY', text: 'x' }, { type: 'CAROUSEL' }] }))).toBeNull();
     expect(
       draftFromTemplate(
@@ -82,5 +82,34 @@ describe('templateEditBlockReason', () => {
     expect(templateEditBlockReason(template({ externalId: null }), 'meta')).toBe('no_external_id');
     // YCloud edita por nombre + idioma: no necesita el id.
     expect(templateEditBlockReason(template({ externalId: null }), 'ycloud')).toBeNull();
+  });
+});
+
+describe('header de imagen', () => {
+  const image = (overrides: Partial<EditableTemplateFields> = {}) =>
+    template({
+      components: [
+        { type: 'HEADER', format: 'IMAGE', example: { header_handle: ['https://scontent.example/x'] } },
+        { type: 'BODY', text: 'Hola {{1}}, su cita es el {{2}}.', example: { body_text: [['Ana', 'lunes']] } },
+      ],
+      ...overrides,
+    });
+
+  it('rearma el borrador con la imagen guardada, no con el ejemplo de Meta', () => {
+    expect(draftFromTemplate(image({ headerImageId: 'img-1' }))).toMatchObject({
+      headerFormat: 'IMAGE',
+      headerImageId: 'img-1',
+    });
+    expect(draftFromTemplate(image())).toMatchObject({ headerFormat: 'IMAGE', headerImageId: undefined });
+  });
+
+  it('solo se edita por YCloud', () => {
+    expect(templateEditBlockReason(image(), 'ycloud')).toBeNull();
+    expect(templateEditBlockReason(image(), 'meta')).toBe('unsupported');
+  });
+
+  it('un header de video no cabe en el formulario', () => {
+    const video = template({ components: [{ type: 'HEADER', format: 'VIDEO' }, { type: 'BODY', text: 'Hola' }] });
+    expect(draftFromTemplate(video)).toBeNull();
   });
 });

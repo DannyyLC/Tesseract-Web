@@ -1,5 +1,7 @@
 import { unwrapData } from '@/lib/api/unwrap-data';
 import ApiRequestManager from '@/lib/api/api-request-manager';
+
+const API_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3000/api';
 import type {
   ApiResponse,
   WhatsAppConfig,
@@ -172,6 +174,37 @@ class WhatsappConfigAdminApi {
     const result = await this.apiRequestManager.patch<ApiResponse<WhatsAppTemplate>>(
       `${this.base(organizationId)}/templates/${templateId}/remote`,
       draft,
+    );
+    return unwrapData(result);
+  }
+
+  /**
+   * Sube la imagen del header de una plantilla (cuerpo binario, como las de los catálogos). Solo la
+   * guarda: su id va en el borrador (`headerImageId`) o se asigna con `setTemplateHeaderImage`.
+   */
+  async uploadTemplateHeaderImage(organizationId: string, configId: string, file: Blob): Promise<string> {
+    const result = await this.apiRequestManager.put<ApiResponse<{ imageId: string }>>(
+      `${this.base(organizationId)}/${configId}/templates/header-image`,
+      file,
+      { headers: { 'Content-Type': 'application/octet-stream' }, timeout: 120_000 },
+    );
+    return unwrapData(result).imageId;
+  }
+
+  /** URL de una imagen de header, para un `<img>`. La cookie de sesión viaja sola. */
+  templateHeaderImageUrl(organizationId: string, configId: string, imageId: string): string {
+    return `${API_URL}${this.base(organizationId)}/${configId}/templates/header-image/${imageId}`;
+  }
+
+  /** La imagen que se envía por defecto en una plantilla con header de imagen. No pasa por Meta. */
+  async setTemplateHeaderImage(
+    organizationId: string,
+    templateId: string,
+    imageId: string,
+  ): Promise<WhatsAppTemplate> {
+    const result = await this.apiRequestManager.patch<ApiResponse<WhatsAppTemplate>>(
+      `${this.base(organizationId)}/templates/${templateId}/header-image`,
+      { imageId },
     );
     return unwrapData(result);
   }

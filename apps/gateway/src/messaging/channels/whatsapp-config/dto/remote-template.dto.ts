@@ -5,15 +5,18 @@ import {
   IsIn,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import {
   TEMPLATE_DRAFT_CATEGORIES,
+  TEMPLATE_DRAFT_HEADER_FORMATS,
   TEMPLATE_DRAFT_LIMITS,
   TemplateDraftButton,
   TemplateDraftCategory,
+  TemplateDraftHeaderFormat,
   WhatsAppTemplateDraft,
 } from '@tesseract/types';
 
@@ -69,9 +72,18 @@ export class CreateRemoteTemplateDto {
   displayName?: string;
 
   @IsOptional()
+  @IsIn(TEMPLATE_DRAFT_HEADER_FORMATS)
+  headerFormat?: TemplateDraftHeaderFormat;
+
+  @IsOptional()
   @IsString()
   @MaxLength(200)
   header?: string;
+
+  /** La imagen subida con `PUT …/templates/header-image`. Solo con `headerFormat` `IMAGE`. */
+  @IsOptional()
+  @IsUUID()
+  headerImageId?: string;
 
   @IsString()
   @MaxLength(TEMPLATE_DRAFT_LIMITS.body * 2)
@@ -110,10 +122,18 @@ export function toTemplateDraft(dto: CreateRemoteTemplateDto): WhatsAppTemplateD
     language: dto.language,
     category: dto.category,
     displayName: dto.displayName,
+    headerFormat: dto.headerFormat,
     header: dto.header,
+    headerImageId: dto.headerImageId,
     body: dto.body,
     footer: dto.footer,
     variables: dto.variables.map(({ name, example }) => ({ name, example })),
     buttons,
   };
+}
+
+/** La imagen por defecto del header de una plantilla `IMAGE` (ya subida). */
+export class SetTemplateHeaderImageDto {
+  @IsUUID()
+  imageId: string;
 }

@@ -2889,7 +2889,7 @@
       "importedFieldsHint": "Imported from the WABA: name, language and text come from Meta and are refreshed on the next import.",
       "namedVariablesHint": "Template with named variables: the names come from Meta and are sent as-is.",
       "unsupported": {
-        "header_media": "header with image, video or document",
+        "header_media": "header with video, document or location",
         "header_variables": "header with variables",
         "button_variables": "button with a variable",
         "button_type": "unsupported button type",
@@ -3013,7 +3013,9 @@
           "quick_replies_not_grouped": "Quick replies go together, before links and the phone button.",
           "button_text_invalid": "1 to 25 characters, no variables.",
           "button_url_invalid": "Full link starting with https://, no variables.",
-          "button_phone_invalid": "Phone with country code, e.g. +525512345678."
+          "button_phone_invalid": "Phone with country code, e.g. +525512345678.",
+          "header_format_invalid": "Invalid header format.",
+          "header_image_required": "Upload the header image."
         },
         "editTitle": "Edit on {source}",
         "editSubmit": "Submit edit for {source} review",
@@ -3022,9 +3024,24 @@
         "editApprovedWarning": "It's approved: Meta allows editing it once a day and up to 10 times in 30 days. The edit goes back to review; meanwhile the approved version keeps being sent.",
         "editNote": "Editing replaces all the content and sends it back to review.",
         "lockedHint": "The name and language can't be changed.",
-        "categoryLockedHint": "The category can't be changed when editing. For another category, create a new template."
+        "categoryLockedHint": "The category can't be changed when editing. For another category, create a new template.",
+        "headerFormats": {
+          "TEXT": "Text",
+          "IMAGE": "Image"
+        }
       },
-      "editRemoteTitle": "Edit on {source} and send to review"
+      "editRemoteTitle": "Edit on {source} and send to review",
+      "HeaderImage": {
+        "upload": "Upload image",
+        "replace": "Change image",
+        "hint": "JPG, PNG or WebP. Sent as JPEG; Meta uses it as the sample during review, and it is what gets sent when a send has no image of its own.",
+        "previewAlt": "Header image",
+        "invalidType": "The file is not a JPG, PNG or WebP image.",
+        "tooLarge": "The image is larger than 10 MB.",
+        "uploadError": "The image could not be uploaded."
+      },
+      "headerImageMissing": "No image assigned: the agent won’t see it until you upload one.",
+      "headerImageSaved": "Image saved. Upcoming sends will use it."
     },
     "OrganizationDetail": {
       "loading": "Loading organization",

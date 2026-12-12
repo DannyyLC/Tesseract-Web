@@ -175,3 +175,35 @@ describe('buildTemplateDraftComponents', () => {
     expect(components).toEqual([{ type: 'BODY', text: 'Gracias por su visita.' }]);
   });
 });
+
+describe('header de imagen', () => {
+  it('exige la imagen subida y no revisa el texto del header', () => {
+    expect(codes(draft({ headerFormat: 'IMAGE' }))).toEqual(['header_image_required']);
+    expect(
+      codes(draft({ headerFormat: 'IMAGE', headerImageId: 'img-1', header: 'x'.repeat(200) })),
+    ).toEqual([]);
+  });
+
+  it('rechaza un formato que no se sabe crear', () => {
+    expect(codes(draft({ headerFormat: 'VIDEO' as never }))).toEqual(['header_format_invalid']);
+  });
+
+  it('arma el header con el enlace del ejemplo', () => {
+    const components = buildTemplateDraftComponents(
+      draft({ headerFormat: 'IMAGE', headerImageId: 'img-1', header: 'ignorado' }),
+      'https://signed/sample.jpg',
+    );
+    expect(components[0]).toEqual({
+      type: 'HEADER',
+      format: 'IMAGE',
+      example: { header_url: ['https://signed/sample.jpg'] },
+    });
+    expect(components).toHaveLength(2);
+  });
+
+  it('sin enlace no arma la plantilla: Meta revisaría otra cosa', () => {
+    expect(() => buildTemplateDraftComponents(draft({ headerFormat: 'IMAGE', headerImageId: 'img-1' }))).toThrow(
+      'sample image',
+    );
+  });
+});

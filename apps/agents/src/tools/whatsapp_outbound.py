@@ -24,7 +24,10 @@ CONFIG injected by Gateway via buildAgentPayload (apps/gateway .../workflows.ser
             "<template_uuid>": {
                 "name": "recordatorio_cita",
                 "language": "es_MX",
-                "variables": { "body": ["nombre_paciente", "fecha_cita"], ... }
+                "variables": { "body": ["nombre_paciente", "fecha_cita"], ... },
+                # Solo plantillas con imagen en el header: la imagen guardada, firmada.
+                "header_format": "IMAGE",
+                "header_image_url": "https://storage.googleapis.com/...",
             }
         }
     }
@@ -56,7 +59,9 @@ class WhatsAppMessageItem(BaseModel):
         description=(
             'Variables por componente en orden posicional. '
             'Claves: "body", "header", "buttons". Valores: lista ordenada de strings. '
-            'Ejemplo: {"body": ["Juan", "mañana a las 10 AM"]}'
+            'Ejemplo: {"body": ["Juan", "mañana a las 10 AM"]}. '
+            'Solo plantillas con imagen en el header: "header_image" (URL https pública) '
+            'cambia la imagen de este mensaje; sin ella se usa la de la plantilla.'
         ),
     )
 
@@ -69,22 +74,44 @@ class BulkWhatsAppInput(BaseModel):
 
 # ─── HTTP helpers ─────────────────────────────────────────────────────────────
 
+def _header_image_link(tpl: dict, variables: dict) -> str | None:
+    """La imagen del header de una plantilla IMAGE: la que mandó el agente en
+    `header_image` (si es una URL https) o la guardada de la plantilla. None si la
+    plantilla no lleva imagen: ahí `header_image` se ignora, Meta rechazaría el mensaje."""
+    if tpl.get("header_format") != "IMAGE":
+        return None
+    override = variables.get("header_image")
+    if isinstance(override, str) and override.startswith("https://"):
+        return override
+    return tpl.get("header_image_url")
+
+
 def _build_template_components(
-    variables: dict, body_param_names: list[str] | None = None
+    variables: dict,
+    body_param_names: list[str] | None = None,
+    header_image_link: str | None = None,
 ) -> list[dict]:
     """Común a ambos proveedores: YCloud replica el formato de componentes de la
     Cloud API de Meta.
 
     body_param_names: solo plantillas NAMED ({{nombre}}). El nombre de cada valor del
     cuerpo, en el mismo orden; Meta exige `parameter_name` en cada parámetro de esas
-    plantillas y rechaza el mensaje sin él."""
+    plantillas y rechaza el mensaje sin él.
+
+    header_image_link: solo plantillas con imagen en el header. Va en lugar de las
+    variables de texto del header."""
     components: list[dict] = []
 
     header_vars: list[str] = variables.get("header", [])
     body_vars: list[str] = variables.get("body", [])
     button_vars: list[str] = variables.get("buttons", [])
 
-    if header_vars:
+    if header_image_link:
+        components.append({
+            "type": "header",
+            "parameters": [{"type": "image", "image": {"link": header_image_link}}],
+        })
+    elif header_vars:
         components.append({
             "type": "header",
             "parameters": [{"type": "text", "text": v} for v in header_vars],
@@ -126,8 +153,9 @@ def _build_template_payload(
     language: str,
     variables: dict,
     body_param_names: list[str] | None = None,
+    header_image_link: str | None = None,
 ) -> dict:
-    components = _build_template_components(variables, body_param_names)
+    components = _build_template_components(variables, body_param_names, header_image_link)
 
     # El payload trae el número destino y los `components`, o sea las variables de la
     # plantilla: nombres, montos, lo que lleve el template. Eso es dato del cliente y no
@@ -283,7 +311,9 @@ def load_whatsapp_outbound_tools(
         - to: número del destinatario en formato E.164 (+521234567890)
         - template_id: UUID de la plantilla a usar
         - variables: dict con claves "body", "header", "buttons" conteniendo
-          listas ordenadas de valores para los marcadores de posición
+          listas ordenadas de valores para los marcadores de posición. En una
+          plantilla con imagen en el header, "header_image" (URL https) cambia la
+          imagen de ese mensaje; si no se manda, va la de la plantilla.
 
         Retorna un resumen JSON con los resultados de cada envío.
         """
@@ -314,6 +344,7 @@ def load_whatsapp_outbound_tools(
                 language=tpl["language"],
                 variables=msg.variables,
                 body_param_names=_named_body_params(tpl),
+                header_image_link=_header_image_link(tpl, msg.variables),
             )
 
             result = _send_single_message(

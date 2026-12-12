@@ -6,8 +6,9 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, WhatsAppTemplate } from '@tesseract/database';
+import { Prisma, WhatsAppConfig, WhatsAppTemplate } from '@tesseract/database';
 import {
+  TemplateComponentPayload,
   WhatsAppTemplateDraft,
   buildTemplateDraftComponents,
   templateEditBlockReason,
@@ -20,6 +21,10 @@ import { describeError } from '@/platform/common/utils/error-message';
 import { maskPhone } from '@/platform/common/utils/mask-phone';
 import { WhatsappConfigService } from '../whatsapp-config.service';
 import { WabaTemplatesGateway } from './waba-templates.gateway';
+import {
+  HEADER_IMAGE_SAMPLE_TTL_SECONDS,
+  TemplateHeaderImageService,
+} from './template-header-image.service';
 
 /**
  * Crea plantillas en la WABA de un número desde el super admin, siempre posicionales, y las guarda
@@ -32,6 +37,7 @@ export class WhatsappTemplateAuthoringService {
     private readonly prisma: PrismaService,
     private readonly whatsappConfigService: WhatsappConfigService,
     private readonly waba: WabaTemplatesGateway,
+    private readonly headerImages: TemplateHeaderImageService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
   ) {}
 
@@ -53,8 +59,9 @@ export class WhatsappTemplateAuthoringService {
       throw new ConflictException('This number already has a template with that name and language');
     }
 
+    const headerImageUrl = await this.sampleHeaderImageUrl(config, draft);
     const access = await this.waba.access(config);
-    const components = buildTemplateDraftComponents(draft);
+    const components = buildTemplateDraftComponents(draft, headerImageUrl);
     const created = await this.waba.createTemplate(access, {
       name,
       language,
@@ -72,7 +79,8 @@ export class WhatsappTemplateAuthoringService {
           displayName: draft.displayName?.trim() || null,
           body: draft.body.trim(),
           variables: { body: draft.variables.map((variable) => variable.name.trim()) },
-          components: components as Prisma.InputJsonValue,
+          components: storedComponents(components),
+          ...headerFields(draft),
           externalId: created.externalId,
           status: created.status,
           category: created.category ?? draft.category,
@@ -122,8 +130,9 @@ export class WhatsappTemplateAuthoringService {
     const edited = { ...draft, category: template.category ?? draft.category } as WhatsAppTemplateDraft;
     assertValidDraft(edited);
 
+    const headerImageUrl = await this.sampleHeaderImageUrl(config, edited);
     const access = await this.waba.access(config);
-    const components = buildTemplateDraftComponents(edited);
+    const components = buildTemplateDraftComponents(edited, headerImageUrl);
     const { status } = await this.waba.editTemplate(access, template, components);
 
     const now = new Date();
@@ -134,7 +143,8 @@ export class WhatsappTemplateAuthoringService {
           displayName: draft.displayName?.trim() || null,
           body: edited.body.trim(),
           variables: { body: edited.variables.map((variable) => variable.name.trim()) },
-          components: components as Prisma.InputJsonValue,
+          components: storedComponents(components),
+          ...headerFields(edited),
           status,
           rejectionReason: null,
           parameterFormat: 'POSITIONAL',
@@ -153,6 +163,62 @@ export class WhatsappTemplateAuthoringService {
       );
     }
   }
+
+  /**
+   * Asigna la imagen que se envía por defecto en una plantilla con header `IMAGE`. No toca la WABA
+   * ni la manda a revisión: Meta aprueba el formato, no una imagen fija, así que cada envío puede
+   * llevar otra. Es lo que hace enviable una `IMAGE` importada, que llega sin imagen.
+   */
+  async setHeaderImage(templateId: string, imageId: string): Promise<WhatsAppTemplate> {
+    const template = await this.prisma.whatsAppTemplate.findUnique({ where: { id: templateId } });
+    if (!template) throw new NotFoundException('Template not found');
+    if (template.headerFormat !== 'IMAGE') {
+      throw new BadRequestException('This template has no image header');
+    }
+    await this.headerImages.assertExists(template.whatsAppConfigId, imageId);
+    return this.prisma.whatsAppTemplate.update({
+      where: { id: template.id },
+      data: { headerImageId: imageId },
+    });
+  }
+
+  /**
+   * El enlace del ejemplo de un header `IMAGE`, o `undefined` si el header no es imagen. Solo YCloud
+   * acepta el ejemplo como enlace (`example.header_url`); Meta directo exige subirlo antes con su
+   * Resumable Upload API, que aquí no se usa.
+   */
+  private async sampleHeaderImageUrl(
+    config: WhatsAppConfig,
+    draft: WhatsAppTemplateDraft,
+  ): Promise<string | undefined> {
+    if (draft.headerFormat !== 'IMAGE') return undefined;
+    if (config.provider !== 'ycloud') {
+      throw new BadRequestException('Image headers can only be created on YCloud numbers');
+    }
+    const imageId = (draft.headerImageId as string).trim();
+    await this.headerImages.assertExists(config.id, imageId);
+    return this.headerImages.signedUrl(config.id, imageId, HEADER_IMAGE_SAMPLE_TTL_SECONDS);
+  }
+}
+
+/** Las columnas del header que se guardan junto con la plantilla. */
+function headerFields(draft: WhatsAppTemplateDraft): { headerFormat: string | null; headerImageId: string | null } {
+  if (draft.headerFormat === 'IMAGE') {
+    return { headerFormat: 'IMAGE', headerImageId: (draft.headerImageId as string).trim() };
+  }
+  return { headerFormat: draft.header?.trim() ? 'TEXT' : null, headerImageId: null };
+}
+
+/**
+ * Los componentes que se guardan: los mismos que se mandaron, sin el enlace firmado del ejemplo.
+ * Caduca en minutos y no sirve para nada después; la imagen queda en `headerImageId`.
+ */
+function storedComponents(components: TemplateComponentPayload[]): Prisma.InputJsonValue {
+  return components.map((component) =>
+    component.type === 'HEADER' && component.format === 'IMAGE'
+      ? { type: 'HEADER', format: 'IMAGE' }
+      : component,
+  ) as Prisma.InputJsonValue;
 }
 
 function assertValidDraft(draft: WhatsAppTemplateDraft): void {

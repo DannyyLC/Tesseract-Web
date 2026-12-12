@@ -30,12 +30,14 @@ import { WhatsappTemplateImportService } from './templates/whatsapp-template-imp
 import { WhatsappTemplateAuthoringService } from './templates/whatsapp-template-authoring.service';
 import { WabaTemplatesGateway } from './templates/waba-templates.gateway';
 import { WhatsappTemplateStatusEventsService } from './templates/status-events/whatsapp-template-status-events.service';
+import { TemplateHeaderImageModule } from './templates/template-header-image.module';
 
 @Module({
   // `ToolsModule` va por `SecretFieldsCipher`: las credenciales de `sessionData` se guardan cifradas con KMS.
   // `EndUsersModule` va por la lista negra: el webhook descarta lo que mande un contacto bloqueado.
   imports: [DatasetsModule, UtilityModule, HttpModule, ToolsModule, WorkflowsModule, MediaProcessingModule, GoogleDriveModule, 
-    ConversationsModule, WebhookDedupModule, CloudTasksModule, EndUsersModule, NotificationsModule],
+    ConversationsModule, WebhookDedupModule, CloudTasksModule, EndUsersModule, NotificationsModule,
+    TemplateHeaderImageModule],
   providers: [
     WhatsappConfigService,
     WhatsappMessageQueueService,

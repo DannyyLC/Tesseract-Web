@@ -5,6 +5,7 @@ import { WhatsappConfigService } from '../../whatsapp-config.service';
 import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { WhatsappTemplateImportService } from '../../templates/whatsapp-template-import.service';
 import { WhatsappTemplateAuthoringService } from '../../templates/whatsapp-template-authoring.service';
+import { TemplateHeaderImageService } from '../../templates/template-header-image.service';
 
 describe('WhatsappConfigAdminController', () => {
   let controller: WhatsappConfigAdminController;
@@ -40,6 +41,12 @@ describe('WhatsappConfigAdminController', () => {
   const mockTemplateAuthoringService = {
     create: jest.fn(),
     edit: jest.fn(),
+    setHeaderImage: jest.fn(),
+  };
+
+  const mockTemplateHeaderImages = {
+    store: jest.fn(),
+    stream: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -50,6 +57,7 @@ describe('WhatsappConfigAdminController', () => {
         { provide: WorkflowsService, useValue: mockWorkflowsService },
         { provide: WhatsappTemplateImportService, useValue: mockTemplateImportService },
         { provide: WhatsappTemplateAuthoringService, useValue: mockTemplateAuthoringService },
+        { provide: TemplateHeaderImageService, useValue: mockTemplateHeaderImages },
       ],
     }).compile();
 
@@ -492,6 +500,40 @@ describe('WhatsappConfigAdminController', () => {
 
       expect(mockWhatsappConfigService.updateTemplate).toHaveBeenCalledWith('t-1', { name: 'x' });
       expect(res.data).toEqual({ id: 't-1', name: 'x' });
+    });
+  });
+
+  describe('imagen del header', () => {
+    const ownConfig = { id: 'cfg-1', organizationId: 'org-1' };
+
+    it('sube la imagen en un número de esta organización', async () => {
+      mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue(ownConfig);
+      mockTemplateHeaderImages.store.mockResolvedValue('img-1');
+      const req = { body: Buffer.from([0xff, 0xd8, 0xff]) } as any;
+
+      const response = await controller.uploadTemplateHeaderImage('org-1', 'cfg-1', req);
+
+      expect(mockTemplateHeaderImages.store).toHaveBeenCalledWith('cfg-1', req.body);
+      expect(response.data).toEqual({ imageId: 'img-1' });
+    });
+
+    it('no sube en un número de otra organización', async () => {
+      mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue({ ...ownConfig, organizationId: 'org-2' });
+
+      await expect(
+        controller.uploadTemplateHeaderImage('org-1', 'cfg-1', { body: Buffer.from([1]) } as any),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockTemplateHeaderImages.store).not.toHaveBeenCalled();
+    });
+
+    it('no asigna imagen a una plantilla cuyo número es de otra organización', async () => {
+      mockWhatsappConfigService.getTemplate.mockResolvedValue({ id: 'tpl-1', whatsAppConfigId: 'cfg-1' });
+      mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue({ ...ownConfig, organizationId: 'org-2' });
+
+      await expect(
+        controller.setTemplateHeaderImage('org-1', 'tpl-1', { imageId: 'img-1' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockTemplateAuthoringService.setHeaderImage).not.toHaveBeenCalled();
     });
   });
 });

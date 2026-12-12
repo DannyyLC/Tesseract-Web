@@ -17,6 +17,7 @@ import { UtilityModule } from '@/platform/utility/utility.module';
 import { ToolsModule } from '../tools/core/tools.module';
 import { MediaProcessingModule } from '@/automation/media-processing/media-processing.module';
 import { DatasetsModule } from '../datasets/datasets.module';
+import { TemplateHeaderImageModule } from '@/messaging/channels/whatsapp-config/templates/template-header-image.module';
 import { CloudTasksModule } from '@/platform/tasks/cloud-tasks.module';
 import { EndUsersModule } from '@/identity/end-users/end-users.module';
 import { AnalyticsModule } from '@/billing/analytics/analytics.module';
@@ -38,6 +39,7 @@ import { ScheduledEventsCoreModule } from '../scheduled-events/scheduled-events-
     ToolsModule,
     MediaProcessingModule,
     DatasetsModule,
+    TemplateHeaderImageModule,
     CloudTasksModule,
     // Última guardia de la lista negra antes de gastar el LLM.
     EndUsersModule,

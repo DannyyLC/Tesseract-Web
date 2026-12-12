@@ -39,9 +39,14 @@ import { WhatsAppInboundEvent } from './dto';
 import {
   SendableTemplate,
   TemplateNotSendableError,
+  hasImageHeader,
   templateBodyVariableNames,
   templateNotSendableReason,
 } from './templates/template-sendability';
+import {
+  HEADER_IMAGE_SEND_TTL_SECONDS,
+  TemplateHeaderImageService,
+} from './templates/template-header-image.service';
 import { toText } from '@/platform/common/utils/to-text';
 import { httpErrorDetail } from '@/platform/common/utils/error-message';
 import { countTemplateStatuses } from './templates/template-status-counts';
@@ -59,6 +64,7 @@ export class WhatsappConfigService {
     private readonly driveService: GoogleDriveService,
     private readonly conversationsService: ConversationsService,
     private readonly secretFieldsCipher: SecretFieldsCipher,
+    private readonly templateHeaderImages: TemplateHeaderImageService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
   ) {}
 
@@ -684,6 +690,8 @@ export class WhatsappConfigService {
    * @param variables Valores por componente, en el orden de las variables de la plantilla.
    *   Ejemplo: `{ body: ['Juan', 'mañana a las 10 AM'] }`. En una plantilla `NAMED` cada valor
    *   viaja con el nombre de la variable que ocupa su posición en `template.variables.body`.
+   *   Una plantilla con header `IMAGE` usa `variables.headerImage` si viene y, si no, su imagen
+   *   guardada; en cualquier otra plantilla `headerImage` se ignora (Meta rechazaría el mensaje).
    * @throws TemplateNotSendableError si la plantilla no está aprobada o el envío no sabe armarla:
    *   se corta aquí, con un motivo claro, en vez de esperar el rechazo del proveedor.
    */
@@ -693,14 +701,27 @@ export class WhatsappConfigService {
     template: SendableTemplate,
     variables: WBTemplateVariables,
   ): Promise<void> {
-    const reason = templateNotSendableReason(template);
+    const reason = templateNotSendableReason(template, !!variables.headerImage);
     if (reason) throw new TemplateNotSendableError(reason);
+
+    const { headerImage, ...rest } = variables;
+    let resolvedHeaderImage: WBTemplateVariables['headerImage'];
+    if (hasImageHeader(template)) {
+      // `templateNotSendableReason` ya garantizó que hay una de las dos.
+      resolvedHeaderImage = headerImage ?? {
+        link: await this.templateHeaderImages.signedUrl(
+          template.whatsAppConfigId,
+          template.headerImageId as string,
+          HEADER_IMAGE_SEND_TTL_SECONDS,
+        ),
+      };
+    }
 
     const { transporter, sender } = await this.resolveTransporter(from);
     await transporter.sendTemplate(sender, to, {
       name: template.name,
       language: template.language,
-      variables,
+      variables: { ...rest, ...(resolvedHeaderImage && { headerImage: resolvedHeaderImage }) },
       ...(template.parameterFormat === 'NAMED' && {
         bodyParameterNames: templateBodyVariableNames(template),
       }),

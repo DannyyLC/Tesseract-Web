@@ -2,6 +2,7 @@ import {
   TEMPLATE_DRAFT_CATEGORIES,
   type TemplateDraftButton,
   type TemplateDraftCategory,
+  type TemplateDraftHeaderFormat,
   type WhatsAppTemplateDraft,
 } from './template-draft';
 
@@ -19,7 +20,7 @@ export type TemplateEditBlock =
   | 'status'
   /** Con variables por nombre: aquí solo se crean y editan posicionales. */
   | 'named'
-  /** Tiene algo que el formulario no sabe armar (header con imagen, carrusel…). */
+  /** Tiene algo que el formulario no sabe armar (header con video, carrusel…). */
   | 'unsupported'
   /** Sin componentes guardados: capturada a mano, hay que importarla primero. */
   | 'no_components'
@@ -37,6 +38,8 @@ export interface EditableTemplateFields {
   externalId: string | null;
   components: unknown;
   variables: unknown;
+  /** La imagen guardada de una plantilla con header `IMAGE`, si ya tiene. */
+  headerImageId?: string | null;
 }
 
 /** Por qué no se puede editar en el proveedor, o `null` si se puede. */
@@ -49,7 +52,10 @@ export function templateEditBlockReason(
   if (template.unsupportedReason) return 'unsupported';
   if (!Array.isArray(template.components) || template.components.length === 0) return 'no_components';
   if (provider === 'meta' && !template.externalId) return 'no_external_id';
-  if (!draftFromTemplate(template)) return 'unsupported';
+  const draft = draftFromTemplate(template);
+  if (!draft) return 'unsupported';
+  // Editar vuelve a mandar la imagen de ejemplo, y eso solo se sabe hacer por YCloud.
+  if (draft.headerFormat === 'IMAGE' && provider !== 'ycloud') return 'unsupported';
   return null;
 }
 
@@ -69,6 +75,7 @@ export function draftFromTemplate(template: EditableTemplateFields): WhatsAppTem
   if (!Array.isArray(template.components)) return null;
   const components = template.components as StoredComponent[];
 
+  let headerFormat: TemplateDraftHeaderFormat | undefined;
   let header: string | undefined;
   let body: string | undefined;
   let examples: string[] = [];
@@ -77,10 +84,15 @@ export function draftFromTemplate(template: EditableTemplateFields): WhatsAppTem
 
   for (const component of components) {
     switch (component.type?.toUpperCase()) {
-      case 'HEADER':
-        if ((component.format ?? 'TEXT').toUpperCase() !== 'TEXT') return null;
-        header = component.text ?? '';
+      case 'HEADER': {
+        const format = (component.format ?? 'TEXT').toUpperCase();
+        // La imagen no se lee de aquí: el ejemplo que guarda Meta es un enlace suyo que caduca. Se
+        // usa la imagen guardada (`headerImageId`); si no hay, el formulario pide subir una.
+        if (format === 'IMAGE') headerFormat = 'IMAGE';
+        else if (format === 'TEXT') header = component.text ?? '';
+        else return null;
         break;
+      }
       case 'BODY':
         body = component.text ?? '';
         examples = firstExampleRow(component.example?.body_text);
@@ -111,7 +123,9 @@ export function draftFromTemplate(template: EditableTemplateFields): WhatsAppTem
     language: template.language,
     category,
     displayName: template.displayName ?? '',
-    header,
+    ...(headerFormat === 'IMAGE'
+      ? { headerFormat, headerImageId: template.headerImageId ?? undefined }
+      : { header }),
     body,
     footer,
     variables: Array.from({ length: placeholders.size }, (_, index) => ({

@@ -14,6 +14,7 @@ function remote(overrides: Partial<RemoteTemplate> = {}): RemoteTemplate {
     body: 'Hola {{1}}, su cita es el {{2}}',
     bodyVariables: ['variable_1', 'variable_2'],
     unsupportedReason: null,
+    headerFormat: null,
     components: [{ type: 'BODY', text: 'Hola {{1}}, su cita es el {{2}}' }],
     rejectionReason: null,
     submittedAt: null,

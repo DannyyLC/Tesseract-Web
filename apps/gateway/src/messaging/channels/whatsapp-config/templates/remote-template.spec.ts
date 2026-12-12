@@ -24,6 +24,7 @@ describe('normalizeRemoteTemplate', () => {
       body: 'Hola {{1}}, su cita es el {{2}}. Gracias {{1}}',
       bodyVariables: ['variable_1', 'variable_2'],
       unsupportedReason: null,
+      headerFormat: null,
       components: [body('Hola {{1}}, su cita es el {{2}}. Gracias {{1}}')],
       rejectionReason: null,
       submittedAt: null,
@@ -101,6 +102,21 @@ describe('normalizeRemoteTemplate', () => {
     expect(none).toMatchObject({ parameterFormat: 'POSITIONAL', bodyVariables: [] });
   });
 
+  it('header con imagen: se puede enviar y queda su formato', () => {
+    const template = normalizeRemoteTemplate({
+      name: 'promo',
+      language: 'es_MX',
+      components: [{ type: 'HEADER', format: 'image' }, body('Hola {{1}}')],
+    });
+    expect(template).toMatchObject({ unsupportedReason: null, headerFormat: 'IMAGE' });
+  });
+
+  it('headerFormat es null sin header', () => {
+    expect(normalizeRemoteTemplate({ name: 'x', language: 'es', components: [body('Hola')] })).toMatchObject({
+      headerFormat: null,
+    });
+  });
+
   it('ignora una plantilla sin nombre o sin idioma', () => {
     expect(normalizeRemoteTemplate({ language: 'es' })).toBeNull();
     expect(normalizeRemoteTemplate({ name: 'x', language: '  ' })).toBeNull();
@@ -108,7 +124,7 @@ describe('normalizeRemoteTemplate', () => {
 
   it.each([
     ['autenticación', { category: 'AUTHENTICATION', components: [body('Código {{1}}')] }, 'authentication'],
-    ['header con imagen', { components: [{ type: 'HEADER', format: 'IMAGE' }, body('Hola')] }, 'header_media'],
+    ['header con video', { components: [{ type: 'HEADER', format: 'VIDEO' }, body('Hola')] }, 'header_media'],
     [
       'header con variable',
       { components: [{ type: 'HEADER', format: 'TEXT', text: 'Hola {{1}}' }, body('x')] },

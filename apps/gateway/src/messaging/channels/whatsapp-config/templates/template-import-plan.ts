@@ -26,6 +26,7 @@ export interface ImportedTemplateFields {
   body: string | null;
   variables: { body: string[] };
   unsupportedReason: WhatsAppTemplateUnsupportedReason | null;
+  headerFormat: string | null;
   syncedAt: Date;
   components: RawTemplateComponent[];
   rejectionReason: string | null;
@@ -130,6 +131,7 @@ export function planTemplateImport(
       body: remote.body,
       variables: { body: names },
       unsupportedReason: remote.unsupportedReason,
+      headerFormat: remote.headerFormat,
       syncedAt: now,
       components: remote.components,
       rejectionReason: remote.rejectionReason,

@@ -909,8 +909,35 @@ describe('WhatsappConfigController · gestión', () => {
       ownConfig.phoneNumber,
       '5215500000000',
       expect.objectContaining({ name: 'promo', language: 'es_MX' }),
-      undefined,
+      { body: undefined, header: undefined, buttons: undefined },
     );
+  });
+
+  it('la imagen del envío solo entra por headerImageUrl, no metida en variables', async () => {
+    service.getTemplate.mockResolvedValue({
+      id: 'tpl-1',
+      whatsAppConfigId: ownConfig.id,
+      name: 'promo',
+      language: 'es_MX',
+    });
+
+    await controller.sendTemplate(
+      currUser,
+      'tpl-1',
+      {
+        to: '5215500000000',
+        variables: { body: ['Ana'], headerImage: { link: 'http://interno/x.jpg' } },
+        headerImageUrl: 'https://cdn.example.com/a.jpg',
+      } as any,
+      res(),
+    );
+
+    expect(service.sendTemplateMessage.mock.calls[0][3]).toEqual({
+      body: ['Ana'],
+      header: undefined,
+      buttons: undefined,
+      headerImage: { link: 'https://cdn.example.com/a.jpg' },
+    });
   });
 
   it('no envía templates desde un número propio que sigue pendiente', async () => {

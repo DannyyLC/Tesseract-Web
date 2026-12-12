@@ -59,7 +59,12 @@ export abstract class BaseWBTransporter implements IWBTransporter {
   ): object[] {
     const components: object[] = [];
 
-    if (variables.header?.length) {
+    if (variables.headerImage) {
+      components.push({
+        type: 'header',
+        parameters: [{ type: 'image', image: { link: variables.headerImage.link } }],
+      });
+    } else if (variables.header?.length) {
       components.push({
         type: 'header',
         parameters: variables.header.map((text) => ({ type: 'text', text })),

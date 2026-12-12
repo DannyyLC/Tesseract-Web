@@ -75,6 +75,13 @@ export interface WhatsAppTemplate {
   submittedAt: Date | null;
   /** Cuándo cambió el estado por última vez. */
   statusUpdatedAt: Date | null;
+  /** Formato del header en Meta (`TEXT`, `IMAGE`…). NULL = sin header o sin importar todavía. */
+  headerFormat: string | null;
+  /**
+   * La imagen que se envía en el header de una plantilla `IMAGE` si el envío no trae otra. NULL en
+   * una `IMAGE` importada sin imagen asignada: el agente no la ve hasta que se le asigne una.
+   */
+  headerImageId: string | null;
   whatsAppConfigId: string;
   createdAt: Date;
   updatedAt: Date;
@@ -88,7 +95,7 @@ export type WhatsAppTemplateParameterFormat = 'POSITIONAL' | 'NAMED';
  * de texto en el cuerpo). Es un código: el texto lo pone la UI en su idioma.
  */
 export const WHATSAPP_TEMPLATE_UNSUPPORTED_REASONS = [
-  /** Header con imagen, video, documento o ubicación. */
+  /** Header con video, documento o ubicación (la imagen sí se envía). */
   'header_media',
   /** Header de texto con variables. */
   'header_variables',

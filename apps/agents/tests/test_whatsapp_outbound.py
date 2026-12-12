@@ -102,3 +102,58 @@ def test_plantilla_posicional_no_manda_parameter_name():
 
     body = next(c for c in post.call_args.kwargs["json"]["template"]["components"] if c["type"] == "body")
     assert all("parameter_name" not in p for p in body["parameters"])
+
+
+IMAGE_CONFIG = {
+    **CONFIG,
+    "available_templates": {
+        TEMPLATE_ID: {
+            **CONFIG["available_templates"][TEMPLATE_ID],
+            "header_format": "IMAGE",
+            "header_image_url": "https://storage.googleapis.com/bucket/x.jpg?X-Goog-Signature=abc",
+        }
+    },
+}
+
+
+def send_with(config, variables):
+    tool = load_whatsapp_outbound_tools({}, config)[0]
+    with patch(
+        "tools.whatsapp_outbound.httpx.post",
+        return_value=fake_response({"id": "msg-1", "status": "accepted"}),
+    ) as post:
+        tool.invoke({"messages": [{"to": "+524490000001", "template_id": TEMPLATE_ID, "variables": variables}]})
+    return post.call_args.kwargs["json"]["template"]["components"]
+
+
+def header_of(components):
+    return next((c for c in components if c["type"] == "header"), None)
+
+
+def test_plantilla_con_imagen_manda_la_imagen_guardada():
+    components = send_with(IMAGE_CONFIG, {"body": BODY})
+
+    assert header_of(components) == {
+        "type": "header",
+        "parameters": [
+            {"type": "image", "image": {"link": IMAGE_CONFIG["available_templates"][TEMPLATE_ID]["header_image_url"]}}
+        ],
+    }
+
+
+def test_header_image_del_agente_reemplaza_la_guardada():
+    components = send_with(IMAGE_CONFIG, {"body": BODY, "header_image": "https://cdn.example.com/a.jpg"})
+
+    assert header_of(components)["parameters"][0]["image"] == {"link": "https://cdn.example.com/a.jpg"}
+
+
+def test_header_image_que_no_es_https_se_ignora():
+    components = send_with(IMAGE_CONFIG, {"body": BODY, "header_image": "http://interno/a.jpg"})
+
+    assert header_of(components)["parameters"][0]["image"]["link"].startswith("https://storage.googleapis.com/")
+
+
+def test_plantilla_sin_imagen_ignora_header_image():
+    components = send_with(CONFIG, {"body": BODY, "header_image": "https://cdn.example.com/a.jpg"})
+
+    assert header_of(components) is None

@@ -114,6 +114,17 @@ export function useAdminWhatsappTemplateMutations(organizationId: string, config
     onSuccess: invalidate,
   });
 
+  /** Solo sube: devuelve el id, que va en el borrador o en `setHeaderImage`. */
+  const uploadHeaderImage = useMutation({
+    mutationFn: async (file: Blob) => api().uploadTemplateHeaderImage(organizationId, configId, file),
+  });
+
+  const setHeaderImage = useMutation({
+    mutationFn: async ({ id, imageId }: { id: string; imageId: string }) =>
+      api().setTemplateHeaderImage(organizationId, id, imageId),
+    onSuccess: invalidate,
+  });
+
   return {
     createTemplate,
     updateTemplate,
@@ -122,5 +133,7 @@ export function useAdminWhatsappTemplateMutations(organizationId: string, config
     createRemoteTemplate,
     editRemoteTemplate,
     refreshStatuses,
+    uploadHeaderImage,
+    setHeaderImage,
   };
 }

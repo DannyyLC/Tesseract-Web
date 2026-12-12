@@ -51,6 +51,8 @@ export interface RemoteTemplate {
    */
   bodyVariables: string[];
   unsupportedReason: WhatsAppTemplateUnsupportedReason | null;
+  /** Formato del header (`TEXT`, `IMAGE`…), o `null` si no tiene. */
+  headerFormat: string | null;
   /** Los componentes tal cual vienen: hacen falta para editarla en Meta. */
   components: RawTemplateComponent[];
   rejectionReason: string | null;
@@ -83,9 +85,9 @@ function componentOf(raw: RawRemoteTemplate, type: string): RawTemplateComponent
 }
 
 /**
- * Por qué el envío no sabría armar esta plantilla. Hoy el envío solo llena variables de texto del
- * cuerpo (`BaseWBTransporter.buildTemplateComponents` y `send_bulk_whatsapp`): todo lo que pida
- * otro parámetro haría que Meta rechace el mensaje.
+ * Por qué el envío no sabría armar esta plantilla. El envío llena variables de texto del cuerpo y
+ * la imagen del header (`BaseWBTransporter.buildTemplateComponents` y `send_bulk_whatsapp`): todo
+ * lo que pida otro parámetro haría que Meta rechace el mensaje.
  */
 function unsupportedReasonOf(raw: RawRemoteTemplate): WhatsAppTemplateUnsupportedReason | null {
   if (raw.category?.toUpperCase() === 'AUTHENTICATION') return 'authentication';
@@ -96,7 +98,8 @@ function unsupportedReasonOf(raw: RawRemoteTemplate): WhatsAppTemplateUnsupporte
 
     if (type === 'HEADER') {
       const format = component.format?.toUpperCase() ?? 'TEXT';
-      if (format !== 'TEXT') return 'header_media';
+      // Una `IMAGE` se envía con la imagen guardada o la del envío (ver `templateNotSendableReason`).
+      if (format !== 'TEXT' && format !== 'IMAGE') return 'header_media';
       if (placeholdersOf(component.text).length > 0) return 'header_variables';
     }
 
@@ -149,6 +152,7 @@ export function normalizeRemoteTemplate(raw: RawRemoteTemplate): RemoteTemplate 
     body,
     bodyVariables,
     unsupportedReason: unsupportedReasonOf(raw),
+    headerFormat: componentOf(raw, 'HEADER')?.format?.toUpperCase() ?? null,
     components: raw.components ?? [],
     rejectionReason: rejectionReasonOf(raw),
     submittedAt: dateOf(raw.createTime),

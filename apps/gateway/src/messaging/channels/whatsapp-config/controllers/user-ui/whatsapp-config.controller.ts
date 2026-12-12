@@ -833,7 +833,14 @@ export class WhatsappConfigController {
         config.phoneNumber,
         body.to,
         template,
-        body.variables,
+        // Solo las llaves conocidas: `variables` no se valida por dentro, y una `headerImage` metida
+        // ahí se saltaría la revisión de `headerImageUrl`.
+        {
+          body: body.variables?.body,
+          header: body.variables?.header,
+          buttons: body.variables?.buttons,
+          ...(body.headerImageUrl && { headerImage: { link: body.headerImageUrl } }),
+        },
       );
     } catch (error) {
       if (error instanceof TemplateNotSendableError) {

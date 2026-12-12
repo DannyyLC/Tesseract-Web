@@ -15,6 +15,13 @@ export type TemplateDraftCategory = (typeof TEMPLATE_DRAFT_CATEGORIES)[number];
 
 export const TEMPLATE_DRAFT_LANGUAGES = ['es_MX', 'es', 'en_US', 'en'] as const;
 
+/**
+ * `IMAGE`: el header es una imagen. Meta la pide como ejemplo al revisar la plantilla y otra vez en
+ * cada envío. Solo YCloud: Meta directo exige subirla antes con su Resumable Upload API.
+ */
+export const TEMPLATE_DRAFT_HEADER_FORMATS = ['TEXT', 'IMAGE'] as const;
+export type TemplateDraftHeaderFormat = (typeof TEMPLATE_DRAFT_HEADER_FORMATS)[number];
+
 export const TEMPLATE_DRAFT_LIMITS = {
   name: 512,
   body: 1024,
@@ -45,8 +52,15 @@ export interface WhatsAppTemplateDraft {
   category: TemplateDraftCategory;
   /** Nombre amigable para el panel. No viaja a Meta. */
   displayName?: string;
-  /** Header de texto fijo, sin variables. */
+  /** Sin valor = `TEXT`. */
+  headerFormat?: TemplateDraftHeaderFormat;
+  /** Header de texto fijo, sin variables. Solo con `headerFormat` `TEXT`. */
   header?: string;
+  /**
+   * Con `headerFormat` `IMAGE`: la imagen ya subida (`PUT …/templates/header-image`). Es el ejemplo
+   * que revisa Meta y la imagen que se envía cuando el envío no trae otra.
+   */
+  headerImageId?: string;
   /** Con `{{1}}`, `{{2}}`… en el orden de `variables`. */
   body: string;
   footer?: string;
@@ -71,6 +85,8 @@ export type TemplateDraftErrorCode =
   | 'variable_example_required'
   | 'header_too_long'
   | 'header_variables'
+  | 'header_format_invalid'
+  | 'header_image_required'
   | 'footer_too_long'
   | 'footer_variables'
   | 'too_many_buttons'
@@ -181,9 +197,16 @@ export function validateTemplateDraft(draft: WhatsAppTemplateDraft): TemplateDra
     if (!variable.example?.trim()) error(`variables.${index}.example`, 'variable_example_required');
   });
 
-  const header = draft.header?.trim() ?? '';
-  if (header.length > TEMPLATE_DRAFT_LIMITS.header) error('header', 'header_too_long');
-  if (header.includes('{{')) error('header', 'header_variables');
+  const headerFormat = draft.headerFormat ?? 'TEXT';
+  if (!(TEMPLATE_DRAFT_HEADER_FORMATS as readonly string[]).includes(headerFormat)) {
+    error('headerFormat', 'header_format_invalid');
+  } else if (headerFormat === 'IMAGE') {
+    if (!draft.headerImageId?.trim()) error('headerImageId', 'header_image_required');
+  } else {
+    const header = draft.header?.trim() ?? '';
+    if (header.length > TEMPLATE_DRAFT_LIMITS.header) error('header', 'header_too_long');
+    if (header.includes('{{')) error('header', 'header_variables');
+  }
 
   const footer = draft.footer?.trim() ?? '';
   if (footer.length > TEMPLATE_DRAFT_LIMITS.footer) error('footer', 'footer_too_long');
@@ -227,12 +250,24 @@ export type TemplateComponentPayload = Record<string, unknown>;
 /**
  * Los `components` que se mandan a Meta/YCloud. Asume un borrador ya validado: no vuelve a revisar
  * las reglas. Todo va recortado; los ejemplos van en el orden de `variables`.
+ *
+ * @param headerImageUrl Obligatorio con header `IMAGE`: un enlace que el proveedor pueda descargar
+ *   ahora (Meta baja el ejemplo al recibir la plantilla). Sin él se lanza: mandar la plantilla sin
+ *   su imagen haría que Meta revise otra cosa.
  */
-export function buildTemplateDraftComponents(draft: WhatsAppTemplateDraft): TemplateComponentPayload[] {
+export function buildTemplateDraftComponents(
+  draft: WhatsAppTemplateDraft,
+  headerImageUrl?: string,
+): TemplateComponentPayload[] {
   const components: TemplateComponentPayload[] = [];
 
-  const header = draft.header?.trim();
-  if (header) components.push({ type: 'HEADER', format: 'TEXT', text: header });
+  if (draft.headerFormat === 'IMAGE') {
+    if (!headerImageUrl) throw new Error('An IMAGE header needs the URL of its sample image');
+    components.push({ type: 'HEADER', format: 'IMAGE', example: { header_url: [headerImageUrl] } });
+  } else {
+    const header = draft.header?.trim();
+    if (header) components.push({ type: 'HEADER', format: 'TEXT', text: header });
+  }
 
   const examples = draft.variables.map((variable) => variable.example.trim());
   components.push({

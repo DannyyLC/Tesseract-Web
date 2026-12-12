@@ -28,6 +28,7 @@ describe('WhatsappTemplateAuthoringService', () => {
   let configs: { getWhatsappConfigById: jest.Mock };
   let waba: { access: jest.Mock; createTemplate: jest.Mock; editTemplate: jest.Mock };
   let logger: { error: jest.Mock };
+  let headerImages: { assertExists: jest.Mock; signedUrl: jest.Mock };
   let service: WhatsappTemplateAuthoringService;
 
   beforeEach(() => {
@@ -46,10 +47,15 @@ describe('WhatsappTemplateAuthoringService', () => {
       editTemplate: jest.fn().mockResolvedValue({ status: 'PENDING' }),
     };
     logger = { error: jest.fn() };
+    headerImages = {
+      assertExists: jest.fn().mockResolvedValue(undefined),
+      signedUrl: jest.fn().mockResolvedValue('https://signed/sample.jpg'),
+    };
     service = new WhatsappTemplateAuthoringService(
       prisma as any,
       configs as any,
       waba as any,
+      headerImages as any,
       logger as any,
     );
   });
@@ -181,6 +187,83 @@ describe('WhatsappTemplateAuthoringService', () => {
 
       await expect(service.edit('tpl-1', draft())).rejects.toBeInstanceOf(InternalServerErrorException);
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('editada en la WABA'));
+    });
+  });
+
+  describe('header de imagen', () => {
+    const imageDraft = () => draft({ headerFormat: 'IMAGE', headerImageId: '6f1c1b1e-6c1a-4b8e-9b1d-3f2a1c0d9e8f' });
+
+    beforeEach(() => {
+      configs.getWhatsappConfigById.mockResolvedValue({ ...config, provider: 'ycloud' });
+    });
+
+    it('manda el ejemplo firmado y guarda la imagen, sin el enlace en los componentes', async () => {
+      await service.create('cfg-1', imageDraft());
+
+      expect(headerImages.assertExists).toHaveBeenCalledWith('cfg-1', '6f1c1b1e-6c1a-4b8e-9b1d-3f2a1c0d9e8f');
+      expect(headerImages.signedUrl).toHaveBeenCalledWith('cfg-1', '6f1c1b1e-6c1a-4b8e-9b1d-3f2a1c0d9e8f', 900);
+      const sent = waba.createTemplate.mock.calls[0][1].components;
+      expect(sent[0]).toEqual({
+        type: 'HEADER',
+        format: 'IMAGE',
+        example: { header_url: ['https://signed/sample.jpg'] },
+      });
+
+      const { data } = prisma.whatsAppTemplate.create.mock.calls[0][0];
+      expect(data).toMatchObject({
+        headerFormat: 'IMAGE',
+        headerImageId: '6f1c1b1e-6c1a-4b8e-9b1d-3f2a1c0d9e8f',
+      });
+      expect(data.components[0]).toEqual({ type: 'HEADER', format: 'IMAGE' });
+    });
+
+    it('en un número de Meta no se crea: Meta pide subir el ejemplo por otro lado', async () => {
+      configs.getWhatsappConfigById.mockResolvedValue(config);
+
+      await expect(service.create('cfg-1', imageDraft())).rejects.toThrow(BadRequestException);
+      expect(waba.createTemplate).not.toHaveBeenCalled();
+    });
+
+    it('una imagen que no existe se rechaza antes de llamar a la WABA', async () => {
+      headerImages.assertExists.mockRejectedValue(new BadRequestException('not found'));
+
+      await expect(service.create('cfg-1', imageDraft())).rejects.toThrow(BadRequestException);
+      expect(waba.createTemplate).not.toHaveBeenCalled();
+    });
+
+    it('un header de texto guarda TEXT y ninguna imagen', async () => {
+      await service.create('cfg-1', draft({ header: 'Aviso' }));
+
+      expect(prisma.whatsAppTemplate.create.mock.calls[0][0].data).toMatchObject({
+        headerFormat: 'TEXT',
+        headerImageId: null,
+      });
+    });
+
+    describe('setHeaderImage', () => {
+      it('asigna la imagen sin pasar por la WABA', async () => {
+        prisma.whatsAppTemplate.findUnique.mockResolvedValue({
+          id: 'tpl-1',
+          whatsAppConfigId: 'cfg-1',
+          headerFormat: 'IMAGE',
+        });
+
+        await service.setHeaderImage('tpl-1', 'img-2');
+
+        expect(headerImages.assertExists).toHaveBeenCalledWith('cfg-1', 'img-2');
+        expect(prisma.whatsAppTemplate.update).toHaveBeenCalledWith({
+          where: { id: 'tpl-1' },
+          data: { headerImageId: 'img-2' },
+        });
+        expect(waba.editTemplate).not.toHaveBeenCalled();
+      });
+
+      it('rechaza una plantilla sin header de imagen', async () => {
+        prisma.whatsAppTemplate.findUnique.mockResolvedValue({ id: 'tpl-1', headerFormat: 'TEXT' });
+
+        await expect(service.setHeaderImage('tpl-1', 'img-2')).rejects.toThrow(BadRequestException);
+        expect(prisma.whatsAppTemplate.update).not.toHaveBeenCalled();
+      });
     });
   });
 });
