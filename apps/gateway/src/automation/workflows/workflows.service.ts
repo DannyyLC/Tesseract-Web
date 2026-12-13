@@ -107,6 +107,11 @@ import {
   resolveAssistantOutput,
 } from '@/messaging/interactive-options/interactive-options';
 import { WorkflowConfigValidator } from './workflow-config.validator';
+import { SENDABLE_TEMPLATE_WHERE } from '@/messaging/channels/whatsapp-config/templates/template-sendability';
+import {
+  HEADER_IMAGE_SEND_TTL_SECONDS,
+  TemplateHeaderImageService,
+} from '@/messaging/channels/whatsapp-config/templates/template-header-image.service';
 
 /**
  * Variables reservadas de la plataforma. Un workflow las deja en sus variables
@@ -198,6 +203,7 @@ export class WorkflowsService {
     private readonly configValidator: WorkflowConfigValidator,
     private readonly datasetTokenService: DatasetTokenService,
     private readonly datasetImagesService: DatasetImagesService,
+    private readonly templateHeaderImages: TemplateHeaderImageService,
     private readonly interventionTokenService: InterventionTokenService,
     private readonly endUsersService: EndUsersService,
     private readonly secretFieldsCipher: SecretFieldsCipher,
@@ -2341,16 +2347,38 @@ export class WorkflowsService {
               deletedAt: null,
               approvedAt: { not: null },
             },
-            include: { templates: { where: { isActive: true } } },
+            include: { templates: { where: { isActive: true, ...SENDABLE_TEMPLATE_WHERE } } },
           });
 
           if (wac) {
             const availableTemplates: Record<string, unknown> = {};
             for (const tpl of wac.templates) {
+              // Header `IMAGE`: la imagen guardada, firmada (`SENDABLE_TEMPLATE_WHERE` ya dejó fuera
+              // las que no tienen). La tool la usa si el agente no manda `header_image`. Si no se
+              // puede firmar, se omite solo esa plantilla: el resto del workflow sigue.
+              let headerImageUrl: string | undefined;
+              if (tpl.headerFormat === 'IMAGE' && tpl.headerImageId) {
+                try {
+                  headerImageUrl = await this.templateHeaderImages.signedUrl(
+                    wac.id,
+                    tpl.headerImageId,
+                    HEADER_IMAGE_SEND_TTL_SECONDS,
+                  );
+                } catch (error) {
+                  this.logger.error(
+                    `send_bulk_whatsapp tool ${toolId}: no se pudo firmar la imagen de la plantilla ${tpl.id}; se omite`,
+                    error instanceof Error ? error.stack : String(error),
+                  );
+                  continue;
+                }
+              }
               availableTemplates[tpl.id] = {
                 name: tpl.name,
                 language: tpl.language,
                 variables: tpl.variables,
+                // `NAMED`: la tool manda cada valor con el nombre de su variable (`parameter_name`).
+                parameter_format: tpl.parameterFormat ?? 'POSITIONAL',
+                ...(headerImageUrl && { header_format: 'IMAGE', header_image_url: headerImageUrl }),
               };
             }
             // Meta no manda su credencial por env var global como YCloud: vive por número

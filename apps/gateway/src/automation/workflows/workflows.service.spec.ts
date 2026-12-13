@@ -4,6 +4,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { WorkflowsService } from './workflows.service';
 import { WorkflowConfigValidator } from './workflow-config.validator';
 import { DatasetImagesService } from '../datasets/core/dataset-images.service';
+import { TemplateHeaderImageService } from '@/messaging/channels/whatsapp-config/templates/template-header-image.service';
 import { DatasetTokenService } from '../datasets/core/dataset-token.service';
 import { InterventionTokenService } from '@/messaging/conversations/core/intervention-token.service';
 import { EndUsersService } from '@/identity/end-users/end-users.service';
@@ -120,6 +121,7 @@ describe('WorkflowsService', () => {
   };
 
   const mockDatasetImagesService = { resolveOutbound: jest.fn().mockResolvedValue([]) };
+  const mockTemplateHeaderImages = { signedUrl: jest.fn() };
   const mockDatasetTokenService = {
     sign: jest.fn().mockResolvedValue('dataset-token'),
   };
@@ -157,6 +159,7 @@ describe('WorkflowsService', () => {
         { provide: ConfigService, useValue: mockConfigService },
         { provide: DatasetTokenService, useValue: mockDatasetTokenService },
         { provide: DatasetImagesService, useValue: mockDatasetImagesService },
+        { provide: TemplateHeaderImageService, useValue: mockTemplateHeaderImages },
         { provide: InterventionTokenService, useValue: mockInterventionTokenService },
         { provide: EndUsersService, useValue: mockEndUsersService },
         { provide: ScheduledEventsContextService, useValue: mockScheduledEventsContext },

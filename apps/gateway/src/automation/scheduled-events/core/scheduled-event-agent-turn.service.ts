@@ -52,13 +52,20 @@ export type AgentTurnOutcome =
 
 type TurnLock = { release: () => Promise<void> } | null;
 
-/** `{{1}}`, `{{2}}`… del cuerpo de la plantilla, en orden. */
-export function renderTemplateBody(body: string | null, values: string[]): string | null {
+/**
+ * El cuerpo de la plantilla con sus valores, para el historial. `{{1}}`, `{{2}}`… van por posición;
+ * `{{nombre}}` (plantillas `NAMED`) por la posición de ese nombre en `fields`.
+ */
+export function renderTemplateBody(
+  body: string | null,
+  values: string[],
+  fields: string[] = [],
+): string | null {
   if (!body) return null;
-  return body.replace(
-    /\{\{\s*(\d+)\s*\}\}/g,
-    (_match, index: string) => values[Number(index) - 1] ?? '',
-  );
+  return body.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_match, key: string) => {
+    const index = /^\d+$/.test(key) ? Number(key) - 1 : fields.indexOf(key);
+    return values[index] ?? '';
+  });
 }
 
 /** Nombres de las variables del cuerpo de una plantilla, en orden posicional. */
@@ -411,18 +418,10 @@ export class ScheduledEventAgentTurnService {
         if (!from || !to)
           return { ok: false, error: 'La conversación no tiene números de WhatsApp' };
 
-        await this.whatsappConfigService.sendTemplateMessage(
-          from,
-          to,
-          template.name,
-          template.language,
-          {
-            body: values,
-          },
-        );
+        await this.whatsappConfigService.sendTemplateMessage(from, to, template, { body: values });
 
         content =
-          renderTemplateBody(template.body, values) ??
+          renderTemplateBody(template.body, values, fields) ??
           `[Plantilla ${template.name}] ${values.join(' | ')}`;
         metadata.template = template.name;
       } else {

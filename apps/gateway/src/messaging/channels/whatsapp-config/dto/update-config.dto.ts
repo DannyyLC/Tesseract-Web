@@ -51,6 +51,18 @@ export class UpdateAdminWhatsappConfigDto extends UpdateWhatsappConfigDto {
   @NormalizePhone()
   @Matches(/^\+\d{8,15}$/, { message: 'phoneNumber must be in E.164 format, e.g. +52234567890' })
   phoneNumber?: string;
+
+  /**
+   * WABA del número, para importar sus plantillas. Tri-estado: ausente = no lo toca, `null` o vacío
+   * = lo borra, string = lo fija. La importación confirma que el número pertenece a esa WABA antes
+   * de traer nada, así que un id equivocado no importa plantillas ajenas.
+   */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
+  @IsString()
+  @Matches(/^\d{5,25}$/, { message: 'wabaId must be the numeric WhatsApp Business Account ID' })
+  wabaId?: string | null;
+
   /**
    * Credenciales de Meta (`WhatsAppConfig.sessionData`). Parciales: lo ausente no se toca, así se
    * puede rotar solo el token sin volver a capturar el app secret, que la API nunca devuelve.

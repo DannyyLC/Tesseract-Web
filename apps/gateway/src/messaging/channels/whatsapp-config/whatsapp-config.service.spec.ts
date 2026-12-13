@@ -1,4 +1,5 @@
 import { WhatsappConfigService } from './whatsapp-config.service';
+import { TemplateNotSendableError } from './templates/template-sendability';
 import * as crypto from 'crypto';
 
 describe('WhatsappConfigService', () => {
@@ -38,6 +39,10 @@ describe('WhatsappConfigService', () => {
     decryptFields: jest.fn((data: object) => Promise.resolve(data)),
   };
 
+  const mockHeaderImages: any = {
+    signedUrl: jest.fn(async (configId: string, imageId: string) => `https://signed/${configId}/${imageId}.jpg`),
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     service = new WhatsappConfigService(
@@ -46,6 +51,7 @@ describe('WhatsappConfigService', () => {
       mockDriveService,
       mockConversationsService,
       mockCipher,
+      mockHeaderImages,
       mockLogger,
     );
   });
@@ -791,6 +797,84 @@ describe('WhatsappConfigService', () => {
       const res = await service.deleteTemplate('t1');
       expect(res).toBe(false);
       expect(mockLogger.error).toHaveBeenCalled();
+    });
+  });
+
+  describe('sendTemplateMessage', () => {
+    const transporter = { sendTemplate: jest.fn() };
+    const template = (overrides: Record<string, unknown> = {}) => ({
+      name: 'promo',
+      language: 'es_MX',
+      variables: { body: ['nombre'] },
+      status: 'APPROVED',
+      parameterFormat: 'POSITIONAL',
+      unsupportedReason: null,
+      headerFormat: null,
+      headerImageId: null,
+      whatsAppConfigId: 'cfg-1',
+      ...overrides,
+    });
+
+    beforeEach(() => {
+      mockPrisma.whatsAppConfig.findFirst.mockResolvedValue({
+        id: 'cfg-1',
+        provider: 'ycloud',
+        phoneNumber: '+5215500000000',
+        sessionData: null,
+      });
+      mockTransporterResolver.forProvider.mockReturnValue(transporter);
+    });
+
+    const sentVariables = () => transporter.sendTemplate.mock.calls[0][2].variables;
+
+    it('sends the saved image, signed, on an IMAGE template', async () => {
+      await service.sendTemplateMessage(
+        '+5215500000000',
+        '+5215511111111',
+        template({ headerFormat: 'IMAGE', headerImageId: 'img-1' }) as any,
+        { body: ['Ana'] },
+      );
+
+      expect(mockHeaderImages.signedUrl).toHaveBeenCalledWith('cfg-1', 'img-1', 3600);
+      expect(sentVariables()).toEqual({
+        body: ['Ana'],
+        headerImage: { link: 'https://signed/cfg-1/img-1.jpg' },
+      });
+    });
+
+    it('prefers the image of the send over the saved one', async () => {
+      await service.sendTemplateMessage(
+        '+5215500000000',
+        '+5215511111111',
+        template({ headerFormat: 'IMAGE', headerImageId: 'img-1' }) as any,
+        { body: ['Ana'], headerImage: { link: 'https://cdn.example.com/a.jpg' } },
+      );
+
+      expect(mockHeaderImages.signedUrl).not.toHaveBeenCalled();
+      expect(sentVariables().headerImage).toEqual({ link: 'https://cdn.example.com/a.jpg' });
+    });
+
+    it('refuses an IMAGE template with no image anywhere, before calling the provider', async () => {
+      await expect(
+        service.sendTemplateMessage(
+          '+5215500000000',
+          '+5215511111111',
+          template({ headerFormat: 'IMAGE' }) as any,
+          { body: ['Ana'] },
+        ),
+      ).rejects.toThrow(TemplateNotSendableError);
+      expect(transporter.sendTemplate).not.toHaveBeenCalled();
+    });
+
+    it('drops a headerImage on a template without an image header', async () => {
+      await service.sendTemplateMessage(
+        '+5215500000000',
+        '+5215511111111',
+        template() as any,
+        { body: ['Ana'], headerImage: { link: 'https://cdn.example.com/a.jpg' } },
+      );
+
+      expect(sentVariables()).toEqual({ body: ['Ana'] });
     });
   });
 });

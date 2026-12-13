@@ -39,6 +39,11 @@ import {
 import { IWBPayloadConsumer, WBEventTypes } from '../../payload-consumers/wb-payload-consumer.interface';
 import { WBPayloadConsumerResolver } from '../../payload-consumers/wb-payload-consumer.resolver';
 import { splitMetaWebhook } from '../../payload-consumers/split-meta-webhook';
+import {
+  hasMetaNonTemplateChanges,
+  hasMetaTemplateChanges,
+} from '../../templates/status-events/template-status-event';
+import { WhatsappTemplateStatusEventsService } from '../../templates/status-events/whatsapp-template-status-events.service';
 import { PublicWhatsAppConfig, toPublicConfig } from '../../whatsapp-config.presenter';
 import { ApiResponse, ApiResponseBuilder, UserRole } from '@tesseract/types';
 import { Response } from 'express';
@@ -47,6 +52,7 @@ import { Logger } from 'winston';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { WhatsappConfigService } from '../../whatsapp-config.service';
+import { TemplateNotSendableError } from '../../templates/template-sendability';
 import {
   WHATSAPP_WINDOW_SECONDS,
   WhatsAppBufferedEvent,
@@ -70,6 +76,7 @@ export class WhatsappConfigController {
     private readonly whatsappMessageQueueService: WhatsappMessageQueueService,
     private readonly cloudTasks: CloudTasksService,
     private readonly webhookDedup: WebhookDedupService,
+    private readonly templateStatusEvents: WhatsappTemplateStatusEventsService,
     private readonly workflowsService: WorkflowsService,
     private readonly conversationsService: ConversationsService,
     private readonly endUsersService: EndUsersService,
@@ -153,6 +160,21 @@ export class WhatsappConfigController {
         provider = WEBHOOK_PROVIDER_YCLOUD;
       } else {
         provider = WEBHOOK_PROVIDER_META_WHATSAPP;
+      }
+
+      // Estado y categoría de plantillas de Meta: llegan por la WABA, sin número, así que no pasan
+      // por el consumer de mensajes (que valida la firma con el app secret del número). Si el lote
+      // trae además mensajes, estos siguen por el camino de siempre.
+      if (provider === WEBHOOK_PROVIDER_META_WHATSAPP && hasMetaTemplateChanges(body)) {
+        const rawTemplateBody = (res.req as unknown as { rawBody?: Buffer }).rawBody;
+        const outcome = await this.templateStatusEvents.processMetaWebhook(
+          rawTemplateBody,
+          headers['x-hub-signature-256'],
+          body,
+        );
+        if (outcome.status !== HttpStatus.OK || !hasMetaNonTemplateChanges(body)) {
+          return res.status(outcome.status).send(outcome.body);
+        }
       }
       const webhookConsumer = await this.payloadConsumerResolver.forProvider(provider, body);
 
@@ -822,13 +844,30 @@ export class WhatsappConfigController {
       return this.configNotFound(res);
     }
 
-    await this.whatsappConfigService.sendTemplateMessage(
-      config.phoneNumber,
-      body.to,
-      template.name,
-      template.language,
-      body.variables,
-    );
+    try {
+      await this.whatsappConfigService.sendTemplateMessage(
+        config.phoneNumber,
+        body.to,
+        template,
+        // Solo las llaves conocidas: `variables` no se valida por dentro, y una `headerImage` metida
+        // ahí se saltaría la revisión de `headerImageUrl`.
+        {
+          body: body.variables?.body,
+          header: body.variables?.header,
+          buttons: body.variables?.buttons,
+          ...(body.headerImageUrl && { headerImage: { link: body.headerImageUrl } }),
+        },
+      );
+    } catch (error) {
+      if (error instanceof TemplateNotSendableError) {
+        const rejected = new ApiResponseBuilder<boolean>()
+          .setStatusCode(HttpStatus.BAD_REQUEST)
+          .setData(false)
+          .setMessage(error.message);
+        return res.status(HttpStatus.BAD_REQUEST).json(rejected.build());
+      }
+      throw error;
+    }
 
     const apiResponse = new ApiResponseBuilder<boolean>();
     apiResponse.setStatusCode(HttpStatus.OK).setData(true).setMessage('Template message sent');

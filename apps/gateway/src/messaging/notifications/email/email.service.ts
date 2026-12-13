@@ -38,6 +38,7 @@ export class EmailService {
   // Alerta interna de un cron, sin request-context de locale, específica del régimen
   // fiscal mexicano (CFDI/SAT) — se deja en español a propósito, no es contenido bilingüe.
   private cfdiFailuresAlertTemplate: handlebars.TemplateDelegate;
+  private whatsappTemplateStatusAlertTemplate: handlebars.TemplateDelegate;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -87,6 +88,7 @@ export class EmailService {
     );
     this.emailServiceRequestTemplate = this.loadTemplate('request_services_info.hbs');
     this.cfdiFailuresAlertTemplate = this.loadTemplate('cfdi_failures_alert.hbs');
+    this.whatsappTemplateStatusAlertTemplate = this.loadTemplate('whatsapp_template_status_alert.hbs');
   }
 
   private loadTemplate(templateName: string): handlebars.TemplateDelegate {
@@ -346,6 +348,47 @@ export class EmailService {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       this.logger.error(
         `sendCfdiFailuresAlert >> Error enviando email a ${targetEmail}: ${errorMessage}`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Aviso interno de que una plantilla de WhatsApp pasó a rechazada, pausada o deshabilitada: los
+   * seguimientos que la usan van a fallar. Uno por evento; nunca lanza.
+   */
+  async sendWhatsappTemplateStatusAlert(
+    targetEmail: string,
+    alert: {
+      templateName: string;
+      language: string;
+      status: string;
+      previousStatus: string | null;
+      reason: string | null;
+      provider: string;
+      wabaId: string;
+      numbers: { organization: string; number: string }[];
+    },
+  ): Promise<unknown> {
+    try {
+      return await this.transporter.sendMail({
+        to: targetEmail,
+        subject: `[Tesseract] Plantilla de WhatsApp ${alert.status}: ${alert.templateName}`,
+        html: this.whatsappTemplateStatusAlertTemplate({
+          template_name: alert.templateName,
+          language: alert.language,
+          status: alert.status,
+          previous_status: alert.previousStatus,
+          reason: alert.reason,
+          provider: alert.provider,
+          waba_id: alert.wabaId,
+          numbers: alert.numbers,
+        }),
+      });
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(
+        `sendWhatsappTemplateStatusAlert >> Error enviando email a ${targetEmail}: ${errorMessage}`,
       );
       return null;
     }

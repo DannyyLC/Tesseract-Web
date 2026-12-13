@@ -1,3 +1,7 @@
+export * from './template-draft';
+export * from './template-status';
+export * from './template-edit';
+
 /**
  * Lo único que la API dice de las credenciales del proveedor. Los secretos (`appSecret`,
  * `accessToken`) nunca salen del gateway: solo se informa si están cargados, para que la UI
@@ -35,8 +39,10 @@ export interface WhatsAppConfig {
    * número de destino que lo desambigüe solo, a diferencia del webhook de WhatsApp).
    */
   isDefaultForOutbound: boolean;
-  /** WABA del número. Solo lo tienen los números dados de alta por Embedded Signup. */
+  /** WABA del número. Lo llena el Embedded Signup o un super admin a mano; hace falta para importar plantillas. */
   wabaId: string | null;
+  /** Solo en la lista del super admin: plantillas del número por estado. */
+  templateStatusCounts?: WhatsAppTemplateStatusCounts;
   organizationId: string;
   createdAt: Date;
   updatedAt: Date;
@@ -52,9 +58,99 @@ export interface WhatsAppTemplate {
   /** Texto del cuerpo tal como está aprobado en Meta, con {{1}}, {{2}}… */
   body?: string | null;
   isActive: boolean;
+  /** Id de la plantilla en Meta. NULL = capturada a mano y nunca importada. */
+  externalId: string | null;
+  /** Estado en Meta (`APPROVED`, `PENDING`, `REJECTED`…). Solo `APPROVED` se puede enviar. */
+  status: string | null;
+  category: string | null;
+  parameterFormat: WhatsAppTemplateParameterFormat | null;
+  /** Por qué el envío no sabe armarla todavía. NULL = se puede enviar. */
+  unsupportedReason: WhatsAppTemplateUnsupportedReason | null;
+  syncedAt: Date | null;
+  /** Componentes completos tal como están en Meta (header, cuerpo, pie, botones, ejemplos). */
+  components: unknown[] | null;
+  /** Motivo del rechazo que dio Meta, si lo hay. */
+  rejectionReason: string | null;
+  /** Cuándo se mandó a revisión. NULL en las importadas de Meta (Meta no da la fecha). */
+  submittedAt: Date | null;
+  /** Cuándo cambió el estado por última vez. */
+  statusUpdatedAt: Date | null;
+  /** Formato del header en Meta (`TEXT`, `IMAGE`…). NULL = sin header o sin importar todavía. */
+  headerFormat: string | null;
+  /**
+   * La imagen que se envía en el header de una plantilla `IMAGE` si el envío no trae otra. NULL en
+   * una `IMAGE` importada sin imagen asignada: el agente no la ve hasta que se le asigne una.
+   */
+  headerImageId: string | null;
   whatsAppConfigId: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** `POSITIONAL` = `{{1}}`, `{{2}}`…; `NAMED` = `{{nombre}}`, y cada parámetro viaja con su nombre. */
+export type WhatsAppTemplateParameterFormat = 'POSITIONAL' | 'NAMED';
+
+/**
+ * Por qué una plantilla importada no se puede enviar con lo que hoy arma el envío (solo variables
+ * de texto en el cuerpo). Es un código: el texto lo pone la UI en su idioma.
+ */
+export const WHATSAPP_TEMPLATE_UNSUPPORTED_REASONS = [
+  /** Header con video, documento o ubicación (la imagen sí se envía). */
+  'header_media',
+  /** Header de texto con variables. */
+  'header_variables',
+  /** Botón con variable (p. ej. URL dinámica). */
+  'button_variables',
+  /** Botón de un tipo que el envío no arma (copiar código, OTP, catálogo, flow…). */
+  'button_type',
+  /** Componente que el envío no arma (carrusel, oferta por tiempo limitado…). */
+  'component_type',
+  /** Plantilla de autenticación: exige el código en un botón. */
+  'authentication',
+] as const;
+export type WhatsAppTemplateUnsupportedReason = (typeof WHATSAPP_TEMPLATE_UNSUPPORTED_REASONS)[number];
+
+/** Una plantilla en el resumen de una importación: `nombre (idioma)`. */
+export interface WhatsAppTemplateRef {
+  name: string;
+  language: string;
+}
+
+/** Lo que devuelve `POST admin/organizations/:id/whatsapp/:configId/templates/refresh-status`. */
+export interface WhatsAppTemplateStatusRefresh {
+  /** Plantillas de este número que se encontraron en la WABA. */
+  checked: number;
+  /** Las que cambiaron de estado en esta consulta. */
+  changed: (WhatsAppTemplateRef & { from: string | null; to: string })[];
+  /** Guardadas aquí pero ausentes en la WABA. No se tocan: para eso está Importar. */
+  missing: WhatsAppTemplateRef[];
+  checkedAt: Date;
+}
+
+/**
+ * Cuántas plantillas de un número hay por estado, para ver de un vistazo dónde hay algo pendiente.
+ * `unknown` = capturadas a mano y nunca importadas (sin estado).
+ */
+export interface WhatsAppTemplateStatusCounts {
+  approved: number;
+  pending: number;
+  rejected: number;
+  /** `PAUSED` o `DISABLED`. */
+  paused: number;
+  unknown: number;
+}
+
+/** Lo que devuelve `POST admin/organizations/:id/whatsapp/:configId/templates/import`. */
+export interface WhatsAppTemplateImportSummary {
+  /** Plantillas que trajo la WABA. */
+  total: number;
+  created: WhatsAppTemplateRef[];
+  updated: WhatsAppTemplateRef[];
+  /** Estaban activas aquí y ya no existen en la WABA: se desactivaron, no se borraron. */
+  deactivated: WhatsAppTemplateRef[];
+  /** Cambió el número o el formato de sus variables: los nombres que tenían se reemplazaron. */
+  variablesReset: WhatsAppTemplateRef[];
+  unsupported: (WhatsAppTemplateRef & { reason: WhatsAppTemplateUnsupportedReason })[];
 }
 
 // ─── Embedded Signup (YCloud Partner Direct Link) ─────────────────────────
