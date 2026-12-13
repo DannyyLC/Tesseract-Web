@@ -185,9 +185,7 @@ Preguntan si eres un robot:
 
 ```json
 {
-  "type": "agent",
   "graph": {
-    "type": "pipeline",
     "schema_version": 1,
     "nodes": [{ "id": "agente", "type": "agent", "agent": "default", "max_iterations": 8 }],
     "edges": [

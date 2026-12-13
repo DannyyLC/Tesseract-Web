@@ -29,6 +29,7 @@ export function WorkflowKpis({ kpis }: { kpis: AdminWorkflowAnalyticsKpis }) {
           hint={t('executionsHint', {
             rate: formatPct(kpis.successRate),
             failed: kpis.failed,
+            blocked: kpis.blocked,
           })}
         />
         <KpiCard

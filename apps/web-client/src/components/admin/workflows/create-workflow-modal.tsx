@@ -34,9 +34,7 @@ interface Props {
 /** Pipeline mínimo que sí arranca: un agente, START → agente → END. */
 function blankConfig(model: string) {
   return {
-    type: 'agent',
     graph: {
-      type: 'pipeline',
       schema_version: 1,
       nodes: [{ id: 'agente', type: 'agent', agent: 'principal' }],
       edges: [

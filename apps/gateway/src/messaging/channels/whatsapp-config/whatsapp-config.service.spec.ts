@@ -34,8 +34,8 @@ describe('WhatsappConfigService', () => {
   const mockDriveService: any = { getFilesFromPublicFolder: jest.fn() };
   const mockConversationsService: any = { update: jest.fn() };
   const mockCipher: any = {
-    encryptFields: jest.fn(async (data: object) => ({ ...data, encrypted: true })),
-    decryptFields: jest.fn(async (data: object) => data),
+    encryptFields: jest.fn((data: object) => Promise.resolve({ ...data, encrypted: true })),
+    decryptFields: jest.fn((data: object) => Promise.resolve(data)),
   };
 
   beforeEach(() => {

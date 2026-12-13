@@ -14,7 +14,13 @@
 
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { MODEL_EFFECTIVE_FROM, llmModels, toolCatalogs, notifications } from './seed-data';
+import {
+  MODEL_EFFECTIVE_FROM,
+  llmModels,
+  promptCacheColumns,
+  toolCatalogs,
+  notifications,
+} from './seed-data';
 import { notificationTranslationsEn, toolTranslationsEn } from './seed-translations-en';
 
 /** Escapa comillas simples para un literal de texto Postgres. `null`/`undefined` -> `NULL`. */
@@ -25,6 +31,11 @@ function sqlString(value: string | null | undefined): string {
 
 function sqlBool(value: boolean): string {
   return value ? 'true' : 'false';
+}
+
+/** Número literal, o `NULL`. */
+function sqlNumber(value: number | null): string {
+  return value === null ? 'NULL' : String(value);
 }
 
 function sqlArray(values: string[]): string {
@@ -72,18 +83,24 @@ function buildSql(): string {
   // ── Modelos LLM ──────────────────────────────────────────────────────────
   push('-- Modelos LLM');
   for (const model of llmModels) {
+    const cache = promptCacheColumns(model);
     push(
       `INSERT INTO "llm_models" (` +
         `"id", "provider", "modelName", "tier", "llmCategoryId", "inputPricePer1m", ` +
-        `"outputPricePer1m", "contextWindow", "recommendedMaxTokens", "supportsTemperature", ` +
+        `"outputPricePer1m", "supportsPromptCache", "cacheReadPricePer1m", ` +
+        `"cacheWritePricePer1m", "contextWindow", "recommendedMaxTokens", "maxOutputTokens", ` +
+        `"supportsTemperature", ` +
         `"allowedParams", "effectiveFrom", "effectiveTo", "isActive", "currency", "createdAt", ` +
         `"updatedAt")` +
         `\nVALUES (` +
         `gen_random_uuid(), ${sqlString(model.provider)}, ${sqlString(model.modelName)}, ` +
         `${sqlString(model.tier)}, ` +
         `(SELECT "id" FROM "llm_model_categories" WHERE "name" = ${sqlString(model.category)}), ` +
-        `${model.inputPricePer1m}, ${model.outputPricePer1m}, ${model.contextWindow}, ` +
-        `${model.recommendedMaxTokens}, ${model.supportsTemperature ?? true}, ` +
+        `${model.inputPricePer1m}, ${model.outputPricePer1m}, ` +
+        `${sqlBool(cache.supportsPromptCache)}, ${sqlNumber(cache.cacheReadPricePer1m)}, ` +
+        `${sqlNumber(cache.cacheWritePricePer1m)}, ${model.contextWindow}, ` +
+        `${model.recommendedMaxTokens}, ${model.maxOutputTokens}, ` +
+        `${model.supportsTemperature ?? true}, ` +
         `${sqlString(JSON.stringify(model.allowedParams ?? {}))}::jsonb, ` +
         `${sqlTimestamp(MODEL_EFFECTIVE_FROM)}, NULL, true, ` +
         `'USD', now(), now())` +
@@ -94,6 +111,10 @@ function buildSql(): string {
         `\n  "outputPricePer1m" = EXCLUDED."outputPricePer1m",` +
         `\n  "contextWindow" = EXCLUDED."contextWindow",` +
         `\n  "recommendedMaxTokens" = EXCLUDED."recommendedMaxTokens",` +
+        `\n  "maxOutputTokens" = EXCLUDED."maxOutputTokens",` +
+        `\n  "supportsPromptCache" = EXCLUDED."supportsPromptCache",` +
+        `\n  "cacheReadPricePer1m" = EXCLUDED."cacheReadPricePer1m",` +
+        `\n  "cacheWritePricePer1m" = EXCLUDED."cacheWritePricePer1m",` +
         `\n  "supportsTemperature" = EXCLUDED."supportsTemperature",` +
         `\n  "allowedParams" = EXCLUDED."allowedParams",` +
         `\n  "isActive" = true,` +

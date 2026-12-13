@@ -11,6 +11,7 @@ from typing import Any, Dict, List
 from langchain_core.messages import AIMessage, ToolMessage
 
 from core.context import TenantContext
+from core.llm import block_reason, preamble_text, visible_text
 from core.llm_errors import LLMCallError
 from core.prompts import apply_system_prompt, build_time_context
 from tools.scheduled_events import context_block_for as scheduled_events_context_block
@@ -222,7 +223,7 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
                 if not getattr(response, "tool_calls", None):
                     # Respuesta final de texto — salir del loop
                     final_response = response
-                    content = response.content
+                    content = visible_text(response)
                     break
 
                 # LLM quiere llamar tools: ejecutar y continuar
@@ -296,7 +297,7 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
                 )
                 try:
                     final_response = invoke_llm(llm, current_messages)
-                    content = final_response.content
+                    content = visible_text(final_response)
                 except Exception as e:
                     logger.error(
                         f"[{ctx.workflow_id}] Node '{node_id}' final LLM error: {e}", exc_info=True
@@ -315,7 +316,30 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
                 logger.error(f"[{ctx.workflow_id}] Node '{node_id}' LLM error: {e}", exc_info=True)
                 raise LLMCallError(agent_name, node_id, e) from e
 
-            content = final_response.content
+            content = visible_text(final_response)
+
+        # Bloqueo de seguridad del proveedor: no es un error. La respuesta viene sin texto y
+        # el gateway contesta con el mensaje que configuró el workflow.
+        blocked_reason = block_reason(final_response)
+        if blocked_reason:
+            logger.warning(
+                f"[{ctx.workflow_id}] Node '{node_id}' ({agent_name}): el proveedor bloqueó la "
+                f"respuesta ({blocked_reason})"
+            )
+            updates["content_blocked"] = [
+                {"node_id": node_id, "agent": agent_name, "reason": blocked_reason}
+            ]
+        elif preceding_messages and not silent and not content.strip():
+            # El modelo escribió su cierre junto a la tool call y después no agregó nada: ese
+            # texto es lo único que hay para el cliente, y es mejor que dejarlo sin respuesta.
+            # Con bloqueo no aplica (responde el mensaje del workflow).
+            written = (preamble_text(m) for m in reversed(preceding_messages) if isinstance(m, AIMessage))
+            content = next((text for text in written if text.strip()), content)
+            if content.strip():
+                logger.warning(
+                    f"[{ctx.workflow_id}] Node '{node_id}' ({agent_name}): respuesta final vacía, "
+                    f"se usa el texto que acompañó a la última tool call"
+                )
 
         # ------------------------------------------------------------------
         # Procesar respuesta final: classification_pattern y output_variable
@@ -391,7 +415,9 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
             # preceding_messages contiene los AIMessage(tool_calls) + ToolMessages intermedios.
             # El mensaje final solo se agrega si tiene contenido visible tras limpiar el tag.
             if content:
-                if content == final_response.content:
+                # Se reusa el original solo si ya era exactamente ese texto: con bloques (preámbulo,
+                # razonamiento) o con el tag del router quitado, se arma un mensaje limpio.
+                if isinstance(final_response.content, str) and content == final_response.content:
                     final_msg = final_response
                 else:
                     # Mensaje limpio, preservando metadata de tokens para el accounting del servicer
@@ -402,9 +428,18 @@ def make_agent_node(node_id: str, agent_name: str, output_variable: str | None, 
                         final_msg.response_metadata = final_response.response_metadata
 
                 updates["messages"] = preceding_messages + [final_msg]
-            elif preceding_messages:
-                # Solo hubo tool calls (sin texto final visible)
-                updates["messages"] = preceding_messages
+            else:
+                if preceding_messages:
+                    # Solo hubo tool calls (sin texto final visible)
+                    updates["messages"] = preceding_messages
+                # Sin mensaje final (respuesta vacía o bloqueada) su uso no viaja en `messages`,
+                # pero la llamada se cobró: va a internal_usage para no perderlo.
+                usage = getattr(final_response, "usage_metadata", None)
+                if usage:
+                    updates["internal_usage"] = [{
+                        "usage_metadata": usage,
+                        "response_metadata": getattr(final_response, "response_metadata", None),
+                    }]
 
         if variables_delta:
             updates["variables"] = variables_delta

@@ -59,7 +59,6 @@ export interface MediaProcessingConfig {
 
 export interface WorkflowConfig {
   graph?: {
-    type?: string;
     schema_version?: number;
     nodes?: GraphNode[];
     edges?: GraphEdge[];
@@ -68,6 +67,8 @@ export interface WorkflowConfig {
   };
   agents?: Record<string, AgentConfig>;
   mediaProcessing?: MediaProcessingConfig;
+  /** Qué responde el asistente cuando el proveedor bloquea una respuesta por seguridad. */
+  contentPolicy?: { blockedMessage?: string; [key: string]: unknown };
   [key: string]: unknown;
 }
 

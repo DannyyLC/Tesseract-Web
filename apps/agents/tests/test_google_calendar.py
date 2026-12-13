@@ -14,12 +14,12 @@ Cubre:
 import pytest
 import sys
 from pathlib import Path
-from unittest.mock import patch, Mock, MagicMock
+from unittest.mock import patch, Mock
 
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
-from tools.google.calendar import GoogleCalendarClient, load_google_calendar_tools
+from tools.google.calendar import GoogleCalendarClient, load_google_calendar_tools  # noqa: E402
 
 
 # ──────────────────────────────────────────────

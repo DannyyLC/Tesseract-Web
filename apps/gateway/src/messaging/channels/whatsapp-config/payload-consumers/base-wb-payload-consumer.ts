@@ -40,8 +40,8 @@ export abstract class BaseWBPayloadConsumer<TPayload> implements IWBPayloadConsu
   ) {}
 
   async initAsyncProcesses() {
-    var targetNumber = this.getWBEventType() == WBEventTypes.MsgEchoes ? this.getFromNumber() : this.getToNumber();
-    var account = await this.whatsappConfigService.getWhatsappConfigByPhoneNumber(targetNumber);
+    const targetNumber = this.getWBEventType() == WBEventTypes.MsgEchoes ? this.getFromNumber() : this.getToNumber();
+    const account = await this.whatsappConfigService.getWhatsappConfigByPhoneNumber(targetNumber);
 
     if (account) this.associatedAccount = account;
   }

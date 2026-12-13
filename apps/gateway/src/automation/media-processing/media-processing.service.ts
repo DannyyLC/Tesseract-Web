@@ -138,7 +138,7 @@ export class MediaProcessingService {
           };
         }
 
-        const { maxBytes, sourceHeaders, ...persistable } = attachment;
+        const { maxBytes: _maxBytes, sourceHeaders: _sourceHeaders, ...persistable } = attachment;
 
         const result = await this.adapter.process({
           ...attachment,

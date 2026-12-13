@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { toIntlLocale } from '@/lib/intl-locale';
@@ -12,6 +12,9 @@ interface Props {
   placeholder?: string;
   minRows?: number;
 }
+
+const TEXTAREA_CLASS =
+  'w-full resize-none rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 font-mono text-xs leading-relaxed text-text-primary outline-none transition-colors';
 
 /**
  * Textarea para system prompts.
@@ -30,21 +33,45 @@ export function PromptEditor({
   const t = useTranslations('Admin.PromptEditor');
   const intlLocale = toIntlLocale(useLocale());
   const ref = useRef<HTMLTextAreaElement>(null);
+  const measureRef = useRef<HTMLTextAreaElement>(null);
   const [expanded, setExpanded] = useState(false);
 
   // Autoexpansión: la altura sigue al contenido en vez de dejar una barra interna.
+  // Se mide en un clon oculto, nunca en el textarea visible: colapsarlo a `auto` para leer
+  // su `scrollHeight` encogía la página un instante, el navegador recortaba el scroll y la
+  // vista saltaba con cada tecla. La altura solo se toca cuando de verdad cambia.
+  const fitHeight = useCallback(() => {
+    const el = ref.current;
+    const measure = measureRef.current;
+    if (!el || !measure || expanded) return;
+    measure.style.width = `${el.offsetWidth}px`;
+    measure.value = el.value;
+    const border = el.offsetHeight - el.clientHeight;
+    const next = `${Math.max(measure.scrollHeight + border, minRows * 20)}px`;
+    if (el.style.height !== next) el.style.height = next;
+  }, [expanded, minRows]);
+
+  useLayoutEffect(fitHeight, [value, fitHeight]);
+
+  // El ancho también cambia los renglones (ventana, sidebar colapsado).
   useEffect(() => {
     const el = ref.current;
-    if (!el || expanded) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.max(el.scrollHeight, minRows * 20)}px`;
-  }, [value, expanded, minRows]);
+    if (!el) return;
+    let width = el.offsetWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.offsetWidth === width) return;
+      width = el.offsetWidth;
+      fitHeight();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fitHeight]);
 
   const chars = value?.length ?? 0;
   const lines = value ? value.split('\n').length : 0;
 
   return (
-    <div className={expanded ? 'fixed inset-0 z-[80] flex flex-col bg-surface p-4' : ''}>
+    <div className={expanded ? 'fixed inset-0 z-[80] flex flex-col bg-surface p-4' : 'relative'}>
       <div className="mb-1 flex items-center justify-between">
         <label className="text-xs font-medium text-text-secondary">{label}</label>
         <div className="flex items-center gap-3">
@@ -68,9 +95,16 @@ export function PromptEditor({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         spellCheck={false}
-        className={`w-full resize-none rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 font-mono text-xs leading-relaxed text-text-primary outline-none transition-colors ${
-          expanded ? 'flex-1' : ''
-        }`}
+        className={`${TEXTAREA_CLASS} ${expanded ? 'flex-1' : ''}`}
+      />
+      {/* Clon para medir: mismas clases (fuente, padding, borde), fuera de la vista. */}
+      <textarea
+        ref={measureRef}
+        aria-hidden
+        tabIndex={-1}
+        readOnly
+        rows={1}
+        className={`${TEXTAREA_CLASS} pointer-events-none invisible absolute left-0 top-0 !h-0 overflow-hidden`}
       />
     </div>
   );

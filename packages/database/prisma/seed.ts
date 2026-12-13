@@ -3,7 +3,13 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { config } from 'dotenv';
 import { resolve } from 'node:path';
-import { MODEL_EFFECTIVE_FROM, llmModels, toolCatalogs, notifications } from './seed-data';
+import {
+  MODEL_EFFECTIVE_FROM,
+  llmModels,
+  promptCacheColumns,
+  toolCatalogs,
+  notifications,
+} from './seed-data';
 import { notificationTranslationsEn, toolTranslationsEn } from './seed-translations-en';
 
 // El .env vive en la raíz del monorepo (mismo criterio que prisma.config.ts)
@@ -35,7 +41,14 @@ async function seedModels() {
 
   // 2. Upsert de modelos, enlazando por llmCategoryId.
   for (const model of llmModels) {
-    const { category, supportsTemperature = true, allowedParams = {}, ...modelData } = model;
+    const {
+      category,
+      supportsTemperature = true,
+      allowedParams = {},
+      promptCache: _promptCache,
+      ...modelData
+    } = model;
+    const cache = promptCacheColumns(model);
     const llmCategoryId = categoryIdByName.get(category) ?? null;
     await prisma.llmModel.upsert({
       where: {
@@ -47,6 +60,7 @@ async function seedModels() {
       },
       create: {
         ...modelData,
+        ...cache,
         supportsTemperature,
         allowedParams,
         llmCategoryId,
@@ -61,6 +75,8 @@ async function seedModels() {
         outputPricePer1m: model.outputPricePer1m,
         contextWindow: model.contextWindow,
         recommendedMaxTokens: model.recommendedMaxTokens,
+        maxOutputTokens: model.maxOutputTokens,
+        ...cache,
         supportsTemperature,
         allowedParams,
         isActive: true,

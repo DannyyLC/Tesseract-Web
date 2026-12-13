@@ -40,8 +40,9 @@ import {
 } from '../_components/whatsapp-options-preview';
 import {
   CatalogImagesPreview,
+  conversationImageUrl,
   readCatalogImageCaptions,
-} from '../_components/catalog-images-preview';
+} from '@/components/datasets/catalog-images-preview';
 import ConversationEventsModal from '../_components/conversation-events-modal';
 import { useConversationEvents } from '@/hooks/automation/use-scheduled-events';
 import { toApiError } from '@/lib/api/api-error';
@@ -59,6 +60,11 @@ interface Message {
   interactive?: MessageInteractive;
   /** Descripciones de las imágenes de catálogo que mandó el agente, en orden. */
   images?: string[];
+  /**
+   * De dónde pedir las imágenes cuando llegaron en vivo (evento `images` del stream). El mensaje
+   * local conserva su id temporal: cambiarlo remonta el nodo y framer-motion lo re-anima.
+   */
+  imagesSource?: { conversationId: string; messageId: string };
 }
 
 /**
@@ -469,6 +475,29 @@ export default function WorkflowChatPage() {
         isNewConversation ? undefined : { conversationId }, // Metadata only if existing conversation
         (event, data) => {
           const receivedId = eventString(data);
+          if (event === 'images') {
+            // El gateway guardó la respuesta y manda su id real: las fotos se pegan al mensaje
+            // que ya está en pantalla, sin volver a pedir la conversación.
+            const payload = data as {
+              conversationId?: string;
+              messageId?: string;
+              images?: { caption?: string }[];
+            };
+            if (payload?.conversationId && payload.messageId && payload.images?.length) {
+              const source = {
+                conversationId: payload.conversationId,
+                messageId: payload.messageId,
+              };
+              const captions = payload.images.map((image) => image.caption ?? '');
+              setMessages((prev) => {
+                const last = prev[prev.length - 1];
+                if (!last || last.role !== 'assistant') return prev;
+                return [...prev.slice(0, -1), { ...last, images: captions, imagesSource: source }];
+              });
+              setTimeout(scrollToBottom, 50);
+            }
+            return;
+          }
           if (event === 'conversation_id' && receivedId) {
             // Si es una conversacion nueva (ID recibido != ID actual URL)
             if (receivedId !== conversationId) {
@@ -958,8 +987,10 @@ export default function WorkflowChatPage() {
                         {msg.interactive && <WhatsappOptionsPreview interactive={msg.interactive} />}
                         {msg.images && (
                           <CatalogImagesPreview
-                            conversationId={conversationId}
-                            messageId={msg.id}
+                            imageUrl={conversationImageUrl(
+                              msg.imagesSource?.conversationId ?? conversationId,
+                              msg.imagesSource?.messageId ?? msg.id,
+                            )}
                             captions={msg.images}
                           />
                         )}

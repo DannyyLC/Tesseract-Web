@@ -35,11 +35,7 @@ import {
   WHATSAPP_SESSION_SECRET_FIELDS,
   whatsappSessionContext,
 } from './whatsapp-session-data';
-import { WhatsAppInboundEvent } from './dto';
 import { toText } from '@/platform/common/utils/to-text';
-import { httpErrorDetail } from '@/platform/common/utils/error-message';
-
-const YCLOUD_API_BASE = process.env.YCLOUD_API_BASE ?? 'https://api.ycloud.com/v2';
 
 /** Ventana de tolerancia para el timestamp de la firma de webhooks (5 minutos). */
 const WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 300;
@@ -465,14 +461,14 @@ export class WhatsappConfigService {
     });
     const existing =
       current?.sessionData && typeof current.sessionData === 'object' && !Array.isArray(current.sessionData)
-        ? (current.sessionData as JsonObject)
+        ? (current.sessionData)
         : {};
 
     return (await this.secretFieldsCipher.encryptFields(
       { ...existing, ...patch },
       WHATSAPP_SESSION_SECRET_FIELDS,
       whatsappSessionContext(configId),
-    )) as JsonObject;
+    ));
   }
 
   /** Marca el número como verificado por un super admin. Idempotente: no pisa la fecha original. */
@@ -630,7 +626,7 @@ export class WhatsappConfigService {
 
   async sendTextMessage(from: string, to: string, message: string): Promise<void> {
     const { transporter, sender } = await this.resolveTransporter(from);
-    await transporter.sendTxtMessage(sender, to, await this.sanitizeOutput(message));
+    await transporter.sendTxtMessage(sender, to, this.sanitizeOutput(message));
   }
 
   /** Botones o lista. El cuerpo pasa por el mismo saneado que el texto libre. */

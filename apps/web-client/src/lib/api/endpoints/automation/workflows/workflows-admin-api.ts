@@ -1,7 +1,7 @@
 import { unwrapData } from '@/lib/api/unwrap-data';
 import ApiRequestManager from '@/lib/api/api-request-manager';
 import { DEFAULT_PAGE_SIZE } from '@tesseract/types';
-import type { ApiResponse } from '@tesseract/types';
+import type { AcceptedModelParam, ApiResponse } from '@tesseract/types';
 
 import type { WorkflowConfig } from '@/lib/workflow-config/config-edit';
 
@@ -65,7 +65,6 @@ export interface AdminWorkflowDetail extends Omit<AdminWorkflowListItem, '_count
 
 export interface EditorContext {
   nodeCatalog: {
-    graph_type: string;
     schema_version: number;
     node_types: Record<
       string,
@@ -87,8 +86,15 @@ export interface EditorContext {
     tier: string;
     /** Si acepta `temperature` (los modelos de razonamiento rechazan valores ≠ default). */
     supportsTemperature: boolean;
+    /** Si el modelo tiene caché de prompts en el catálogo (habilita `prompt_cache`). */
+    supportsPromptCache: boolean;
     /** `model_params` aceptados: `{ param: [valores] }`, lista vacía = cualquier valor. */
     allowedParams: Record<string, string[]>;
+    /**
+     * Lo que el editor ofrece: el contrato del proveedor filtrado por el catálogo
+     * (`acceptedModelParams`). Es lo mismo que exige el validador del gateway al guardar.
+     */
+    params: AcceptedModelParam[];
   }[];
 }
 
@@ -154,7 +160,12 @@ export interface AdminWorkflowIntegration {
   status: string;
   isConnected: boolean;
   connectionError: string | null;
-  toolCatalog: { toolName: string; displayName: string; provider: string | null; icon: string | null };
+  toolCatalog: {
+    toolName: string;
+    displayName: string;
+    provider: string | null;
+    icon: string | null;
+  };
   /** Vinculada a ESTE workflow. */
   linked: boolean;
   /** Workflows vivos de la organización que la usan. */

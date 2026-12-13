@@ -30,6 +30,13 @@ function input(overrides: Partial<CreditProjectionInput> = {}): CreditProjection
   };
 }
 
+
+/** El valor, o falla la prueba si no vino (en lugar de un `!`). */
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error('valor ausente');
+  return value;
+}
+
 describe('projectCredits', () => {
   it('sin historial suficiente no da fecha', () => {
     const result = projectCredits(
@@ -66,7 +73,7 @@ describe('projectCredits', () => {
     expect(result.method).toBe('weekday');
     // Mié 10 → 35, jue 25, vie 15, sáb 15, dom 15, lun 5, mar -5: se agota el martes.
     expect(result.depletionDate).toBe(dayKey(6));
-    expect(weekday(result.depletionDate!)).toBe(2);
+    expect(weekday(must(result.depletionDate))).toBe(2);
   });
 
   it('descuenta de hoy lo que ya se consumió', () => {
@@ -117,9 +124,12 @@ describe('projectCredits', () => {
     const result = projectCredits(input({ balance: 300, dailyConsumption: varying }));
 
     expect(result.range).not.toBeNull();
-    expect(result.range!.earliest <= result.depletionDate!).toBe(true);
-    expect(result.range!.latest! >= result.depletionDate!).toBe(true);
-    expect(result.range!.earliest < result.range!.latest!).toBe(true);
+    const range = must(result.range);
+    const depletion = must(result.depletionDate);
+    const latest = must(range.latest);
+    expect(range.earliest <= depletion).toBe(true);
+    expect(latest >= depletion).toBe(true);
+    expect(range.earliest < latest).toBe(true);
   });
 
   it('saldo en cero o negativo: ya está agotado', () => {
@@ -142,7 +152,8 @@ describe('projectCredits', () => {
     const result = projectCredits(input({ balance: 300, dailyConsumption: withIdleWeek }));
 
     expect(result.range).not.toBeNull();
-    expect(result.range!.latest).toBeNull();
-    expect(result.range!.earliest <= result.depletionDate!).toBe(true);
+    const range = must(result.range);
+    expect(range.latest).toBeNull();
+    expect(range.earliest <= must(result.depletionDate)).toBe(true);
   });
 });

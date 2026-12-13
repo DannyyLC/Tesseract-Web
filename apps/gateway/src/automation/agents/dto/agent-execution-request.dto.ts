@@ -120,18 +120,15 @@ export class AgentExecutionRequestDto {
   // CONFIGURACIÓN DEL WORKFLOW
   // ==========================================
   @ApiProperty({
-    description: `Configuración del grafo - FLEXIBLE para soportar múltiples tipos:
-            - react: { type: 'react', config: { max_iterations: 10, allow_interrupts: false } }
-            - supervisor: { type: 'supervisor', config: { supervisor_model: 'gpt-6-luna', members: [...] } }
-            - parallel: { type: 'parallel', config: { branches: [...], merge_strategy: 'first' } }
-            - sequential: { type: 'sequential', config: { steps: [...] } }
-            - router: { type: 'router', config: { routes: {...}, fallback: '...' } }`,
+    description:
+      'Grafo del pipeline (nodos, aristas y variables). Contrato en ' +
+      'docs/reference/pipeline-graph-schema.md.',
     example: {
-      type: 'react',
-      config: {
-        max_iterations: 10,
-        allow_interrupts: false,
-      },
+      nodes: [{ id: 'agente', type: 'agent', agent: 'principal' }],
+      edges: [
+        { from: 'START', to: 'agente' },
+        { from: 'agente', to: 'END' },
+      ],
     },
   })
   @IsObject()

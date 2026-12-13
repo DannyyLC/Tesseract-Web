@@ -26,6 +26,9 @@ export interface InfiniteSelectProps {
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
+  disabled?: boolean;
+  /** Nombre accesible del disparador cuando no hay `<label>` asociado. */
+  ariaLabel?: string;
 }
 
 /** Alto máximo del panel. También decide hacia qué lado abre cuando no cabe abajo. */
@@ -54,6 +57,8 @@ export function InfiniteSelect({
   searchValue,
   onSearchChange,
   searchPlaceholder,
+  disabled,
+  ariaLabel,
 }: InfiniteSelectProps) {
   const tShared = useTranslations('Shared.Loader');
   placeholder = placeholder ?? tShared('select');
@@ -179,7 +184,15 @@ export function InfiniteSelect({
 
   return (
     <div className={`relative ${className}`} ref={containerRef}>
-      <button type="button" onClick={() => setIsOpen(!isOpen)} className={triggerClassName}>
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        className={`${triggerClassName} disabled:cursor-not-allowed disabled:opacity-60`}
+      >
         <span className={selectedOption ? 'text-text-primary' : 'truncate text-text-secondary'}>
           {selectedOption ? selectedOption.label : placeholder}
         </span>

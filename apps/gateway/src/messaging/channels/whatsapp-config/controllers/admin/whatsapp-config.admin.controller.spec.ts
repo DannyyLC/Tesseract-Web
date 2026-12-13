@@ -218,7 +218,7 @@ describe('WhatsappConfigAdminController', () => {
       it('manda solo las credenciales presentes como sessionData parcial', async () => {
         mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue(metaConfig);
 
-        await controller.update('org-1', 'c-1', { displayName: 'x', accessToken: 'nuevo' } as any);
+        await controller.update('org-1', 'c-1', { displayName: 'x', accessToken: 'nuevo' });
 
         expect(mockWhatsappConfigService.updateConfig).toHaveBeenCalledWith('c-1', {
           displayName: 'x',
@@ -229,7 +229,7 @@ describe('WhatsappConfigAdminController', () => {
       it('sin credenciales no manda sessionData', async () => {
         mockWhatsappConfigService.getWhatsappConfigById.mockResolvedValue(metaConfig);
 
-        await controller.update('org-1', 'c-1', { displayName: 'x' } as any);
+        await controller.update('org-1', 'c-1', { displayName: 'x' });
 
         expect(mockWhatsappConfigService.updateConfig).toHaveBeenCalledWith('c-1', { displayName: 'x' });
       });
@@ -260,7 +260,7 @@ describe('WhatsappConfigAdminController', () => {
       it('cambia el teléfono cuando está libre', async () => {
         mockWhatsappConfigService.isPhoneNumberTaken.mockResolvedValue(false);
 
-        await controller.update('org-1', 'c-1', { phoneNumber: '+525522222222' } as any);
+        await controller.update('org-1', 'c-1', { phoneNumber: '+525522222222' });
 
         expect(mockWhatsappConfigService.isPhoneNumberTaken).toHaveBeenCalledWith('+525522222222', 'c-1');
         expect(mockWhatsappConfigService.updateConfig).toHaveBeenCalledWith('c-1', {
@@ -278,7 +278,7 @@ describe('WhatsappConfigAdminController', () => {
       });
 
       it('si el teléfono no cambia, no consulta duplicados', async () => {
-        await controller.update('org-1', 'c-1', { phoneNumber: '+525511111111', displayName: 'x' } as any);
+        await controller.update('org-1', 'c-1', { phoneNumber: '+525511111111', displayName: 'x' });
 
         expect(mockWhatsappConfigService.isPhoneNumberTaken).not.toHaveBeenCalled();
       });

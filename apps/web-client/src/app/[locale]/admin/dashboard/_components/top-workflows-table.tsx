@@ -13,7 +13,7 @@ interface Props {
 export function TopWorkflowsTable({ items, metric, onMetricChange }: Props) {
   const t = useTranslations('Admin.Dashboard.TopWorkflows');
   return (
-    <section className="rounded-2xl border border-border bg-surface">
+    <section className="rounded-2xl border border-border bg-dashboard-background">
       <div className="flex items-center justify-between gap-3 border-b border-border p-5">
         <h3 className="text-lg font-semibold text-text-primary">{t('title')}</h3>
         <div className={segmentedTrackClass}>

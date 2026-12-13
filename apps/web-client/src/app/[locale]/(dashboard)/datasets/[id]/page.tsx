@@ -293,9 +293,7 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
             readOnly={!canEdit}
             createDisabledReason={atRowLimit ? t('writesBlocked') : undefined}
             selection={canEdit ? selection : undefined}
-            onCreate={async (data) => {
-              await createRecord.mutateAsync({ id, data });
-            }}
+            onCreate={(data) => createRecord.mutateAsync({ id, data })}
             onUpdate={async (recordId, data) => {
               await updateRecord.mutateAsync({ id, recordId, data });
             }}

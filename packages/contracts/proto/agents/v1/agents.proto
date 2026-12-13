@@ -14,8 +14,8 @@ service AgentsService {
 // ── Node catalog ──────────────────────────────────────────────────────────────
 
 message NodeCatalogRequest {
-  // Tipo de grafo (por ahora solo "pipeline"; vacío = todos los disponibles)
-  string graph_type = 1;
+  reserved 1;
+  reserved "graph_type";
 }
 
 message NodeCatalogResponse {
@@ -61,6 +61,56 @@ message AgentConfig {
   // response?}). Viaja como JSON string (mismo idioma que graph_config). El motor
   // las construye vía tools.signals.load_signal_tools y las bindea al LLM.
   string          signal_tools_json = 10;
+
+  // ── Conectores por proveedor (docs/plans/router-proveedores-llm.md) ──────────
+  //
+  // Todo lo de abajo es aditivo: un motor viejo lo ignora y un gateway viejo no lo
+  // manda. Mientras convivan, `fallbacks` y `model_params_json` siguen viajando; se
+  // retiran cuando gateway y motor nuevos estén desplegados.
+
+  // Proveedor del modelo según el catálogo (`llm_models.provider`): "openai",
+  // "anthropic" o "google". Vacío = gateway viejo o modelo fuera del catálogo.
+  string                 provider        = 11;
+  // Los mismos fallbacks que `fallbacks`, en el mismo orden, con su proveedor.
+  repeated FallbackModel fallback_models = 12;
+
+  // Parámetros propios del proveedor del modelo principal. Cada mensaje lleva solo
+  // campos `optional`: ausente = no se manda al proveedor. Una capacidad nueva de un
+  // modelo es un campo nuevo en el mensaje de su proveedor. Los valores son strings
+  // (no enums) porque los valores válidos los decide el catálogo (`allowedParams`),
+  // no el contrato: un valor nuevo no obliga a tocar el proto.
+  oneof provider_params {
+    OpenAIParams    openai    = 13;
+    AnthropicParams anthropic = 14;
+    GoogleParams    google    = 15;
+  }
+
+  // Tope de salida del modelo en el catálogo (`llm_models.maxOutputTokens`). Default de los
+  // proveedores que exigen uno (Anthropic) cuando el agente no define `max_tokens`. 0 = no vino.
+  int32 max_output_tokens = 16;
+}
+
+message FallbackModel {
+  string model             = 1;
+  string provider          = 2;
+  int32  max_output_tokens = 3;  // como AgentConfig.max_output_tokens
+}
+
+// OpenAI, Responses API.
+message OpenAIParams {
+  optional string reasoning_effort = 1;  // reasoning.effort: "none", "low", "medium", ...
+  optional string verbosity        = 2;  // text.verbosity: "low", "medium", "high"
+}
+
+// Anthropic, Messages API.
+message AnthropicParams {
+  // Caché de prompts (cache_control). Ausente o false = apagada.
+  optional bool prompt_cache = 1;
+}
+
+// Google, Gemini API.
+message GoogleParams {
+  optional string thinking_level = 1;  // thinkingConfig.thinkingLevel
 }
 
 message AgentToolMap {
@@ -90,8 +140,11 @@ message AgentExecutionResponse {
 
 message ExecutionMetadata {
   int64                   execution_time_ms       = 1;
-  string                  graph_type              = 2;
+  reserved 2;
+  reserved "graph_type";
   int32                   agents_count            = 3;
+  // Totales de la ejecución. input_tokens es la entrada TOTAL (incluye caché leída y escrita);
+  // el desglose por precio va en usage_by_model.
   int64                   input_tokens            = 4;
   int64                   output_tokens           = 5;
   int64                   total_tokens            = 6;
@@ -101,12 +154,28 @@ message ExecutionMetadata {
   // JSON array: las imágenes de catálogo que el agente pidió enviar en este turno, como
   // [{dataset_id, record_id, field}]. Es lo que pidió el modelo: el Gateway lo revalida todo.
   string                  outbound_images_json    = 10;
+  // El proveedor bloqueó una respuesta por seguridad en este turno. No es un error: el gateway
+  // contesta con el mensaje que configuró el workflow. Ausente = no hubo bloqueo.
+  ContentBlocked          content_blocked         = 11;
 }
 
+message ContentBlocked {
+  bool   blocked = 1;
+  string reason  = 2;  // el del proveedor: "refusal", "SAFETY", "PROHIBITED_CONTENT"…
+  string agent   = 3;  // agente cuya respuesta se bloqueó (el primero, si fueron varios)
+}
+
+// Tokens de un modelo en la ejecución, sumados sobre todas sus llamadas. Los cuatro
+// contadores son disjuntos (el conector normaliza las diferencias de cada proveedor):
+// input_tokens es la entrada SIN caché; la leída y la escrita van aparte, cada una con
+// su precio. total_tokens = input + cache_read + cache_write + output.
+// Un motor viejo no manda los de caché: llegan en 0.
 message ModelUsage {
-  int64 input_tokens  = 1;
-  int64 output_tokens = 2;
-  int64 total_tokens  = 3;
+  int64 input_tokens       = 1;
+  int64 output_tokens      = 2;
+  int64 total_tokens       = 3;
+  int64 cache_read_tokens  = 4;
+  int64 cache_write_tokens = 5;
 }
 
 message HumanHandoff {

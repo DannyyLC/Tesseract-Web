@@ -33,7 +33,8 @@ import {
   CreateTemplateDto,
   SendTemplateDto,
   UpdateTemplateDto,
-  UpdateWhatsappConfigDto
+  UpdateWhatsappConfigDto,
+  MetaWebhookPayload,
 } from '../../dto';
 import { IWBPayloadConsumer, WBEventTypes } from '../../payload-consumers/wb-payload-consumer.interface';
 import { WBPayloadConsumerResolver } from '../../payload-consumers/wb-payload-consumer.resolver';
@@ -135,7 +136,11 @@ export class WhatsappConfigController {
    */
   @SkipThrottle()
   @Post('whatsapp-webhook')
-  async handleWebhook(@Body() body: any, @Res() res: Response, @Headers() headers: any) {
+  async handleWebhook(
+    @Body() body: unknown,
+    @Res() res: Response,
+    @Headers() headers: Record<string, string | string[] | undefined>,
+  ) {
     // Declaradas afuera del try para que el catch (que cubre TODO el método, no solo el
     // procesamiento posterior a la firma) pueda usarlas en el log y en el release del
     // claim de deduplicación sin importar en qué punto haya fallado. `current` lo va
@@ -208,10 +213,21 @@ export class WhatsappConfigController {
       // por payload, así que el lote se parte; YCloud siempre manda uno. Un webhook sin
       // mensajes (un acuse, otro `object`) sigue por el camino de un solo payload y lo
       // descarta la clasificación NotAllowed.
-      const parts = provider === WEBHOOK_PROVIDER_META_WHATSAPP ? splitMetaWebhook(body) : [];
+      // El body es JSON sin validar del proveedor: su forma la conoce el consumer.
+      const parts =
+        provider === WEBHOOK_PROVIDER_META_WHATSAPP
+          ? splitMetaWebhook(body as MetaWebhookPayload)
+          : [];
       const results: Record<string, unknown>[] = [];
       if (parts.length === 0) {
-        results.push(await this.enqueueMessage(provider, webhookConsumer, body, current));
+        results.push(
+          await this.enqueueMessage(
+            provider,
+            webhookConsumer,
+            body as WhatsAppBufferedEvent,
+            current,
+          ),
+        );
       } else {
         for (const part of parts) {
           const consumer = await this.payloadConsumerResolver.forProvider(provider, part);

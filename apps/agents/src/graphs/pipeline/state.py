@@ -98,9 +98,13 @@ class PipelineAgentState(TypedDict):
                          [{node_id, agent, intent, content, usage_metadata,
                            response_metadata}]. El synthesizer las combina en una
                          sola respuesta. No se persiste entre turnos.
-        internal_usage:  Usage de llamadas LLM de nodos silent (que no escriben
-                         messages ni specialist_outputs), para el accounting del
-                         servicer. No se persiste entre turnos.
+        internal_usage:  Usage de llamadas LLM que no escriben messages ni
+                         specialist_outputs (nodos silent, respuestas vacías o
+                         bloqueadas), para el accounting del servicer. No se persiste
+                         entre turnos.
+        content_blocked: Bloqueos de seguridad del proveedor en este turno:
+                         [{node_id, agent, reason}]. No son errores: el gateway
+                         responde con el mensaje configurado. No se persiste.
         parallel_mode:   True solo dentro del input de un Send (rama paralela).
                          Ningún nodo lo escribe como update.
         current_intent:  Intent que originó esta rama paralela (viaja en el Send).
@@ -112,6 +116,7 @@ class PipelineAgentState(TypedDict):
     iteration_count: int
     specialist_outputs: Annotated[list, operator.add]
     internal_usage: Annotated[list, operator.add]
+    content_blocked: Annotated[list, operator.add]
     parallel_mode: bool
     current_intent: str
 
@@ -136,6 +141,7 @@ def build_state_class(variable_reducers: Dict[str, Any] | None):
         "iteration_count": int,
         "specialist_outputs": Annotated[list, operator.add],
         "internal_usage": Annotated[list, operator.add],
+        "content_blocked": Annotated[list, operator.add],
         "parallel_mode": bool,
         "current_intent": str,
     })
@@ -154,5 +160,6 @@ def initial_state(messages: list, variables: Dict[str, Any] | None = None) -> Di
         "iteration_count": 0,
         "specialist_outputs": [],
         "internal_usage": [],
+        "content_blocked": [],
         "parallel_mode": False,
     }

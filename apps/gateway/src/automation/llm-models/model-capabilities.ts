@@ -1,19 +1,29 @@
+import { acceptedModelParams, type AcceptedModelParam } from '@tesseract/types';
+
 /**
  * Capacidades de cada modelo del catálogo (`llm_models`): si acepta `temperature` y qué
  * `model_params` admite. Las consumen el validador de workflows (rechaza al guardar) y el
  * contexto del editor (muestra solo lo que cada modelo permite configurar).
+ *
+ * `params` es lo que el editor ofrece y el validador exige: los parámetros del contrato del
+ * proveedor (`PROVIDER_PARAMS`) que el modelo habilita (ver `acceptedModelParams`).
  */
 
 export interface ModelCapabilities {
+  provider: string;
   supportsTemperature: boolean;
+  supportsPromptCache: boolean;
   allowedParams: Record<string, string[]>;
+  params: AcceptedModelParam[];
 }
 
 /** Lo mínimo que se lee de una fila de `llm_models` para resolver su vigencia y capacidades. */
 interface CatalogRow {
   modelName: string;
+  provider: string;
   effectiveTo?: Date | null;
   supportsTemperature?: boolean;
+  supportsPromptCache?: boolean;
   allowedParams?: unknown;
 }
 
@@ -38,10 +48,13 @@ export function currentRowPerModel<T extends CatalogRow>(rows: T[]): T[] {
 
 /** Capacidades de una fila del catálogo; lo que falte se toma con los defaults de la columna. */
 export function toCapabilities(row: CatalogRow): ModelCapabilities {
-  return {
+  const capabilities = {
+    provider: row.provider,
     supportsTemperature: row.supportsTemperature !== false,
+    supportsPromptCache: row.supportsPromptCache === true,
     allowedParams: toAllowedParams(row.allowedParams),
   };
+  return { ...capabilities, params: acceptedModelParams(capabilities) };
 }
 
 /** Capacidades por nombre de modelo, tomadas de su fila vigente (ver `currentRowPerModel`). */

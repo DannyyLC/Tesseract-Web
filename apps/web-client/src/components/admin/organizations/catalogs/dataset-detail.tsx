@@ -304,9 +304,7 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
           filtered={!!search || !!filters}
           createDisabledReason={atRowLimit ? t('writesBlocked') : undefined}
           selection={selection}
-          onCreate={async (data) => {
-            await createRecord.mutateAsync({ organizationId, id: datasetId, data });
-          }}
+          onCreate={(data) => createRecord.mutateAsync({ organizationId, id: datasetId, data })}
           onUpdate={async (recordId, data) => {
             await updateRecord.mutateAsync({ organizationId, id: datasetId, recordId, data });
           }}

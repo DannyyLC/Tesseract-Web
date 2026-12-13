@@ -36,7 +36,8 @@ const MESSENGER_MAX_TEXT_LENGTH = 2000;
  * dato que prueba la propiedad. https://developers.facebook.com/docs/graph-api/reference/debug_token
  */
 interface DebugTokenData {
-  type?: 'PAGE' | 'USER' | 'APP' | 'SYSTEM_USER' | string;
+  /** 'PAGE' | 'USER' | 'APP' | 'SYSTEM_USER', o lo que Meta agregue. */
+  type?: string;
   profile_id?: string;
   is_valid?: boolean;
   /** Epoch en segundos; 0 o ausente significa que no caduca. */

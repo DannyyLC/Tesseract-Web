@@ -4,6 +4,7 @@ import { PrismaService } from '@/platform/database/prisma.service';
 import { AgentsService } from '../agents/agents.service';
 import { errorMessage } from '@/platform/common/utils/error-message';
 import { capabilitiesByModel, type ModelCapabilities } from '../llm-models/model-capabilities';
+import { modelParamProblems, type ModelParamProblem } from '@tesseract/types';
 
 /**
  * Validación del `config` de un workflow. Vive aparte de WorkflowsService porque la
@@ -18,14 +19,16 @@ import { capabilitiesByModel, type ModelCapabilities } from '../llm-models/model
  */
 /** Lo que el validador lee de un graph de pipeline antes de comprobar su forma. */
 interface RawGraphConfig {
-  type?: unknown;
   nodes?: unknown;
   edges?: unknown;
 }
 
-/** Config del workflow tal como llega (JSON libre); cada fase comprueba lo que usa. */
+/**
+ * Config del workflow tal como llega (JSON libre); cada fase comprueba lo que usa.
+ * Todo workflow es un pipeline: `type` ("agent") y `graph.type` ("pipeline") ya no se
+ * leen. Los configs que los traen se aceptan igual.
+ */
 interface RawWorkflowConfig {
-  type?: unknown;
   graph?: RawGraphConfig | null;
   agents?: unknown;
 }
@@ -69,33 +72,22 @@ export class WorkflowConfigValidator {
     }
     // JSON libre: lo que no tenga la forma esperada lo reportan las fases siguientes.
     const config = rawConfig as RawWorkflowConfig;
-    if (!config.type) {
-      errors.push('Config must have a "type" field');
-      return done();
-    }
+    const graph = config.graph;
 
-    // Los workflows que no son de tipo 'agent' no tienen más contrato que validar.
-    if (config.type !== 'agent') return done();
-
-    // --- Fase 2: estructura de un workflow de agentes ---
-    if (!config.graph?.type) {
-      errors.push(
-        'Agent workflows must have graph.type (react, supervisor, router, sequential, parallel)',
-      );
+    // --- Fase 2: estructura del workflow ---
+    if (!graph || typeof graph !== 'object' || Array.isArray(graph)) {
+      errors.push('Workflow config must have a "graph" object');
     }
     if (!config.agents || typeof config.agents !== 'object' || Array.isArray(config.agents)) {
-      errors.push('Agent workflows must have agents config');
+      errors.push('Workflow config must have agents config');
     } else if (Object.keys(config.agents).length === 0) {
-      errors.push('Agent workflows must have at least one agent');
+      errors.push('Workflow config must have at least one agent');
     }
-    if (errors.length > 0) return done();
+    if (errors.length > 0 || !graph) return done();
 
     // --- Fase 3: modelos y grafo (independientes entre sí, se acumulan ambos) ---
     errors.push(...(await this.collectModelErrors(config.agents as Record<string, unknown>)));
-
-    if (config.graph?.type === 'pipeline') {
-      errors.push(...(await this.collectPipelineErrors(config.graph)));
-    }
+    errors.push(...(await this.collectPipelineErrors(graph)));
 
     return done();
   }
@@ -150,7 +142,7 @@ export class WorkflowConfigValidator {
 
     // Tipos de nodo contra el catálogo del motor (best-effort si el motor está caído)
     try {
-      const catalog = await this.agentsService.getNodeCatalog('pipeline');
+      const catalog = await this.agentsService.getNodeCatalog();
       const supportedTypes = new Set(Object.keys(catalog?.node_types ?? {}));
       if (supportedTypes.size > 0) {
         for (const node of nodes) {
@@ -199,8 +191,10 @@ export class WorkflowConfigValidator {
       where: { isActive: true },
       select: {
         modelName: true,
+        provider: true,
         effectiveTo: true,
         supportsTemperature: true,
+        supportsPromptCache: true,
         allowedParams: true,
       },
       orderBy: { effectiveFrom: 'desc' },
@@ -220,13 +214,13 @@ export class WorkflowConfigValidator {
   }
 
   /**
-   * Cada agente debe respetar lo que acepta su modelo (y cada fallback, que se invoca
-   * con los mismos parámetros): `temperature` solo si `supportsTemperature`, y cada
-   * llave de `model_params` declarada en `allowedParams`, con un valor permitido.
+   * Cada agente debe respetar lo que acepta su modelo (y cada fallback, que hoy se invoca
+   * con los mismos parámetros): `temperature` solo si `supportsTemperature`, y cada llave
+   * de `model_params` debe estar en el contrato del proveedor del modelo y habilitada por
+   * el catálogo, con el tipo y un valor permitidos (`modelParamProblems`).
    *
-   * Es la única barrera: el motor manda `model_params` tal cual al proveedor
-   * (`allowed_openai_params`), sin que LiteLLM los filtre. Antes nadie lo comprobaba y
-   * un parámetro que LiteLLM no reconocía rompía cada turno en producción.
+   * Es la única barrera: lo que pasa aquí es lo que el motor manda al proveedor. Antes nadie
+   * lo comprobaba y un parámetro que LiteLLM no reconocía rompía cada turno en producción.
    */
   private collectCapabilityErrors(
     agents: Record<string, RawAgentModelConfig>,
@@ -264,25 +258,39 @@ export class WorkflowConfigValidator {
           );
         }
 
-        for (const [param, value] of Object.entries(params)) {
-          const allowedValues = capability.allowedParams[param];
-          if (!allowedValues) {
-            const accepted = Object.keys(capability.allowedParams);
-            errors.push(
-              `Agent "${agentName}": ${model} does not accept model_params.${param}. ` +
-                (accepted.length > 0 ? `Accepted: ${accepted.join(', ')}` : 'It accepts none.'),
-            );
-          } else if (allowedValues.length > 0 && !allowedValues.includes(String(value))) {
-            errors.push(
-              `Agent "${agentName}": ${model} does not accept ${param}="${String(value)}". ` +
-                `Allowed values: ${allowedValues.join(', ')}`,
-            );
-          }
+        for (const problem of modelParamProblems(capability, params)) {
+          errors.push(`Agent "${agentName}": ${describeParamProblem(model, problem, params)}`);
         }
       }
     }
 
     return errors;
+  }
+}
+
+/** Mensaje de un parámetro que el modelo no acepta. */
+function describeParamProblem(
+  model: string,
+  problem: ModelParamProblem,
+  params: Record<string, unknown>,
+): string {
+  switch (problem.reason) {
+    case 'not-accepted':
+      return (
+        `${model} does not accept model_params.${problem.param}. ` +
+        (problem.accepted.length > 0
+          ? `Accepted: ${problem.accepted.join(', ')}`
+          : 'It accepts none.')
+      );
+    case 'wrong-type':
+      return `model_params.${problem.param} must be a ${problem.expected} for ${model}.`;
+    case 'value-not-allowed':
+      return (
+        `${model} does not accept ${problem.param}="${String(params[problem.param])}". ` +
+        (problem.allowed.length > 0
+          ? `Allowed values: ${problem.allowed.join(', ')}`
+          : `The model catalog lists no values for ${problem.param}: define them in LLM models.`)
+      );
   }
 }
 

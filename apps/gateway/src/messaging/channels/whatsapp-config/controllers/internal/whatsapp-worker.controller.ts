@@ -696,7 +696,7 @@ export class WhatsappWorkerController {
         account.provider,
         buffered.event,
       );
-      if (!ownerPayloadConsumer) ownerPayloadConsumer = payloadConsumer;
+      ownerPayloadConsumer ??= payloadConsumer;
 
       const interpreted = await payloadConsumer.getInterpretedMessage();
 
@@ -711,12 +711,16 @@ export class WhatsappWorkerController {
       if (interpreted.selection) selection = interpreted.selection;
     }
 
+    // `messages` nunca está vacío al llegar aquí (el caller ya cortó ese caso), así que
+    // siempre queda asignado en la primera vuelta del for.
+    if (!ownerPayloadConsumer) {
+      throw new Error('Ventana de WhatsApp sin mensajes');
+    }
+
     return {
       aggregatedText: joinParts(parts),
       transcript: joinParts(transcriptParts),
-      // `messages` nunca está vacío al llegar aquí (el caller ya cortó ese caso), así
-      // que siempre queda asignado en la primera vuelta del for.
-      payloadConsumer: ownerPayloadConsumer as IWBPayloadConsumer,
+      payloadConsumer: ownerPayloadConsumer,
       attachments: attachments.length > 0 ? attachments : undefined,
       notices: [...notices],
       mediaErrors,

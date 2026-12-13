@@ -7,8 +7,8 @@ respuesta: la ejecución salió COMPLETED con 0 tokens y el router ruteó con el
 error. Además, los `fallbacks` del config nunca se usaron: ChatLiteLLM los descartaba.
 
 Lo que se fija aquí:
-- el motor manda `model_params` con `allowed_openai_params` (no depende de que LiteLLM
-  conozca el modelo);
+- el motor manda los parámetros del agente al proveedor (hoy por su conector propio; antes
+  con `allowed_openai_params` para que LiteLLM no los bloqueara);
 - los fallbacks se construyen con los mismos parámetros y entran si el principal falla;
 - sin fallback que responda, el nodo lanza LLMCallError y el servicer lo traduce a
   FAILED_PRECONDITION / evento de error con prefijo LLM_CALL_FAILED.
@@ -62,46 +62,35 @@ def state(**extra):
 # ── registry: parámetros ───────────────────────────────────────────────────────
 
 class TestModelParams:
+    """Los parámetros del agente llegan al proveedor (OpenAI: conector nativo)."""
 
-    @patch("langchain_community.chat_models.ChatLiteLLM")
-    def test_model_params_travel_with_allowed_openai_params(self, chat_cls):
-        ctx = make_ctx({"default": {"model": "gpt-6-luna", "model_params": {"reasoning_effort": "none"}}})
+    def _payload(self, agent):
+        llm = registry.get_llm(make_ctx({"default": agent}), "default")
+        return llm.request([HumanMessage(content="hola")])
 
-        registry.get_llm(ctx, "default")
+    def test_model_params_llegan_como_parametros_de_openai(self):
+        payload = self._payload({"model": "gpt-6-luna", "model_params": {"reasoning_effort": "none"}})
 
-        kwargs = chat_cls.call_args[1]
-        assert kwargs["model_kwargs"] == {
-            "reasoning_effort": "none",
-            "allowed_openai_params": ["reasoning_effort"],
-        }
+        assert payload["reasoning"] == {"effort": "none"}
 
-    @patch("langchain_community.chat_models.ChatLiteLLM")
-    def test_without_model_params_nothing_extra_is_sent(self, chat_cls):
-        ctx = make_ctx({"default": {"model": "gpt-6-luna"}})
+    def test_without_model_params_nothing_extra_is_sent(self):
+        payload = self._payload({"model": "gpt-6-luna"})
 
-        registry.get_llm(ctx, "default")
-
-        kwargs = chat_cls.call_args[1]
-        assert "model_kwargs" not in kwargs
+        assert "reasoning" not in payload
         # Sin temperature en el config no se manda: el proveedor usa su default.
-        assert "temperature" not in kwargs
+        assert "temperature" not in payload
 
-    @patch("langchain_community.chat_models.ChatLiteLLM")
-    def test_fallbacks_are_not_passed_to_the_constructor(self, chat_cls):
-        # ChatLiteLLM no tiene campo `fallbacks` y lo descartaba en silencio.
-        ctx = make_ctx({"default": {"model": "gpt-6-luna", "fallbacks": ["claude-haiku-5-5"]}})
+    def test_fallbacks_are_not_sent_to_the_provider(self):
+        payload = self._payload({"model": "gpt-6-luna", "fallbacks": ["claude-haiku-5-5"]})
 
-        registry.get_llm(ctx, "default")
-
-        assert "fallbacks" not in chat_cls.call_args[1]
+        assert "fallbacks" not in payload
 
 
 # ── registry: fallbacks ────────────────────────────────────────────────────────
 
 class TestFallbackChain:
 
-    @patch("langchain_community.chat_models.ChatLiteLLM")
-    def test_each_fallback_is_built_with_the_agent_params(self, chat_cls):
+    def test_each_fallback_is_built_with_the_agent_params(self):
         ctx = make_ctx({"default": {
             "model": "gpt-6-luna",
             "temperature": 1,
@@ -109,13 +98,13 @@ class TestFallbackChain:
             "fallbacks": ["gpt-5.6-luna", "gpt-6.1-sol"],
         }})
 
-        registry.get_fallback_llms(ctx, "default")
+        fallbacks = registry.get_fallback_llms(ctx, "default")
 
-        built = [c[1] for c in chat_cls.call_args_list]
-        assert [k["model"] for k in built] == ["gpt-5.6-luna", "gpt-6.1-sol"]
-        for k in built:
-            assert k["temperature"] == 1
-            assert k["model_kwargs"]["reasoning_effort"] == "none"
+        assert [f.spec.model for f in fallbacks] == ["gpt-5.6-luna", "gpt-6.1-sol"]
+        for f in fallbacks:
+            payload = f.request([HumanMessage(content="hola")])
+            assert payload["temperature"] == 1
+            assert payload["reasoning"] == {"effort": "none"}
 
     def test_without_fallbacks_returns_the_primary_as_is(self):
         ctx = make_ctx({"default": {"model": "gpt-6-luna"}})
@@ -125,7 +114,7 @@ class TestFallbackChain:
 
     def test_with_fallbacks_returns_a_fallback_runnable(self):
         ctx = make_ctx({"default": {"model": "gpt-6-luna", "fallbacks": ["gpt-5.6-luna"]}})
-        with patch.object(registry, "_build_chat_model", return_value=FakeListChatModel(responses=["fb"])):
+        with patch.object(registry, "build_chat_model", return_value=FakeListChatModel(responses=["fb"])):
             runnable = registry.chain_fallbacks(ctx, "default", BrokenChatModel(responses=["x"]))
 
         assert isinstance(runnable, RunnableWithFallbacks)
@@ -134,7 +123,7 @@ class TestFallbackChain:
     def test_tools_are_bound_on_every_link(self):
         ctx = make_ctx({"default": {"model": "gpt-6-luna", "fallbacks": ["gpt-5.6-luna"]}})
         primary, fallback = Mock(), Mock()
-        with patch.object(registry, "_build_chat_model", return_value=fallback):
+        with patch.object(registry, "build_chat_model", return_value=fallback):
             registry.chain_fallbacks(ctx, "default", primary, tools=["t"])
 
         primary.bind_tools.assert_called_once_with(["t"])
@@ -161,7 +150,7 @@ class TestAgentNodeFailure:
             "model": "gpt-6-luna", "system_prompt": "SP", "fallbacks": ["gpt-5.6-luna"],
         }})
         with patch("tools.registry.get_llm", return_value=BrokenChatModel(responses=["x"])), \
-             patch.object(registry, "_build_chat_model",
+             patch.object(registry, "build_chat_model",
                           return_value=FakeListChatModel(responses=["Claro. [ROUTE:ventas]"])):
             node = make_agent_node("router", "router", "intent", ctx, r"\[ROUTE:(\w+)\]")
 
@@ -178,7 +167,7 @@ class TestSynthesizerFallback:
             "model": "gpt-6-luna", "system_prompt": "SP", "fallbacks": ["gpt-5.6-luna"],
         }})
         with patch("tools.registry.get_llm", return_value=BrokenChatModel(responses=["x"])), \
-             patch.object(registry, "_build_chat_model",
+             patch.object(registry, "build_chat_model",
                           return_value=FakeListChatModel(responses=["síntesis del fallback"])):
             node = make_synthesizer_node("synth", "synthesizer", {}, ctx)
 
@@ -228,7 +217,7 @@ async def _execute(monkeypatch, exc):
             graph_config={"type": "pipeline"}, agents_config={}, get_agent_config=lambda name: {},
         ),
     )
-    monkeypatch.setattr(grpc_servicer, "create_agent_graph", lambda ctx: RaisingGraph(exc))
+    monkeypatch.setattr(grpc_servicer, "create_pipeline_agent", lambda ctx: RaisingGraph(exc))
 
     context = FakeGrpcContext()
     with pytest.raises(RuntimeError, match="aborted"):

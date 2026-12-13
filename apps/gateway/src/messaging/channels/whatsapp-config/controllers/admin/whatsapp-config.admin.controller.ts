@@ -34,6 +34,19 @@ import { Audit, IS_ACTIVE_TOGGLE } from '@/platform/audit/audit.decorator';
  * llama: un super admin vive en la org "platform" y necesita administrar la de
  * cualquier cliente. Mismo patrón que `CreditsAdminController`/`SubscriptionAdminController`.
  */
+
+/**
+ * Credenciales de Meta del alta. El DTO ya las exige con `provider: 'meta'`; esto lo vuelve a
+ * comprobar para que el tipo no dependa de un `!`.
+ */
+function metaSessionData(dto: CreateAdminConfigDto) {
+  const { phoneNumberId, appSecret, accessToken } = dto;
+  if (!phoneNumberId || !appSecret || !accessToken) {
+    throw new BadRequestException('Meta requires phoneNumberId, appSecret and accessToken');
+  }
+  return { phoneNumberId, appSecret, accessToken };
+}
+
 @ApiTags('Admin - WhatsApp Config')
 @ApiBearerAuth('access-token')
 @Controller('admin/organizations/:id/whatsapp')
@@ -119,11 +132,7 @@ export class WhatsappConfigAdminController {
       dto.provider === 'meta'
         ? {
             provider: 'meta',
-            sessionData: {
-              phoneNumberId: dto.phoneNumberId!,
-              appSecret: dto.appSecret!,
-              accessToken: dto.accessToken!,
-            },
+            sessionData: metaSessionData(dto),
           }
         : undefined,
       // Lo da de alta un super admin, que ya sabe de quién es: nace aprobado.

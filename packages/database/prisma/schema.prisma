@@ -950,13 +950,24 @@ model LlmModel {
   inputPricePer1m  Decimal @db.Decimal(19, 6) // Precio por 1,000,000 tokens de entrada
   outputPricePer1m Decimal @db.Decimal(19, 6) // Precio por 1,000,000 tokens de salida
 
+  // Caché de prompts. Con false, los dos precios van en NULL. Con true, el de lectura es
+  // obligatorio; el de escritura, obligatorio en Anthropic y opcional en OpenAI (lo cobra desde
+  // gpt-5.6) y Gemini: NULL = ese modelo no la cobra. Reglas: `llmModelCatalogProblems`
+  // (packages/types) y CHECK `llm_models_prompt_cache_prices` en la base.
+  supportsPromptCache  Boolean  @default(false)
+  cacheReadPricePer1m  Decimal? @db.Decimal(19, 6) // Precio por 1M tokens leídos de caché
+  cacheWritePricePer1m Decimal? @db.Decimal(19, 6) // Precio por 1M tokens escritos en caché (NULL = no se cobra)
+
   // Ventana de contexto
   contextWindow        Int // Tokens máximos del modelo (ej: 128000 para GPT-4o)
   recommendedMaxTokens Int // Tokens recomendados para conversaciones (ej: 100000)
+  // Tope de salida por llamada que acepta el proveedor. Es el default cuando el agente no
+  // define `max_tokens` (Anthropic lo exige en cada llamada). Nunca mayor que contextWindow.
+  maxOutputTokens      Int
 
   // Capacidades: qué parámetros acepta el modelo. El validador de workflows rechaza al
   // guardar un agente que no las respete, y el motor manda tal cual lo que ya pasó por
-  // aquí, sin depender de que LiteLLM conozca el modelo.
+  // aquí (al conector de su proveedor).
   // Los modelos de razonamiento (gpt-5+, claude 5.5) rechazan temperature != default.
   supportsTemperature Boolean @default(true)
   // { "<param>": ["valor", ...] }: lista vacía = cualquier valor. Ej:
@@ -1337,37 +1348,26 @@ model Workflow {
   name        String
   description String?
 
-  // Configuración del workflow - Estructura unificada para todos los tipos de grafos
+  // Configuración del workflow. Todo workflow es un pipeline; los configs anteriores traen
+  // "type": "agent" y "graph.type": "pipeline", que ya no se leen.
   config Json
-  // Estructura unificada:
+  // Estructura:
   // {
-  //   "type": "agent",
-  //   "graph": {
-  //     "type": "react",                 // "react", "supervisor", "router", "sequential", "parallel"
-  //     "config": {
-  //       // Configuración específica del tipo de grafo
-  //       // REACT: { "max_iterations": 10, "allow_interrupts": false }
-  //       // SUPERVISOR: { "routing_strategy": "llm_based", "max_iterations": 20 }
-  //       // ROUTER: { "routes": [...], "default_route": "agent_name" }
-  //       // SEQUENTIAL: { "steps": [{"agent": "a", "output_to": "data"}, ...] }
-  //     }
+  //   "graph": {                       // contrato en docs/reference/pipeline-graph-schema.md
+  //     "schema_version": 1,
+  //     "nodes": [{ "id": "agente", "type": "agent", "agent": "default", "max_iterations": 8 }],
+  //     "edges": [{ "from": "START", "to": "agente" }, { "from": "agente", "to": "END" }]
   //   },
   //   "mediaProcessing": {
   //     "ocrPrompt": "Extrae el total y la fecha de esta factura." // Opcional: Prompt para extracción de imágenes
   //   },
   //   "agents": {
-  //     // Para grafos simples (react): un agente "default"
+  //     // Cada nodo "agent" apunta a una de estas claves
   //     "default": {
   //       "model": "gpt-4o",
   //       "temperature": 0.7,
   //       "system_prompt": "Eres un asistente...",
   //       "tools": ["tenant-tool-uuid-1", "tenant-tool-uuid-2"]  // IDs de TenantTools
-  //     },
-  //     // Para grafos multi-agente (supervisor, router, sequential): múltiples agentes
-  //     "supervisor": {
-  //       "model": "gpt-4o",
-  //       "system_prompt": "Coordinas agentes...",
-  //       "tools": []
   //     },
   //     "sales_agent": {
   //       "model": "gpt-4o",
@@ -1565,6 +1565,12 @@ model Execution {
   balanceBefore Int? // Snapshot del balance antes de la ejecución
   balanceAfter  Int? // Snapshot del balance después de la ejecución
   wasOverage    Boolean @default(false) // True si se ejecutó con balance negativo
+
+  // Bloqueo de seguridad del proveedor (p. ej. alguien pregunta por temas que cruzan un
+  // guardrail). No es un error: la ejecución queda COMPLETED, se cobra y el cliente recibe el
+  // mensaje que configuró el workflow. Ver docs/plans/router-proveedores-llm.md (Fase 9).
+  contentBlocked     Boolean @default(false)
+  contentBlockReason String? // el del proveedor: "refusal", "SAFETY", "PROHIBITED_CONTENT"…
 
   // Copia congelada de `Workflow.isInternal` al momento de crear esta ejecución. No es un
   // join: si el workflow se "publica" después (isInternal → false), esta fila sigue

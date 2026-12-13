@@ -4,8 +4,8 @@ description: 'Cuatro funciones, dos voces: el sistema para entregar un agente ba
 ---
 
 Un template es una **configuración semilla** de `Workflow.config`: un `system_prompt` con huecos, un
-juego de tools y unos valores de modelo. No es una entidad nueva en la base de datos ni un tipo de
-grafo distinto — los cuatro corren sobre `pipeline` ([Tipos de Agente](/reference/agent-types)).
+juego de tools y unos valores de modelo. No es una entidad nueva en la base de datos: los cuatro son un pipeline
+([Patrones de agente](/reference/agent-types)).
 
 El objetivo es de velocidad: que un cliente pida un agente por la mañana y por la tarde tenga un
 número o una página donde probarlo. El template no configura su caso; le da el agente base.
@@ -130,28 +130,19 @@ produce un precio inventado.
 
 ---
 
-## Todos son `pipeline`, ninguno es `react`
+## Un pipeline de un solo nodo
 
-Es una decisión deliberada y va a contramano de lo que sugiere la tabla comparativa de
-[Tipos de Agente](/reference/agent-types), que reserva `react` para el "agente con tools en loop
-libre". La razón es que **`pipeline` ya hace eso**, y la dirección del producto es tener un solo tipo
-de grafo en vez de cinco que se solapan.
-
-El nodo `agent` de un pipeline tiene dos modos ([agent.py:50](apps/agents/src/graphs/pipeline/nodes/agent.py#L50)):
+Los cuatro templates son un pipeline con un nodo `agent` agéntico: el modelo llama tools en loop
+hasta responder ([Patrones de agente](/reference/agent-types)). El nodo tiene dos modos
+([agent.py](apps/agents/src/graphs/pipeline/nodes/agent.py)):
 
 - `max_iterations: 0` (default) — una sola llamada al LLM, sin tools.
-- `max_iterations > 0` — **modo agéntico**: el mismo loop LLM ↔ tools que hace `react`, cargando las
-  tools por el mismo `registry.load_tools()` y parando cuando el modelo responde texto o se agota el
-  límite.
-
-O sea que un pipeline de un solo nodo agéntico **es** un agente ReAct, con la misma config de
-`agents` y las mismas tools. El grafo mínimo equivalente:
+- `max_iterations > 0` — **modo agéntico**: loop LLM ↔ tools hasta que el modelo responde texto o se
+  agota el límite.
 
 ```json
 {
-  "type": "agent",
   "graph": {
-    "type": "pipeline",
     "schema_version": 1,
     "nodes": [{ "id": "agente", "type": "agent", "agent": "default", "max_iterations": 8 }],
     "edges": [
@@ -170,40 +161,27 @@ O sea que un pipeline de un solo nodo agéntico **es** un agente ReAct, con la m
 }
 ```
 
-Dos diferencias de forma con `react`: `max_iterations` va **en el nodo**, no en `graph.config`, y hay
-que declarar las `edges` con `START` y `END`. Las tools siguen en `agents.<nombre>.tools`.
+### Por qué así
 
-### Qué se gana
+Empezar con un nodo no cuesta nada y deja crecer al agente sin rehacerlo. Cuando un agente concreto
+empiece a fallar, el arreglo es agregar un nodo:
 
-Arrancar en pipeline no cuesta nada y abre la puerta de salida. Cuando un agente concreto empiece a
-fallar, el arreglo no es migrar de tipo de grafo: es agregar un nodo.
-
-| Capacidad                                       | `react`          | `pipeline`                                 |
-| ----------------------------------------------- | ---------------- | ------------------------------------------ |
-| Loop LLM ↔ tools                                | Sí               | Sí, con `max_iterations > 0`               |
-| Forzar una tool antes de responder              | No               | Sí, con un nodo `tool` previo              |
-| Deshabilitar tools según el estado              | No               | Sí, `disable_tools_if` — gating sin prompt |
-| Bifurcar por intención                          | No               | Sí, nodos `condition`                      |
-| Templates `{{variables.x}}` en el system prompt | No               | Sí                                         |
-| Setear variables al llamar una tool             | No               | Sí, `set_variables_on_tool_call`           |
-| Pausar antes de ejecutar tools (HITL)           | Sí, `interrupts` | **No**                                     |
+| Necesidad                                       | Cómo                                       |
+| ----------------------------------------------- | ------------------------------------------ |
+| Forzar una tool antes de responder              | Un nodo `tool` previo                      |
+| Deshabilitar tools según el estado              | `disable_tools_if` — sin depender del prompt |
+| Bifurcar por intención                          | Nodos `condition`                          |
+| Templates `{{variables.x}}` en el system prompt | `system_prompt_extra`                      |
+| Fijar variables al llamar una tool              | `set_variables_on_tool_call`               |
 
 Eso importa porque las "trampas conocidas" de tres de los cuatro templates son el mismo problema:
 con un loop libre, **nada obliga** al modelo a consultar antes de afirmar. La regla dura lo pide y el
-modelo la cumple casi siempre — casi. En pipeline, el día que un cliente reporte un horario
-inventado, la disponibilidad pasa a ser un nodo `tool` que corre antes del nodo `agent` y el modelo
-ya no puede saltárselo. El prompt no cambia.
+modelo la cumple casi siempre — casi. El día que un cliente reporte un horario inventado, la
+disponibilidad pasa a ser un nodo `tool` que corre antes del nodo `agent` y el modelo ya no puede
+saltárselo. El prompt no cambia.
 
-<Note>
-  **La única capacidad que `react` tiene y `pipeline` no** es `interrupts: ["before_tools"]`, la
-  pausa para human-in-the-loop antes de ejecutar una tool. Ninguno de los cuatro templates la usa, así
-  que no bloquea nada — pero si algún día hace falta aprobar una acción antes de ejecutarla, hoy eso
-  solo existe en `react`.
-</Note>
-
-Además, el JSON de pipeline es el contrato del futuro editor visual: el mismo que ejecuta el motor es
-el que va a leer y escribir el editor ([Schema del grafo Pipeline](/reference/pipeline-graph-schema)).
-Un agente nacido en pipeline ya es editable ahí; uno nacido en `react`, no.
+El JSON del pipeline es también el contrato del futuro editor visual: el mismo que ejecuta el motor
+es el que va a leer y escribir el editor ([Schema del grafo Pipeline](/reference/pipeline-graph-schema)).
 
 ---
 

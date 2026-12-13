@@ -155,13 +155,19 @@ export class ConversationsService {
     organizationId: string,
     conversationId: string,
     messageId: string,
+    /** Solo el super admin: las conversaciones de prueba son de workflows internos. */
+    { includeInternal = false }: { includeInternal?: boolean } = {},
   ): Promise<MessageImage[]> {
     const message = await this.prisma.message.findFirst({
       where: {
         id: messageId,
         conversationId,
         organizationId,
-        conversation: { organizationId, deletedAt: null, isInternalWorkflow: false },
+        conversation: {
+          organizationId,
+          deletedAt: null,
+          ...(!includeInternal && { isInternalWorkflow: false }),
+        },
       },
       select: { metadata: true },
     });

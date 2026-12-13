@@ -154,7 +154,6 @@ def get_node_catalog() -> Dict[str, Any]:
     el editor visual.
     """
     return {
-        "graph_type": "pipeline",
         "schema_version": SUPPORTED_SCHEMA_VERSION,
         "node_types": {
             name: {

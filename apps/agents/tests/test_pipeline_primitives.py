@@ -214,11 +214,11 @@ class TestVariableReducers:
             ],
         }
         agents = {
-            "a": {"model": "m", "system_prompt": "x",
+            "a": {"model": "m", "provider": "openai", "system_prompt": "x",
                   "signal_tools": [{"name": "sig", "description": "señala"}]},
-            "b": {"model": "m", "system_prompt": "x",
+            "b": {"model": "m", "provider": "openai", "system_prompt": "x",
                   "signal_tools": [{"name": "sig", "description": "señala"}]},
-            "synthesizer": {"model": "m", "system_prompt": "s"},
+            "synthesizer": {"model": "m", "provider": "openai", "system_prompt": "s"},
         }
         # Cada rama setea topics vía set_variables_on_tool_call de su signal tool
         for node in graph_config["nodes"]:
@@ -303,7 +303,7 @@ class TestSignalTools:
     def test_registry_loads_signal_tools_without_instances(self):
         from tools import registry
         ctx = make_ctx(agents_config={
-            "a": {"model": "m", "system_prompt": "x",
+            "a": {"model": "m", "provider": "openai", "system_prompt": "x",
                   "signal_tools": [{"name": "sig", "description": "d"}]},
         })
         tools = registry.load_tools(ctx, "a")
@@ -339,8 +339,8 @@ class TestSilentAgentNode:
 # ── Conditions de primera clase + end_node ──────────────────────────────────────
 
 SIMPLE_AGENTS = {
-    "a": {"model": "m", "system_prompt": "x"},
-    "final": {"model": "m", "system_prompt": "y"},
+    "a": {"model": "m", "provider": "openai", "system_prompt": "x"},
+    "final": {"model": "m", "provider": "openai", "system_prompt": "y"},
 }
 
 
