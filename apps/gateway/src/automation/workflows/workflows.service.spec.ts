@@ -4,7 +4,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { WorkflowsService } from './workflows.service';
 import { WorkflowConfigValidator } from './workflow-config.validator';
 import { DatasetImagesService } from '../datasets/core/dataset-images.service';
-import { TemplateHeaderImageService } from '@/messaging/channels/whatsapp-config/templates/template-header-image.service';
+import { TemplateImageTokenService } from '@/messaging/channels/whatsapp-config/templates/template-image-token.service';
 import { DatasetTokenService } from '../datasets/core/dataset-token.service';
 import { InterventionTokenService } from '@/messaging/conversations/core/intervention-token.service';
 import { EndUsersService } from '@/identity/end-users/end-users.service';
@@ -120,8 +120,13 @@ describe('WorkflowsService', () => {
     get: jest.fn((_key: string, defaultValue?: string) => defaultValue),
   };
 
-  const mockDatasetImagesService = { resolveOutbound: jest.fn().mockResolvedValue([]) };
-  const mockTemplateHeaderImages = { signedUrl: jest.fn() };
+  const mockDatasetImagesService = {
+    resolveOutbound: jest.fn().mockResolvedValue([]),
+    hasCatalogImages: jest.fn().mockResolvedValue(true),
+  };
+  const mockTemplateImageTokenService = {
+    sign: jest.fn().mockResolvedValue('template-image-token'),
+  };
   const mockDatasetTokenService = {
     sign: jest.fn().mockResolvedValue('dataset-token'),
   };
@@ -159,7 +164,7 @@ describe('WorkflowsService', () => {
         { provide: ConfigService, useValue: mockConfigService },
         { provide: DatasetTokenService, useValue: mockDatasetTokenService },
         { provide: DatasetImagesService, useValue: mockDatasetImagesService },
-        { provide: TemplateHeaderImageService, useValue: mockTemplateHeaderImages },
+        { provide: TemplateImageTokenService, useValue: mockTemplateImageTokenService },
         { provide: InterventionTokenService, useValue: mockInterventionTokenService },
         { provide: EndUsersService, useValue: mockEndUsersService },
         { provide: ScheduledEventsContextService, useValue: mockScheduledEventsContext },
@@ -861,6 +866,157 @@ describe('WorkflowsService', () => {
 
           const [, , data] = (mockExecutionsService as any).updateStatus.mock.calls.at(-1);
           expect(data).not.toHaveProperty('contentBlocked');
+        });
+      });
+
+      describe('plantillas de WhatsApp y catálogos con imágenes', () => {
+        const outboundTool = {
+          id: 'tt-wa',
+          toolCatalog: {
+            toolName: 'send_bulk_whatsapp',
+            functions: [{ functionName: 'send_bulk_whatsapp', isRequired: false }],
+          },
+          config: {},
+        };
+        const datasetTool = {
+          id: 'tt-ds',
+          toolCatalog: { toolName: 'dataset', functions: [] },
+          config: { dataset_id: 'ds-1' },
+        };
+        const template = (overrides: Record<string, unknown>) => ({
+          id: 'tpl',
+          name: 'aviso',
+          language: 'es_MX',
+          body: 'Hola {{1}}',
+          variables: { body: ['nombre'] },
+          parameterFormat: 'POSITIONAL',
+          headerFormat: null,
+          headerImageId: null,
+          ...overrides,
+        });
+        const conversation = { id: 'conv1', isHumanInTheLoop: false };
+
+        const arrange = (templates: Record<string, unknown>[]) => {
+          prisma.workflow.findFirst = jest.fn().mockResolvedValue({
+            ...wfMock,
+            organizationId: orgId,
+            timeout: 120,
+            tenantTools: [outboundTool, datasetTool],
+            config: {
+              ...wfMock.config,
+              agents: { agent1: { model: 'gpt-4o', tools: ['tt-wa', 'tt-ds'] } },
+            },
+          });
+          (mockCreditsService as any).canExecuteWorkflow = jest
+            .fn()
+            .mockResolvedValue({ allowed: true });
+          (mockCreditsService as any).deductCredits = jest.fn();
+          (mockExecutionsService as any).create = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).linkToConversation = jest.fn();
+          (mockExecutionsService as any).getByIdFull = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).updateStatus = jest.fn();
+          (mockConversationsService as any).findOrCreateConversation = jest
+            .fn()
+            .mockResolvedValue(conversation);
+          (mockConversationsService as any).getMessageHistory = jest.fn().mockResolvedValue([]);
+          (mockConversationsService as any).addMessage = jest.fn();
+          (mockConversationsService as any).update = jest.fn();
+          (prisma as any).conversation = {
+            ...((prisma as any).conversation ?? {}),
+            findFirst: jest.fn().mockResolvedValue(conversation),
+          };
+          (prisma as any).dataset = {
+            findFirst: jest.fn().mockResolvedValue({
+              id: 'ds-1',
+              name: 'Autos',
+              description: null,
+              fields: [{ key: 'foto', label: 'Foto', type: 'image' }],
+            }),
+          };
+          (prisma as any).whatsAppConfig = {
+            findMany: jest.fn().mockResolvedValue([{ id: 'wac-1', isDefaultForOutbound: false }]),
+            findFirst: jest.fn().mockResolvedValue({
+              id: 'wac-1',
+              provider: 'ycloud',
+              phoneNumber: '+5210000000000',
+              sessionData: {},
+              templates,
+            }),
+          };
+          (mockAgentsService as any).execute = jest.fn().mockResolvedValue({
+            messages: [{ role: 'assistant', content: 'ok' }],
+            metadata: { total_tokens: 5 },
+          });
+        };
+        const tools = () =>
+          (mockAgentsService as any).execute.mock.calls[0][0].agent_tool_instances.agent1;
+
+        it('la tool recibe el texto, los campos y si lleva imagen; nunca una URL', async () => {
+          arrange([
+            template({ id: 'tpl-texto' }),
+            template({ id: 'tpl-foto', name: 'promo', headerFormat: 'IMAGE', headerImageId: 'i' }),
+          ]);
+
+          await service.execute(orgId, wfId, { message: 'Hola' });
+
+          const { config, credentials } = tools()['tt-wa'];
+          expect(config.available_templates['tpl-texto']).toEqual({
+            name: 'aviso',
+            language: 'es_MX',
+            body: 'Hola {{1}}',
+            variables: { body: ['nombre'] },
+            parameter_format: 'POSITIONAL',
+          });
+          expect(config.available_templates['tpl-foto']).toMatchObject({
+            name: 'promo',
+            header_format: 'IMAGE',
+          });
+          expect(JSON.stringify(config.available_templates)).not.toContain('http');
+          expect(config.catalog_images).toBe(true);
+          expect(credentials).toEqual({ access_token: 'template-image-token' });
+          expect(mockTemplateImageTokenService.sign).toHaveBeenCalledWith(
+            { organizationId: orgId, workflowId: wfId, whatsAppConfigId: 'wac-1' },
+            120,
+          );
+        });
+
+        it('sin plantillas con imagen no se firma ningún token', async () => {
+          mockTemplateImageTokenService.sign.mockClear();
+          arrange([template({ id: 'tpl-texto' })]);
+
+          await service.execute(orgId, wfId, { message: 'Hola' });
+
+          expect(mockTemplateImageTokenService.sign).not.toHaveBeenCalled();
+        });
+
+        it('si no se puede firmar, se omiten solo las plantillas con imagen', async () => {
+          mockTemplateImageTokenService.sign.mockRejectedValueOnce(new Error('sin secreto'));
+          arrange([
+            template({ id: 'tpl-texto' }),
+            template({ id: 'tpl-foto', headerFormat: 'IMAGE', headerImageId: 'i' }),
+          ]);
+
+          await service.execute(orgId, wfId, { message: 'Hola' });
+
+          expect(Object.keys(tools()['tt-wa'].config.available_templates)).toEqual(['tpl-texto']);
+        });
+
+        it('en un turno de evento el catálogo no ofrece mandar imágenes tras la respuesta', async () => {
+          arrange([]);
+          await service.execute(orgId, wfId, { message: 'Hola' });
+          expect(tools()['tt-ds'].config.can_send_images).toBe(true);
+
+          arrange([]);
+          await service.execute(
+            orgId,
+            wfId,
+            { message: '[EVENTO PROGRAMADO]' },
+            {
+              channel: 'WHATSAPP',
+              scheduledEventTurn: { conversationId: 'conv1', eventId: 'evt-1', mode: 'free' },
+            },
+          );
+          expect(tools()['tt-ds'].config.can_send_images).toBe(false);
         });
       });
 

@@ -324,6 +324,9 @@ despierta al agente.
 - `{ enviar: false }` → no se manda nada.
 - Ventana abierta → `{ enviar: true, texto }`.
 - Ventana cerrada → `{ enviar: true, campos }` para llenar la plantilla.
+- Con un catálogo con imágenes conectado, ambas aceptan `imagen: { fila, columna }`. Con la ventana
+  abierta la imagen llega después del texto; con plantilla va en el encabezado, si la plantilla lleva
+  imagen, y si se omite va la predeterminada. El gateway valida la imagen al responder.
 - La tool le indica al agente el modo según el canal ("contesta libre" o "solo plantilla, llena
   estos campos"). Todo texto fuera de la tool se descarta.
 - Solo existe en turnos de evento. En una conversación normal no hay opción de "no contestar":

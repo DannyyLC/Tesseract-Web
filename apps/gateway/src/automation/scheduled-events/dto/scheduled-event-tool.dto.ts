@@ -1,4 +1,15 @@
-import { IsBoolean, IsInt, IsObject, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsInt,
+  IsObject,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import { CatalogImageReferenceDto } from '@/automation/datasets/dto/catalog-image-reference.dto';
 
 /**
  * Cuándo debe dispararse un evento: en N minutos, o a una hora local "AAAA-MM-DD HH:MM" de la
@@ -51,4 +62,10 @@ export class RespondToolEventDto {
   @IsOptional()
   @IsObject()
   fields?: Record<string, string>;
+
+  /** Imagen de un catálogo: el header de la plantilla o, con la ventana abierta, tras el texto. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CatalogImageReferenceDto)
+  image?: CatalogImageReferenceDto;
 }

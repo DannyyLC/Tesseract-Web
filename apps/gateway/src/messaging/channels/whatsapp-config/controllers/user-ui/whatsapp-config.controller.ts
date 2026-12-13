@@ -165,14 +165,16 @@ export class WhatsappConfigController {
       // Estado y categoría de plantillas de Meta: llegan por la WABA, sin número, así que no pasan
       // por el consumer de mensajes (que valida la firma con el app secret del número). Si el lote
       // trae además mensajes, estos siguen por el camino de siempre.
-      if (provider === WEBHOOK_PROVIDER_META_WHATSAPP && hasMetaTemplateChanges(body)) {
+      const metaBody = body as MetaWebhookPayload;
+      if (provider === WEBHOOK_PROVIDER_META_WHATSAPP && hasMetaTemplateChanges(metaBody)) {
+        const signature = headers['x-hub-signature-256'];
         const rawTemplateBody = (res.req as unknown as { rawBody?: Buffer }).rawBody;
         const outcome = await this.templateStatusEvents.processMetaWebhook(
           rawTemplateBody,
-          headers['x-hub-signature-256'],
-          body,
+          Array.isArray(signature) ? signature[0] : signature,
+          metaBody,
         );
-        if (outcome.status !== HttpStatus.OK || !hasMetaNonTemplateChanges(body)) {
+        if (outcome.status !== HttpStatus.OK || !hasMetaNonTemplateChanges(metaBody)) {
           return res.status(outcome.status).send(outcome.body);
         }
       }

@@ -195,7 +195,7 @@ export class WhatsappTemplateAuthoringService {
     if (config.provider !== 'ycloud') {
       throw new BadRequestException('Image headers can only be created on YCloud numbers');
     }
-    const imageId = (draft.headerImageId as string).trim();
+    const imageId = draft.headerImageId?.trim() ?? '';
     await this.headerImages.assertExists(config.id, imageId);
     return this.headerImages.signedUrl(config.id, imageId, HEADER_IMAGE_SAMPLE_TTL_SECONDS);
   }
@@ -204,7 +204,7 @@ export class WhatsappTemplateAuthoringService {
 /** Las columnas del header que se guardan junto con la plantilla. */
 function headerFields(draft: WhatsAppTemplateDraft): { headerFormat: string | null; headerImageId: string | null } {
   if (draft.headerFormat === 'IMAGE') {
-    return { headerFormat: 'IMAGE', headerImageId: (draft.headerImageId as string).trim() };
+    return { headerFormat: 'IMAGE', headerImageId: draft.headerImageId?.trim() || null };
   }
   return { headerFormat: draft.header?.trim() ? 'TEXT' : null, headerImageId: null };
 }

@@ -19,7 +19,11 @@ export interface EventTurnContext {
     body: string | null;
     /** Nombres de las variables del cuerpo, en orden posicional ({{1}}, {{2}}…). */
     fields: string[];
+    /** La plantilla lleva una imagen en el encabezado. */
+    hasImage: boolean;
   };
+  /** El workflow tiene catálogos con imágenes: el agente puede acompañar el mensaje con una. */
+  catalogImages: boolean;
 }
 
 export interface EventToolEnrichment {
@@ -91,11 +95,13 @@ export class ScheduledEventsContextService {
             notes: params.eventTurn.notes ?? '',
             due_at_local: formatLocal(params.eventTurn.dueAt, params.timezone),
             created_by: params.eventTurn.createdByType,
+            catalog_images: params.eventTurn.catalogImages,
             ...(params.eventTurn.template && {
               template: {
                 name: params.eventTurn.template.name,
                 body: params.eventTurn.template.body ?? '',
                 fields: params.eventTurn.template.fields,
+                has_image: params.eventTurn.template.hasImage,
               },
             }),
           },
