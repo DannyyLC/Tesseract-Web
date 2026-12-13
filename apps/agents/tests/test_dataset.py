@@ -252,16 +252,47 @@ class TestImagenes:
         payload = {
             "total": 2,
             "items": [
-                {"id": "r1", "data": {"nombre": "Hilux", "foto": "a3f9c2e1-0000-4000-8000-000000000000"}},
+                {
+                    "id": "r1",
+                    "data": {
+                        "nombre": "Hilux",
+                        "foto": "a3f9c2e1-0000-4000-8000-000000000000",
+                        "_desc_foto": "Hilux blanca vista de frente",
+                    },
+                },
                 {"id": "r2", "data": {"nombre": "Ranger", "foto": None}},
             ],
         }
         with patch("tools.dataset.httpx.request", return_value=fake_response(payload)):
             result = json.loads(by_name(make_tools(IMAGE_CONFIG), "search_dataset").invoke({}))
 
-        # El modelo solo necesita saber que hay foto; el id del archivo no le sirve y gasta tokens.
-        assert result["resultados"][0] == {"id": "r1", "nombre": "Hilux", "foto": "imagen disponible"}
+        # El modelo elige por la descripción; el id del archivo no le sirve y gasta tokens.
+        assert result["resultados"][0] == {
+            "id": "r1",
+            "nombre": "Hilux",
+            "foto": "Hilux blanca vista de frente",
+        }
         assert result["resultados"][1] == {"id": "r2", "nombre": "Ranger"}
+
+    def test_una_imagen_vieja_sin_descripcion_lo_dice(self):
+        payload = {"total": 1, "items": [{"id": "r1", "data": {"nombre": "Hilux", "foto": "a3f9"}}]}
+        with patch("tools.dataset.httpx.request", return_value=fake_response(payload)):
+            result = json.loads(by_name(make_tools(IMAGE_CONFIG), "search_dataset").invoke({}))
+
+        assert result["resultados"][0]["foto"] == "imagen disponible (sin descripción)"
+
+    def test_en_un_turno_de_evento_no_se_ofrece_enviar(self):
+        # Ahí la imagen sale por `responder_evento`: lo demás que produzca el turno se descarta.
+        names = {tool.name for tool in make_tools({**IMAGE_CONFIG, "can_send_images": False})}
+
+        assert "send_dataset_image" not in names
+        assert "search_dataset" in names
+
+    def test_la_descripcion_de_enviar_trae_el_maximo(self):
+        description = by_name(make_tools(IMAGE_CONFIG), "send_dataset_image").description
+
+        assert "Máximo 5 por respuesta" in description
+        assert "{" not in description
 
     def test_enviar_confirma_con_el_gateway_y_devuelve_la_referencia(self):
         tool = by_name(make_tools(IMAGE_CONFIG), "send_dataset_image")

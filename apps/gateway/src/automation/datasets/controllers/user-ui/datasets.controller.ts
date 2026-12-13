@@ -486,7 +486,10 @@ export class DatasetsController {
       );
   }
 
-  /** Pone o reemplaza la imagen de una celda. El archivo llega como cuerpo binario. */
+  /**
+   * Pone o reemplaza la imagen de una celda. El archivo llega como cuerpo binario y su descripción,
+   * obligatoria, en la URL: así las dos se guardan juntas o no se guarda ninguna.
+   */
   @Put(':id/records/:recordId/images/:fieldKey')
   @Audit('update', 'datasets/records')
   @Roles(UserRole.OWNER, UserRole.ADMIN)
@@ -495,6 +498,7 @@ export class DatasetsController {
     @Param('id') id: string,
     @Param('recordId') recordId: string,
     @Param('fieldKey') fieldKey: string,
+    @Query('description') description: string | undefined,
     @Req() req: Request,
     @Res() res: Response,
   ) {
@@ -504,6 +508,7 @@ export class DatasetsController {
       recordId,
       fieldKey,
       uploadedImageOf(req),
+      description,
     );
 
     return res

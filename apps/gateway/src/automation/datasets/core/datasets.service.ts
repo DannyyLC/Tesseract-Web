@@ -8,6 +8,7 @@ import {
 import {
   DATASET_EXPORT_CSV_NAME,
   DATASET_EXPORT_IMAGES_DIR,
+  DATASET_IMAGE_DESCRIPTION_MAX_LENGTH,
   DATASET_IMAGE_UPLOAD_MAX_BYTES,
   DatasetDto,
   DatasetField,
@@ -22,6 +23,9 @@ import {
   DatasetSearchResponse,
   DatasetSummaryDto,
   DatasetUsageDto,
+  datasetImageDescriptionHeader,
+  datasetImageDescriptionKey,
+  datasetImageDescriptionOf,
   getPlanLimits,
   normalizeDatasetImageName,
 } from '@tesseract/types';
@@ -40,11 +44,13 @@ import { DatasetImagesService, isImageId } from './dataset-images.service';
 import { DatasetQueryService } from './dataset-query.service';
 import {
   ComputePlan,
+  applyImageDescriptions,
   buildComputePlan,
   fieldsOfType,
   imageCellsOf,
   liveFields,
   mergeFields,
+  normalizeImageDescription,
   slugifyKey,
   validateFields,
   validateRecord,
@@ -93,7 +99,7 @@ interface ParsedImportRow {
   /** Número de fila del archivo, 1-indexado y contando el encabezado. */
   row: number;
   data: Record<string, string | number | null>;
-  imageRefs: { field: DatasetField; name: string }[];
+  imageRefs: { field: DatasetField; name: string; description: string }[];
 }
 
 interface ParsedImport {
@@ -107,6 +113,39 @@ interface ParsedImport {
 /** `true` si el catálogo tiene o tuvo columnas de imagen; solo entonces hay archivos que borrar. */
 function hasImageFields(fields: DatasetField[]): boolean {
   return fields.some((field) => field.type === 'image');
+}
+
+/** Por qué la descripción de una imagen del archivo no sirve, o `null` si está bien. */
+function descriptionProblem(description: string): string | null {
+  if (!description) return 'Agrega una descripción para importar esta imagen';
+  if (description.length > DATASET_IMAGE_DESCRIPTION_MAX_LENGTH) {
+    return `La descripción tiene ${description.length} caracteres y el máximo es ${DATASET_IMAGE_DESCRIPTION_MAX_LENGTH}`;
+  }
+  return null;
+}
+
+/** Encabezados de la exportación: cada columna de imagen va seguida de la de sus descripciones. */
+function exportHeader(fields: DatasetField[]): string[] {
+  return fields.flatMap((field) =>
+    field.type === 'image'
+      ? [field.label, datasetImageDescriptionHeader(field.label)]
+      : [field.label],
+  );
+}
+
+/** Una fila de la exportación, en el orden de `exportHeader`. `onImage` avisa de cada imagen. */
+function exportCells(
+  fields: DatasetField[],
+  data: Record<string, string | number | null>,
+  onImage?: (imageId: string) => void,
+): (string | number | null)[] {
+  return fields.flatMap((field) => {
+    const value = data[field.key];
+    if (field.type !== 'image') return [value];
+    if (!isImageId(value)) return [null, null];
+    onImage?.(value);
+    return [`${value}.jpg`, datasetImageDescriptionOf(data, field.key)];
+  });
 }
 
 /** `toolName` con el que la tool de datasets vive en `ToolCatalog`. */
@@ -297,17 +336,41 @@ export class DatasetsService {
 
   async getById(organizationId: string, datasetId: string): Promise<DatasetDto> {
     const dataset = await this.loadOwned(organizationId, datasetId);
+    const fields = liveFields(dataset.fields as unknown as DatasetField[]);
 
     return {
       id: dataset.id,
       name: dataset.name,
       description: dataset.description,
-      fields: liveFields(dataset.fields as unknown as DatasetField[]),
+      fields,
       recordCount: dataset._count.records,
       workflows: dataset.workflows.map((workflow) => ({ id: workflow.id, name: workflow.name })),
+      imagesWithoutDescription: await this.countImagesWithoutDescription(datasetId, fields),
       createdAt: dataset.createdAt,
       updatedAt: dataset.updatedAt,
     };
+  }
+
+  private async countImagesWithoutDescription(
+    datasetId: string,
+    fields: DatasetField[],
+  ): Promise<number> {
+    const imageFields = fieldsOfType(fields, 'image');
+    if (imageFields.length === 0) return 0;
+
+    const perField = imageFields.map(
+      (field) => Prisma.sql`COUNT(*) FILTER (
+        WHERE "data"->>${field.key} IS NOT NULL
+          AND "data"->>${datasetImageDescriptionKey(field.key)} IS NULL
+      )`,
+    );
+    const [row] = await this.prismaService.$queryRaw<{ count: bigint }[]>(Prisma.sql`
+      SELECT (${Prisma.join(perField, ' + ')})::bigint AS count
+      FROM "dataset_records"
+      WHERE "datasetId" = ${datasetId}
+    `);
+
+    return Number(row?.count ?? 0);
   }
 
   async create(
@@ -356,6 +419,7 @@ export class DatasetsService {
       fields,
       recordCount: 0,
       workflows: [],
+      imagesWithoutDescription: 0,
       createdAt: dataset.createdAt,
       updatedAt: dataset.updatedAt,
     };
@@ -1068,10 +1132,15 @@ export class DatasetsService {
     }
 
     const fields = dataset.fields as unknown as DatasetField[];
-    // Las celdas de imagen no se editan desde aquí (ver `validateRecord`): se conservan tal cual.
+    // Las imágenes no se cambian desde aquí (ver `validateRecord`): se conservan tal cual. Lo que sí
+    // se puede corregir es su descripción, sin volver a subir la foto.
     const normalized = {
       ...validateRecord(fields, data),
-      ...imageCellsOf(fields, existing.data as Record<string, unknown>),
+      ...applyImageDescriptions(
+        fields,
+        imageCellsOf(fields, existing.data as Record<string, unknown>),
+        data,
+      ),
     };
 
     const record = await this.prismaService.datasetRecord.update({
@@ -1183,9 +1252,9 @@ export class DatasetsService {
   }
 
   /**
-   * Pone (o reemplaza) la imagen de una celda. La celda se escribe con una sola sentencia que toca
-   * solo esa llave del JSON: si alguien edita otra celda de la misma fila al mismo tiempo, ninguno
-   * de los dos pisa al otro.
+   * Pone (o reemplaza) la imagen de una celda junto con su descripción, que es obligatoria. Las dos
+   * se escriben con una sola sentencia que toca solo esas llaves del JSON: si alguien edita otra
+   * celda de la misma fila al mismo tiempo, ninguno de los dos pisa al otro.
    */
   async setRecordImage(
     organizationId: string,
@@ -1193,9 +1262,12 @@ export class DatasetsService {
     recordId: string,
     fieldKey: string,
     file: Buffer,
+    rawDescription: string | undefined,
   ): Promise<DatasetRecordDto> {
     const dataset = await this.loadOwned(organizationId, datasetId);
     const field = this.imageFieldOf(dataset, fieldKey);
+    // Antes de procesar el archivo: sin descripción no hay nada que guardar.
+    const description = normalizeImageDescription(field, rawDescription);
 
     const existing = await this.prismaService.datasetRecord.findFirst({
       where: { id: recordId, datasetId },
@@ -1217,7 +1289,10 @@ export class DatasetsService {
       { id: string; data: unknown; createdAt: Date; updatedAt: Date }[]
     >(Prisma.sql`
       UPDATE "dataset_records"
-      SET "data" = "data" || jsonb_build_object(${field.key}::text, ${imageId}::text),
+      SET "data" = "data" || jsonb_build_object(
+            ${field.key}::text, ${imageId}::text,
+            ${datasetImageDescriptionKey(field.key)}::text, ${description}::text
+          ),
           "updatedAt" = NOW()
       WHERE "id" = ${recordId} AND "datasetId" = ${datasetId}
       RETURNING "id", "data", "createdAt", "updatedAt"
@@ -1237,6 +1312,7 @@ export class DatasetsService {
     return this.toRecordDto(updated);
   }
 
+  /** Quita la imagen de una celda, con su descripción: sin la foto ya no describe nada. */
   async removeRecordImage(
     organizationId: string,
     datasetId: string,
@@ -1258,7 +1334,8 @@ export class DatasetsService {
       { id: string; data: unknown; createdAt: Date; updatedAt: Date }[]
     >(Prisma.sql`
       UPDATE "dataset_records"
-      SET "data" = "data" || jsonb_build_object(${field.key}::text, NULL),
+      SET "data" = ("data" - ${datasetImageDescriptionKey(field.key)}::text)
+            || jsonb_build_object(${field.key}::text, NULL),
           "updatedAt" = NOW()
       WHERE "id" = ${recordId} AND "datasetId" = ${datasetId}
       RETURNING "id", "data", "createdAt", "updatedAt"
@@ -1378,7 +1455,7 @@ export class DatasetsService {
     // El mapeo de encabezados es el mismo que corre el navegador al elegir el archivo (vive en
     // `@tesseract/types`), así que el aviso previo y lo que aquí se importa no pueden discrepar.
     const match = matchCsvHeader(fields, header);
-    const { columns } = match;
+    const { columns, descriptions } = match;
 
     if (match.recognized.length === 0) {
       throw new BadRequestException(
@@ -1397,13 +1474,25 @@ export class DatasetsService {
     body.forEach((cells, index) => {
       const raw: Record<string, unknown> = {};
       const imageRefs: ParsedImportRow['imageRefs'] = [];
+      const descriptionByField = new Map<string, string>();
+
+      descriptions.forEach((field, columnIndex) => {
+        if (!field) return;
+        descriptionByField.set(field.key, fromCsvCell(cells[columnIndex] ?? '').trim());
+      });
 
       columns.forEach((field, columnIndex) => {
         if (!field) return;
         // `fromCsvCell`: deshace el apóstrofo con el que la exportación neutraliza fórmulas.
         const value = fromCsvCell(cells[columnIndex] ?? '');
         if (field.type === 'image') {
-          if (value.trim()) imageRefs.push({ field, name: value.trim() });
+          if (value.trim()) {
+            imageRefs.push({
+              field,
+              name: value.trim(),
+              description: descriptionByField.get(field.key) ?? '',
+            });
+          }
         } else {
           raw[field.key] = value;
         }
@@ -1433,8 +1522,8 @@ export class DatasetsService {
    *
    * No guarda ninguna fila. Lo que sí deja es el manifiesto de la importación: la lista de los
    * únicos archivos que se van a aceptar después, que son los que nombra alguna celda de imagen
-   * de una fila válida, vienen en el paquete y no pesan de más. Todo lo demás del ZIP o de la
-   * carpeta nunca sale de la computadora del cliente.
+   * de una fila válida, traen descripción, vienen en el paquete y no pesan de más. Todo lo demás del
+   * ZIP o de la carpeta nunca sale de la computadora del cliente.
    *
    * El límite de filas se revisa aquí, antes de que el cliente espere a que suban 200 fotos para
    * enterarse de que no le cabían.
@@ -1466,16 +1555,30 @@ export class DatasetsService {
     for (const row of parsed.valid) {
       for (const ref of row.imageRefs) {
         const name = normalizeDatasetImageName(ref.name);
-        const issue = (message: string) =>
-          issues.push({ row: row.row, column: ref.field.label, name: ref.name, message });
+        // Todos los motivos juntos, para corregir la celda de una sola vez.
+        const problems: string[] = [];
 
         if (!name) {
-          issue(`Las imágenes se buscan solo dentro de la carpeta ${DATASET_EXPORT_IMAGES_DIR}/`);
+          problems.push(
+            `Las imágenes se buscan solo dentro de la carpeta ${DATASET_EXPORT_IMAGES_DIR}/`,
+          );
         } else if (!sizes.has(name)) {
-          issue('No viene en el paquete');
+          problems.push('No viene en el paquete');
         } else if ((sizes.get(name) ?? 0) > DATASET_IMAGE_UPLOAD_MAX_BYTES) {
-          issue('Pesa más de 10 MB');
-        } else {
+          problems.push('Pesa más de 10 MB');
+        }
+
+        const missing = descriptionProblem(ref.description);
+        if (missing) problems.push(missing);
+
+        if (problems.length > 0) {
+          issues.push({
+            row: row.row,
+            column: ref.field.label,
+            name: ref.name,
+            message: problems.join('. '),
+          });
+        } else if (name) {
           toUpload.add(name);
         }
       }
@@ -1555,8 +1658,8 @@ export class DatasetsService {
    *
    * El archivo se vuelve a leer y a validar entero: el navegador lo manda otra vez y nada de lo
    * que diga se da por bueno. Una celda de imagen solo se llena con un archivo que esta misma
-   * importación subió y pasó la revisión; si no, la fila entra igual y la celda queda vacía y
-   * reportada, para que una foto mal nombrada no impida actualizar precios.
+   * importación subió y pasó la revisión, y solo si trae descripción; si no, la fila entra igual y
+   * la celda queda vacía y reportada, para que una foto mal nombrada no impida actualizar precios.
    *
    * Las imágenes se copian a sus filas **antes** de crear las filas. Si la base falla, las copias
    * se borran y no queda nada a medias; si el cliente nunca confirma, nada cambió.
@@ -1588,24 +1691,38 @@ export class DatasetsService {
       // Los ids se generan aquí y no en la base: la ruta de cada imagen cuelga de su fila, así que
       // hay que conocerlos antes de copiar.
       const rows = valid.map((row) => ({ id: randomUUID(), data: { ...row.data } }));
-      const copies: { rowIndex: number; field: DatasetField; index: number; name: string }[] = [];
+      const copies: {
+        rowIndex: number;
+        field: DatasetField;
+        index: number;
+        name: string;
+        description: string;
+      }[] = [];
 
       valid.forEach((row, rowIndex) => {
         for (const ref of row.imageRefs) {
           const name = normalizeDatasetImageName(ref.name);
           const index = name ? indexByName.get(name) : undefined;
+          const missing = descriptionProblem(ref.description);
 
-          if (index !== undefined && staged.has(index)) {
-            copies.push({ rowIndex, field: ref.field, index, name: ref.name });
+          if (!missing && index !== undefined && staged.has(index)) {
+            copies.push({
+              rowIndex,
+              field: ref.field,
+              index,
+              name: ref.name,
+              description: ref.description,
+            });
           } else {
             issues.push({
               row: row.row,
               column: ref.field.label,
               name: ref.name,
               message:
-                index === undefined
+                missing ??
+                (index === undefined
                   ? 'No viene en el paquete'
-                  : 'No se pudo subir: no es una imagen válida o se interrumpió la subida',
+                  : 'No se pudo subir: no es una imagen válida o se interrumpió la subida'),
             });
           }
         }
@@ -1626,6 +1743,7 @@ export class DatasetsService {
                 copy.index,
                 record.id,
               );
+              record.data[datasetImageDescriptionKey(copy.field.key)] = copy.description;
               promoted.push({ rowIndex: copy.rowIndex, recordId: record.id });
               imagesImported += 1;
             } catch (error) {
@@ -1706,8 +1824,9 @@ export class DatasetsService {
    * que acepta la importación. `null` si el catálogo no tiene columnas de imagen: entonces se
    * exporta el CSV de siempre.
    *
-   * Cada celda de imagen sale con el nombre de su archivo dentro del ZIP. El nombre es el id de la
-   * imagen, así que nunca hay dos iguales, y viaja con su fila aunque el cliente reordene el CSV.
+   * Cada celda de imagen sale con el nombre de su archivo dentro del ZIP, y en la columna de al lado
+   * su descripción. El nombre es el id de la imagen, así que nunca hay dos iguales, y viaja con su
+   * fila aunque el cliente reordene el CSV.
    *
    * Nada se arma en memoria: las filas se leen por lotes y cada imagen se lee de GCS justo cuando
    * le toca entrar al ZIP. Las imágenes ya son JPEG, así que van sin comprimir (comprimirlas solo
@@ -1755,7 +1874,7 @@ export class DatasetsService {
     };
 
     const fill = async () => {
-      if (!csv.write(UTF8_BOM + toCsvLine(fields.map((field) => field.label)))) {
+      if (!csv.write(UTF8_BOM + toCsvLine(exportHeader(fields)))) {
         await once(csv, 'drain');
       }
 
@@ -1772,15 +1891,7 @@ export class DatasetsService {
 
         const lines = records.map((record) => {
           const data = (record.data ?? {}) as Record<string, string | number | null>;
-          return toCsvLine(
-            fields.map((field) => {
-              const value = data[field.key];
-              if (field.type !== 'image') return value;
-              if (!isImageId(value)) return null;
-              addImage(record.id, value);
-              return `${value}.jpg`;
-            }),
-          );
+          return toCsvLine(exportCells(fields, data, (imageId) => addImage(record.id, imageId)));
         });
 
         if (!csv.write(lines.join(''))) {
@@ -1806,7 +1917,7 @@ export class DatasetsService {
   }
 
   private async *exportChunks(datasetId: string, fields: DatasetField[]): AsyncGenerator<string> {
-    yield UTF8_BOM + toCsvLine(fields.map((field) => field.label));
+    yield UTF8_BOM + toCsvLine(exportHeader(fields));
 
     let cursor: string | undefined;
     for (;;) {
@@ -1824,15 +1935,7 @@ export class DatasetsService {
       yield records
         .map((record) => {
           const data = (record.data ?? {}) as Record<string, string | number | null>;
-          return toCsvLine(
-            fields.map((field) =>
-              field.type === 'image'
-                ? isImageId(data[field.key])
-                  ? `${data[field.key]}.jpg`
-                  : null
-                : data[field.key],
-            ),
-          );
+          return toCsvLine(exportCells(fields, data));
         })
         .join('');
 

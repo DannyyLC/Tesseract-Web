@@ -2,9 +2,13 @@ import { BadRequestException } from '@nestjs/common';
 import {
   DATASET_FIELD_KEY_MAX_LENGTH,
   DATASET_FIELD_TYPES,
+  DATASET_IMAGE_DESCRIPTION_MAX_LENGTH,
   DatasetField,
   DatasetFieldType,
   MAX_DATASET_FIELDS,
+  datasetImageDescriptionHeader,
+  datasetImageDescriptionKey,
+  datasetImageDescriptionOf,
   slugifyKey,
 } from '@tesseract/types';
 import {
@@ -66,7 +70,10 @@ export function fieldsOfType(fields: DatasetField[], type: DatasetFieldType): Da
   return liveFields(fields).filter((field) => field.type === type);
 }
 
-/** Las celdas de imagen de una fila, tal como están guardadas, para conservarlas al editarla. */
+/**
+ * Las celdas de imagen de una fila y sus descripciones, tal como están guardadas, para conservarlas
+ * al editarla.
+ */
 export function imageCellsOf(
   fields: DatasetField[],
   data: Record<string, unknown> | null | undefined,
@@ -75,8 +82,63 @@ export function imageCellsOf(
   for (const field of fieldsOfType(fields, 'image')) {
     const value = data?.[field.key];
     cells[field.key] = typeof value === 'string' ? value : null;
+
+    const description = datasetImageDescriptionOf(data, field.key);
+    if (description) cells[datasetImageDescriptionKey(field.key)] = description;
   }
   return cells;
+}
+
+/**
+ * Limpia la descripción de una imagen, que es obligatoria: la escribe una persona y es lo único que
+ * el agente sabe de esa imagen.
+ */
+export function normalizeImageDescription(field: DatasetField, raw: unknown): string {
+  const description = typeof raw === 'string' ? raw.trim() : '';
+
+  if (!description) {
+    throw new BadRequestException(`Escribe la descripción de la imagen de "${field.label}"`);
+  }
+
+  if (description.length > DATASET_IMAGE_DESCRIPTION_MAX_LENGTH) {
+    throw new BadRequestException(
+      `La descripción de la imagen de "${field.label}" tiene ${description.length} caracteres y ` +
+        `el máximo es ${DATASET_IMAGE_DESCRIPTION_MAX_LENGTH}`,
+    );
+  }
+
+  return description;
+}
+
+/**
+ * Aplica las descripciones que trae la edición de una fila sobre sus celdas de imagen ya guardadas.
+ *
+ * Corregir el texto no exige volver a subir la foto. Lo que no se puede es dejar sin descripción
+ * una imagen que ya la tenía, ni describir una celda vacía. Una imagen vieja sin descripción sí se
+ * puede dejar como está: no debe impedir corregir un precio de la misma fila.
+ */
+export function applyImageDescriptions(
+  fields: DatasetField[],
+  cells: Record<string, string | null>,
+  data: Record<string, unknown>,
+): Record<string, string | null> {
+  const next = { ...cells };
+
+  for (const field of fieldsOfType(fields, 'image')) {
+    const key = datasetImageDescriptionKey(field.key);
+    const raw = data[key];
+    const isBlank = raw === undefined || raw === null || raw === '';
+
+    if (raw === undefined || (isBlank && !cells[key])) continue;
+
+    if (!cells[field.key]) {
+      throw new BadRequestException(`"${field.label}" no tiene una imagen que describir`);
+    }
+
+    next[key] = normalizeImageDescription(field, raw);
+  }
+
+  return next;
 }
 
 // `slugifyKey` vive en `@tesseract/types`: la UI la necesita para proponer, ya en el borrador y
@@ -167,6 +229,19 @@ export function validateFields(fields: DatasetField[]): void {
       throw new BadRequestException(
         `La columna "${field.label}" no puede tener fórmula porque no es numérica. ` +
           'Solo una columna de tipo número se puede calcular.',
+      );
+    }
+  }
+
+  // `Foto (descripción)` es el encabezado con el que salen las descripciones al exportar. Si una
+  // columna se llamara igual, al importar no se sabría cuál de las dos es.
+  for (const image of live.filter((field) => field.type === 'image')) {
+    const header = datasetImageDescriptionHeader(image.label.trim()).toLowerCase();
+    const clash = live.find((field) => field.label.trim().toLowerCase() === header);
+    if (clash) {
+      throw new BadRequestException(
+        `El nombre "${clash.label}" está reservado para las descripciones de las imágenes de ` +
+          `"${image.label}"; elige otro`,
       );
     }
   }
@@ -331,7 +406,15 @@ export function validateRecord(
   const live = liveFields(fields);
   const byKey = new Map(live.map((field) => [field.key, field]));
 
-  const unknownKeys = Object.keys(data).filter((key) => !byKey.has(key));
+  // Las descripciones de las imágenes acompañan a su celda y tampoco se escriben aquí.
+  const descriptionKeys = new Set(
+    live
+      .filter((field) => field.type === 'image')
+      .map((field) => datasetImageDescriptionKey(field.key)),
+  );
+  const unknownKeys = Object.keys(data).filter(
+    (key) => !byKey.has(key) && !descriptionKeys.has(key),
+  );
   if (unknownKeys.length > 0) {
     throw new BadRequestException(
       `Columnas que no existen en este dataset: ${unknownKeys.join(', ')}`,

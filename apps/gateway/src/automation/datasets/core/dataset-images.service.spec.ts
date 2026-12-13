@@ -21,7 +21,7 @@ describe('DatasetImagesService', () => {
   };
   const prisma = {
     dataset: { findMany: jest.fn() },
-    datasetRecord: { findMany: jest.fn() },
+    datasetRecord: { findMany: jest.fn(), findFirst: jest.fn() },
   };
   const config = { get: jest.fn().mockReturnValue('bucket-test') };
   const logger = { error: jest.fn(), warn: jest.fn(), info: jest.fn() };
@@ -232,6 +232,67 @@ describe('DatasetImagesService', () => {
       await expect(service.resolveOutbound(ORG, WORKFLOW, 'no es lista')).resolves.toEqual([]);
       await expect(service.resolveOutbound(ORG, WORKFLOW, [])).resolves.toEqual([]);
       expect(prisma.dataset.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resolveReference — la imagen que el agente elige por fila y columna', () => {
+    const fields = [
+      { key: 'nombre', label: 'Nombre', type: 'text', order: 0 },
+      { key: 'foto', label: 'Foto', type: 'image', order: 1 },
+      { key: 'vieja', label: 'Vieja', type: 'image', order: 2, deletedAt: '2026-01-01' },
+    ];
+    const givenRecord = (data: Record<string, unknown> | null) =>
+      prisma.datasetRecord.findFirst.mockResolvedValue(
+        data && { id: RECORD, datasetId: DATASET, data, dataset: { fields } },
+      );
+    const resolve = (field = 'foto', recordId = RECORD) =>
+      service.resolveReference(ORG, WORKFLOW, { recordId, field });
+
+    it('deduce el catálogo de la fila y lo exige de esta organización y conectado al workflow', async () => {
+      givenRecord({ nombre: 'Hilux', foto: IMAGE });
+
+      await expect(resolve()).resolves.toEqual({
+        datasetId: DATASET,
+        recordId: RECORD,
+        fieldKey: 'foto',
+        imageId: IMAGE,
+        caption: 'Foto · Hilux',
+      });
+      expect(prisma.datasetRecord.findFirst.mock.calls[0][0].where).toEqual({
+        id: RECORD,
+        dataset: {
+          organizationId: ORG,
+          deletedAt: null,
+          workflows: { some: { id: WORKFLOW } },
+        },
+      });
+    });
+
+    it('una URL o cualquier otra cosa que no sea un id ni siquiera llega a la base', async () => {
+      await expect(resolve('foto', 'https://ejemplo.com/foto.jpg')).rejects.toThrow(
+        /No existe esa fila/,
+      );
+      expect(prisma.datasetRecord.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('cada falla dice qué corregir', async () => {
+      givenRecord(null);
+      await expect(resolve()).rejects.toThrow(/No existe esa fila/);
+
+      givenRecord({ nombre: 'Hilux', foto: IMAGE, vieja: IMAGE });
+      await expect(resolve('nombre')).rejects.toThrow('Columnas de imagen: foto');
+      // Una columna borrada conserva su valor en la fila, pero ya no existe para nadie.
+      await expect(resolve('vieja')).rejects.toThrow('Columnas de imagen: foto');
+
+      givenRecord({ nombre: 'Hilux', foto: null });
+      await expect(resolve()).rejects.toThrow('Esa fila no tiene imagen en "Foto"');
+    });
+
+    it('hasCatalogImages solo cuenta columnas de imagen vigentes', async () => {
+      prisma.dataset.findMany.mockResolvedValue([{ fields: [fields[0], fields[2]] }]);
+      await expect(service.hasCatalogImages(ORG, WORKFLOW)).resolves.toBe(false);
+      prisma.dataset.findMany.mockResolvedValue([{ fields: [fields[0]] }, { fields }]);
+      await expect(service.hasCatalogImages(ORG, WORKFLOW)).resolves.toBe(true);
     });
   });
 

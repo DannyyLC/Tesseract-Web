@@ -6,6 +6,7 @@ import { ArrowLeft, Download, FileUp, Loader2, Pencil, Settings2 } from 'lucide-
 import { toast } from 'sonner';
 import { DatasetField } from '@tesseract/types';
 import { DatasetDangerZone } from '@/components/datasets/dataset-danger-zone';
+import { MissingDescriptionsNotice } from '@/components/datasets/dataset-image-cell';
 import { DatasetDetailsModal } from '@/components/datasets/dataset-details-modal';
 import { ImportDatasetModal } from '@/components/datasets/import-dataset-modal';
 import { RecordsGrid } from '@/components/datasets/records-grid';
@@ -296,6 +297,8 @@ export function DatasetDetail({ organizationId, datasetId, onBack }: DatasetDeta
           filterState={filterState}
           canDelete
         />
+
+        <MissingDescriptionsNotice count={dataset.imagesWithoutDescription} />
 
         <RecordsGrid
           fields={dataset.fields}
