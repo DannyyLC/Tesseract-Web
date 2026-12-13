@@ -36,7 +36,10 @@ export class MetaTransporter extends BaseWBTransporter {
       template: {
         name: template.name,
         language: { code: template.language },
-        components: this.buildTemplateComponents(template.variables),
+        components: this.buildTemplateComponents(
+          template.variables,
+          template.bodyParameterNames,
+        ),
       },
     });
   }

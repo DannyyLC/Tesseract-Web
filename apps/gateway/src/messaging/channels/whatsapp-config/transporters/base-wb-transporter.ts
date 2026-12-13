@@ -50,10 +50,22 @@ export abstract class BaseWBTransporter implements IWBTransporter {
   }
 
   /** YCloud replica el formato de componentes de la Cloud API de Meta, así que es común. */
-  protected buildTemplateComponents(variables: WBTemplateVariables): object[] {
+  /**
+   * @param bodyParameterNames Solo plantillas `NAMED`: el nombre de cada valor de `variables.body`,
+   *   que viaja como `parameter_name`.
+   */
+  protected buildTemplateComponents(
+    variables: WBTemplateVariables,
+    bodyParameterNames?: string[],
+  ): object[] {
     const components: object[] = [];
 
-    if (variables.header?.length) {
+    if (variables.headerImage) {
+      components.push({
+        type: 'header',
+        parameters: [{ type: 'image', image: { link: variables.headerImage.link } }],
+      });
+    } else if (variables.header?.length) {
       components.push({
         type: 'header',
         parameters: variables.header.map((text) => ({ type: 'text', text })),
@@ -63,7 +75,11 @@ export abstract class BaseWBTransporter implements IWBTransporter {
     if (variables.body?.length) {
       components.push({
         type: 'body',
-        parameters: variables.body.map((text) => ({ type: 'text', text })),
+        parameters: variables.body.map((text, index) => ({
+          type: 'text',
+          ...(bodyParameterNames?.[index] && { parameter_name: bodyParameterNames[index] }),
+          text,
+        })),
       });
     }
 

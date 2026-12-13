@@ -14,12 +14,18 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
-import { ScheduledEvent, ScheduledEventActorType, ScheduledEventStatus } from '@tesseract/database';
+import {
+  Prisma,
+  ScheduledEvent,
+  ScheduledEventActorType,
+  ScheduledEventStatus,
+} from '@tesseract/database';
+import { DatasetImagesService } from '@/automation/datasets/core/dataset-images.service';
 import { PrismaService } from '@/platform/database/prisma.service';
 import { resolveTimezone } from '@/platform/common/utils/resolve-timezone';
 import { EventAccessGuard, EventToolRequest, eventClaimsOf } from '../../core/event-token.service';
 import { formatLocal, formatRelative, parseLocalDateTime } from '../../core/event-time';
-import { EventTurnState } from '../../core/scheduled-event-agent-turn.service';
+import { EventAgentResponse, EventTurnState } from '../../core/scheduled-event-agent-turn.service';
 import { ScheduledEventsService } from '../../core/scheduled-events.service';
 import {
   CreateToolEventDto,
@@ -46,6 +52,7 @@ export class ScheduledEventsToolController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly scheduledEventsService: ScheduledEventsService,
+    private readonly datasetImagesService: DatasetImagesService,
   ) {}
 
   @Get('events')
@@ -175,15 +182,29 @@ export class ScheduledEventsToolController {
       }
     }
 
-    const response = {
+    // La imagen se valida ahora, mientras el agente todavía puede elegir otra.
+    if (body.send && body.image && mode === 'template' && !state.turn.templateHasImage) {
+      throw new BadRequestException('Esta plantilla no lleva imagen: envíala sin "imagen"');
+    }
+    const image =
+      body.send && body.image
+        ? await this.datasetImagesService.resolveReference(
+            claims.organizationId,
+            claims.workflowId,
+            body.image,
+          )
+        : undefined;
+
+    const response: EventAgentResponse = {
       send: body.send,
       ...(body.send && mode !== 'template' && { text: body.text?.trim() }),
       ...(body.send && mode === 'template' && { fields: body.fields ?? {} }),
+      ...(image && { image }),
     };
 
     await this.prisma.scheduledEvent.update({
       where: { id: event.id },
-      data: { result: { ...state, response } },
+      data: { result: { ...state, response } as unknown as Prisma.InputJsonObject },
     });
 
     return {

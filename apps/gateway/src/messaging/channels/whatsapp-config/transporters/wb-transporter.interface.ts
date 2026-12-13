@@ -35,12 +35,22 @@ export interface WBTemplateVariables {
   body?: string[];
   header?: string[];
   buttons?: string[];
+  /**
+   * Plantillas con header `IMAGE`: la imagen, como enlace que Meta pueda descargar al entregar el
+   * mensaje. Va en lugar de `header` (un header de imagen no lleva texto).
+   */
+  headerImage?: { link: string };
 }
 
 export interface WBTemplate {
   name: string;
   language: string;
   variables: WBTemplateVariables;
+  /**
+   * Solo plantillas `NAMED` (`{{nombre}}`): el nombre de cada variable del cuerpo, en el mismo
+   * orden que `variables.body`. Meta exige `parameter_name` en cada parámetro de esas plantillas.
+   */
+  bodyParameterNames?: string[];
 }
 
 export interface WBFile {

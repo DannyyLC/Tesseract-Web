@@ -37,9 +37,15 @@ export class DatasetMediaApi {
     return `${API_URL}${this.path}/export`;
   }
 
-  async setImage(recordId: string, fieldKey: string, file: Blob): Promise<DatasetRecordDto | null> {
+  /** Sube la imagen con su descripción, obligatoria: las dos se guardan juntas o ninguna. */
+  async setImage(
+    recordId: string,
+    fieldKey: string,
+    file: Blob,
+    description: string,
+  ): Promise<DatasetRecordDto | null> {
     const result = await this.api.put<ApiResponse<DatasetRecordDto>>(
-      `${this.path}/records/${recordId}/images/${encodeURIComponent(fieldKey)}`,
+      `${this.path}/records/${recordId}/images/${encodeURIComponent(fieldKey)}?description=${encodeURIComponent(description)}`,
       file,
       { headers: { 'Content-Type': 'application/octet-stream' }, timeout: 120_000 },
     );

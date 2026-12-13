@@ -70,6 +70,43 @@ export function hasAcceptedImageExtension(name: string): boolean {
 }
 
 // ============================================
+// Descripción de cada imagen
+// ============================================
+
+/**
+ * Lo más que puede medir la descripción de una imagen. Basta para decir qué se ve; el agente la lee
+ * en cada resultado de búsqueda, así que un texto largo se paga en todas las consultas.
+ */
+export const DATASET_IMAGE_DESCRIPTION_MAX_LENGTH = 300;
+
+/**
+ * Llave con la que la descripción de una imagen se guarda en la fila, junto a la celda de la imagen.
+ *
+ * La escribe una persona y es lo único que el agente sabe de la imagen, porque nunca la ve. Vive en
+ * la misma fila para que imagen y descripción se guarden, se borren y se exporten juntas. Empieza
+ * con guion bajo, que ninguna `key` de columna puede llevar al inicio, así que no choca con ninguna.
+ *
+ * `apps/agents/src/tools/dataset.py` usa la misma llave.
+ */
+export function datasetImageDescriptionKey(fieldKey: string): string {
+  return `_desc_${fieldKey}`;
+}
+
+/** La descripción de una imagen, o `null` si la celda no la tiene. */
+export function datasetImageDescriptionOf(
+  data: Record<string, unknown> | null | undefined,
+  fieldKey: string,
+): string | null {
+  const value = data?.[datasetImageDescriptionKey(fieldKey)];
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+/** Encabezado de la columna de descripciones en el CSV: lo escribe la exportación y lo lee la importación. */
+export function datasetImageDescriptionHeader(label: string): string {
+  return `${label} (descripción)`;
+}
+
+// ============================================
 // Importación con imágenes
 // ============================================
 
@@ -85,7 +122,7 @@ export interface DatasetImportPrepareRequest {
   files?: DatasetImportFileInfo[];
 }
 
-/** Una celda de imagen que no se va a poder llenar, con su motivo. */
+/** Una celda de imagen que no se va a poder llenar, con su motivo (o sus motivos). */
 export interface DatasetImportImageIssue {
   /** Número de fila del archivo, 1-indexado y contando el encabezado. */
   row: number;
@@ -112,7 +149,7 @@ export interface DatasetImportPrepareResponse {
   ignoredColumns: string[];
   /** Los archivos que hay que subir, por nombre normalizado. Ninguno más será aceptado. */
   imagesToUpload: string[];
-  /** Celdas que nombran un archivo que no viene o que pesa de más. Las primeras 50. */
+  /** Celdas sin descripción, o que nombran un archivo que no viene o pesa de más. Las primeras 50. */
   imageIssues: DatasetImportImageIssue[];
   imageIssueCount: number;
 }

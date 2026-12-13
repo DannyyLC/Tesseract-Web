@@ -18,6 +18,7 @@ import {
   DatasetImportImageIssue,
   DatasetImportPrepareResponse,
   DatasetImportResultDto,
+  datasetImageDescriptionHeader,
   matchCsvHeader,
   normalizeDatasetImageName,
   parseCsvFirstRow,
@@ -358,7 +359,13 @@ export function ImportDatasetModal({
                 {t('importExpectedHeader')}
               </p>
               <code className="block overflow-x-auto whitespace-nowrap text-xs text-text-primary">
-                {expectedHeaders.map((field) => field.label).join(',')}
+                {expectedHeaders
+                  .flatMap((field) =>
+                    field.type === 'image'
+                      ? [field.label, datasetImageDescriptionHeader(field.label)]
+                      : [field.label],
+                  )
+                  .join(',')}
               </code>
               {fields.some((field) => field.formula) && (
                 <p className="mt-2 text-xs text-text-tertiary">{t('importIgnoresCalculated')}</p>

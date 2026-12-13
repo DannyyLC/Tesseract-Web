@@ -107,6 +107,8 @@ import {
   resolveAssistantOutput,
 } from '@/messaging/interactive-options/interactive-options';
 import { WorkflowConfigValidator } from './workflow-config.validator';
+import { SENDABLE_TEMPLATE_WHERE } from '@/messaging/channels/whatsapp-config/templates/template-sendability';
+import { TemplateImageTokenService } from '@/messaging/channels/whatsapp-config/templates/template-image-token.service';
 
 /**
  * Variables reservadas de la plataforma. Un workflow las deja en sus variables
@@ -198,6 +200,7 @@ export class WorkflowsService {
     private readonly configValidator: WorkflowConfigValidator,
     private readonly datasetTokenService: DatasetTokenService,
     private readonly datasetImagesService: DatasetImagesService,
+    private readonly templateImageTokenService: TemplateImageTokenService,
     private readonly interventionTokenService: InterventionTokenService,
     private readonly endUsersService: EndUsersService,
     private readonly secretFieldsCipher: SecretFieldsCipher,
@@ -2228,6 +2231,42 @@ export class WorkflowsService {
     }
   }
 
+  /**
+   * Lo que necesita `send_bulk_whatsapp` para pedir la imagen de una plantilla al enviarla. `null`
+   * si no se puede firmar el token: se ofrecen las demás plantillas y queda en el log.
+   */
+  private async templateImageAccess(
+    workflow: Pick<WorkflowForPayload, 'id' | 'organizationId' | 'timeout'>,
+    whatsAppConfigId: string,
+  ): Promise<{ config: Record<string, unknown>; credentials: Record<string, unknown> } | null> {
+    try {
+      const [accessToken, hasCatalogImages] = await Promise.all([
+        this.templateImageTokenService.sign(
+          {
+            organizationId: workflow.organizationId,
+            workflowId: workflow.id,
+            whatsAppConfigId,
+          },
+          workflow.timeout ?? 300,
+        ),
+        this.datasetImagesService.hasCatalogImages(workflow.organizationId, workflow.id),
+      ]);
+      return {
+        config: {
+          api_base: this.configService.get<string>('GATEWAY_INTERNAL_URL', ''),
+          catalog_images: hasCatalogImages,
+        },
+        credentials: { access_token: accessToken },
+      };
+    } catch (error) {
+      this.logger.error(
+        `No se pudo dar acceso a las imágenes de plantillas del workflow ${workflow.id}; se omiten: ` +
+          (error as Error).message,
+      );
+      return null;
+    }
+  }
+
   private async buildAgentPayload(
     workflow: WorkflowForPayload,
     conversation: Conversation,
@@ -2341,16 +2380,31 @@ export class WorkflowsService {
               deletedAt: null,
               approvedAt: { not: null },
             },
-            include: { templates: { where: { isActive: true } } },
+            include: { templates: { where: { isActive: true, ...SENDABLE_TEMPLATE_WHERE } } },
           });
 
           if (wac) {
+            const imageAccess = wac.templates.some((tpl) => tpl.headerFormat === 'IMAGE')
+              ? await this.templateImageAccess(workflow, wac.id)
+              : null;
             const availableTemplates: Record<string, unknown> = {};
             for (const tpl of wac.templates) {
+              // Con `name`, `body`, `variables` y `header_format` la tool se describe sola en cada
+              // ejecución: el agente sabe qué texto manda, qué campos llena y si lleva imagen, sin
+              // copiarlo en el system prompt, que se quedaría viejo al editar la plantilla.
+              //
+              // La imagen se pide al gateway al momento de enviar (`TemplateHeaderImageController`).
+              // Sin token para pedirla, se omiten solo esas plantillas: el resto del workflow sigue.
+              const hasImage = tpl.headerFormat === 'IMAGE';
+              if (hasImage && !imageAccess) continue;
               availableTemplates[tpl.id] = {
                 name: tpl.name,
                 language: tpl.language,
+                body: tpl.body,
                 variables: tpl.variables,
+                // `NAMED`: la tool manda cada valor con el nombre de su variable (`parameter_name`).
+                parameter_format: tpl.parameterFormat ?? 'POSITIONAL',
+                ...(hasImage && { header_format: 'IMAGE' }),
               };
             }
             // Meta no manda su credencial por env var global como YCloud: vive por número
@@ -2372,7 +2426,9 @@ export class WorkflowsService {
               phone_number_id: sessionData.phoneNumberId,
               access_token: sessionData.accessToken,
               available_templates: availableTemplates,
+              ...(imageAccess?.config ?? {}),
             };
+            if (imageAccess) toolInstances[toolId].credentials = imageAccess.credentials;
           } else {
             this.logger.warn(
               `send_bulk_whatsapp tool ${toolId}: whatsAppConfigId ${configId} not found`,
@@ -2425,6 +2481,9 @@ export class WorkflowsService {
               dataset_description: dataset.description ?? '',
               fields,
               api_base: this.configService.get<string>('GATEWAY_INTERNAL_URL', ''),
+              // En un turno de evento lo único que sale es lo que se entrega en `responder_evento`:
+              // la tool que manda imágenes tras la respuesta prometería una que nunca se envía.
+              can_send_images: !eventTurn,
             };
 
             // El token va por `credentials` para que la redacción de logs ya existente lo tape.

@@ -40,6 +40,36 @@ interface Props {
 const WHATSAPP_PHONE_REGEX = /^\+\d{8,15}$/;
 const UNASSIGNED = '__unassigned__';
 
+/** El id de una WABA es numérico. Vacío también vale: el campo es opcional. */
+const WABA_ID_REGEX = /^\d{5,25}$/;
+const isWabaIdValid = (value: string) => value.trim() === '' || WABA_ID_REGEX.test(value.trim());
+
+/**
+ * WABA del número. Opcional: sin ella el número funciona igual, pero no se pueden importar sus
+ * plantillas. Los números de Embedded Signup la traen solos.
+ */
+function WabaIdField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const t = useTranslations('Admin.ChannelsTab');
+  return (
+    <div>
+      <label className={labelClass}>{t('wabaIdLabel')}</label>
+      <input
+        className={inputClass}
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
+        placeholder="123456789012345"
+        inputMode="numeric"
+        maxLength={25}
+      />
+      {isWabaIdValid(value) ? (
+        <p className="mt-1 text-xs text-text-tertiary">{t('wabaIdHint')}</p>
+      ) : (
+        <p className="mt-1 text-xs text-danger">{t('wabaIdInvalid')}</p>
+      )}
+    </div>
+  );
+}
+
 const CONNECTION_STYLE: Record<string, string> = {
   CONNECTED: 'text-success-600',
   ERROR: 'text-danger',
@@ -81,6 +111,7 @@ export function ChannelsTab({ organizationId }: Props) {
   // al editar, para desasignar uno que ya existía.
   const [createWorkflowId, setCreateWorkflowId] = useState('');
   const [createProvider, setCreateProvider] = useState(EMPTY_PROVIDER_VALUE);
+  const [createWabaId, setCreateWabaId] = useState('');
 
   const [editTarget, setEditTarget] = useState<WhatsAppConfig | null>(null);
   const [editPhoneNumber, setEditPhoneNumber] = useState('');
@@ -92,12 +123,21 @@ export function ChannelsTab({ organizationId }: Props) {
   const [editDisplayName, setEditDisplayName] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [editWorkflowId, setEditWorkflowId] = useState(UNASSIGNED);
+  const [editWabaId, setEditWabaId] = useState('');
 
   const [templatesTarget, setTemplatesTarget] = useState<WhatsAppConfig | null>(null);
 
   const isPhoneValid = WHATSAPP_PHONE_REGEX.test(phoneNumber);
+  const isCreateWabaValid = isWabaIdValid(createWabaId);
   const canCreate =
-    isPhoneValid && createWorkflowId !== '' && isProviderValueComplete(createProvider);
+    isPhoneValid &&
+    createWorkflowId !== '' &&
+    isProviderValueComplete(createProvider) &&
+    isCreateWabaValid;
+
+  const editWabaIdTrimmed = editWabaId.trim();
+  const isEditWabaValid = isWabaIdValid(editWabaId);
+  const isEditWabaChanged = !!editTarget && editWabaIdTrimmed !== (editTarget.wabaId ?? '');
 
   const isEditPhoneChanged = !!editTarget && editPhoneNumber !== editTarget.phoneNumber;
   // Solo se valida si cambió: una fila guardada antes con otro formato (sin `+`, por ejemplo)
@@ -121,6 +161,7 @@ export function ChannelsTab({ organizationId }: Props) {
     setCreateDescription('');
     setCreateWorkflowId('');
     setCreateProvider(EMPTY_PROVIDER_VALUE);
+    setCreateWabaId('');
   };
 
   const openEdit = (config: WhatsAppConfig) => {
@@ -132,6 +173,7 @@ export function ChannelsTab({ organizationId }: Props) {
     setEditDisplayName(config.displayName ?? '');
     setEditDescription(config.description ?? '');
     setEditWorkflowId(config.defaultWorkflowId ?? UNASSIGNED);
+    setEditWabaId(config.wabaId ?? '');
   };
 
   const handleCreate = () => {
@@ -142,6 +184,7 @@ export function ChannelsTab({ organizationId }: Props) {
         workflowId: createWorkflowId,
         displayName: createDisplayName.trim() || undefined,
         description: createDescription.trim() || undefined,
+        ...(createWabaId.trim() && { wabaId: createWabaId.trim() }),
         ...toProviderPayload(createProvider),
       },
       {
@@ -155,7 +198,7 @@ export function ChannelsTab({ organizationId }: Props) {
   };
 
   const handleSaveEdit = () => {
-    if (!editTarget || !isEditPhoneValid || isEditPhoneNumberIdInvalid) return;
+    if (!editTarget || !isEditPhoneValid || isEditPhoneNumberIdInvalid || !isEditWabaValid) return;
     updateConfig.mutate(
       {
         id: editTarget.id,
@@ -168,6 +211,8 @@ export function ChannelsTab({ organizationId }: Props) {
           displayName: editDisplayName,
           description: editDescription,
           workflowId: editWorkflowId === UNASSIGNED ? null : editWorkflowId,
+          // Vacío borra el que había; sin cambios no se manda.
+          ...(isEditWabaChanged && { wabaId: editWabaIdTrimmed || null }),
         },
       },
       {
@@ -355,6 +400,8 @@ export function ChannelsTab({ organizationId }: Props) {
             />
           </div>
 
+          <WabaIdField value={createWabaId} onChange={setCreateWabaId} />
+
           <div>
             <label className={labelClass}>{t('workflowLabel')}</label>
             <select
@@ -430,6 +477,7 @@ export function ChannelsTab({ organizationId }: Props) {
                 onChange={(e) => setEditDescription(e.target.value)}
               />
             </div>
+            <WabaIdField value={editWabaId} onChange={setEditWabaId} />
             <div>
               <label className={labelClass}>{t('workflowLabel')}</label>
               <select
@@ -499,7 +547,12 @@ export function ChannelsTab({ organizationId }: Props) {
               <button
                 className={btnPrimary}
                 onClick={handleSaveEdit}
-                disabled={!isEditPhoneValid || isEditPhoneNumberIdInvalid || updateConfig.isPending}
+                disabled={
+                  !isEditPhoneValid ||
+                  isEditPhoneNumberIdInvalid ||
+                  !isEditWabaValid ||
+                  updateConfig.isPending
+                }
               >
                 {updateConfig.isPending && <Loader2 size={14} className="animate-spin" />}
                 {t('save')}
@@ -516,6 +569,8 @@ export function ChannelsTab({ organizationId }: Props) {
           organizationId={organizationId}
           configId={templatesTarget.id}
           configLabel={templatesTarget.displayName || templatesTarget.phoneNumber}
+          provider={templatesTarget.provider}
+          wabaId={templatesTarget.wabaId}
         />
       )}
     </div>

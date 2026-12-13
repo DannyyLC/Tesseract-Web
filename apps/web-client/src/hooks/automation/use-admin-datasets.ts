@@ -67,6 +67,8 @@ export function useAdminDatasetMutations() {
 
   const invalidateRecords = (organizationId: string, id?: string) => {
     if (id) queryClient.invalidateQueries({ queryKey: [KEY, 'records', organizationId, id] });
+    // El detalle cuenta las filas y las imágenes sin descripción.
+    invalidateDetail(organizationId, id);
   };
 
   const createDataset = useMutation({
@@ -248,8 +250,11 @@ export function useAdminDatasetMedia(organizationId: string, id: string) {
     [organizationId, id],
   );
 
-  const invalidateRecords = () =>
-    queryClient.invalidateQueries({ queryKey: [KEY, 'records', organizationId, id] });
+  // El detalle cuenta las filas y las imágenes sin descripción.
+  const invalidateRecords = () => {
+    void queryClient.invalidateQueries({ queryKey: [KEY, 'records', organizationId, id] });
+    void queryClient.invalidateQueries({ queryKey: [KEY, 'detail', organizationId, id] });
+  };
 
   /** Ver `useDatasetMedia`: la petición previa renueva la sesión si venció. */
   const exportPackage = useMutation({
@@ -264,7 +269,7 @@ export function useAdminDatasetMedia(organizationId: string, id: string) {
     exportPackage,
     onImagesChanged: invalidateRecords,
     onImported: () => {
-      void invalidateRecords();
+      invalidateRecords();
       void queryClient.invalidateQueries({ queryKey: [KEY, 'list', organizationId] });
     },
   };

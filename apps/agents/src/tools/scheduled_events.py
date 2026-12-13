@@ -20,7 +20,9 @@ CONFIG (inyectada por el Gateway al construir el payload):
         "event_turn": {                                   # solo en turnos de evento
             "event_id": "uuid", "mode": "free" | "template", "notes": "...",
             "due_at_local": "martes 25 nov, 17:00", "created_by": "AGENT",
-            "template": {"name": "...", "body": "Hola {{1}}...", "fields": ["nombre"]}
+            "catalog_images": true,              # hay catálogos con imágenes que puede elegir
+            "template": {"name": "...", "body": "Hola {{1}}...", "fields": ["nombre"],
+                         "has_image": true}
         }
     }
 
@@ -130,6 +132,13 @@ class EliminarEventoInput(BaseModel):
     id: str = Field(description="id del evento, tal como aparece en tu lista de eventos")
 
 
+class ImagenCatalogo(BaseModel):
+    fila: str = Field(
+        description="id de la fila del catálogo, tal como viene en los resultados de la búsqueda"
+    )
+    columna: str = Field(description="Columna de imagen de esa fila (ej. foto)")
+
+
 class ResponderEventoInput(BaseModel):
     enviar: bool = Field(description="true para enviar al cliente; false para no enviar nada")
     texto: Optional[str] = Field(
@@ -137,6 +146,9 @@ class ResponderEventoInput(BaseModel):
     )
     campos: Optional[dict[str, str]] = Field(
         default=None, description="Valores de la plantilla (solo si la ventana está cerrada)"
+    )
+    imagen: Optional[ImagenCatalogo] = Field(
+        default=None, description="Imagen del catálogo que acompaña al mensaje (opcional)"
     )
 
 
@@ -146,6 +158,7 @@ def _responder_description(event_turn: dict[str, Any]) -> str:
         "mensaje del cliente). Tu texto final NO se envía: solo lo que entregues aquí. Usa "
         "enviar=false si con el historial ya no tiene sentido escribir."
     )
+    catalog_images = bool(event_turn.get("catalog_images"))
     if event_turn.get("mode") == "template":
         template = event_turn.get("template") or {}
         fields = template.get("fields") or []
@@ -157,9 +170,26 @@ def _responder_description(event_turn: dict[str, Any]) -> str:
                 if fields
                 else "La plantilla no tiene campos: usa enviar=true sin campos."
             )
+            + _template_image_help(bool(template.get("has_image")), catalog_images)
             + " No uses 'texto'."
         )
-    return f"{base} La ventana está abierta: escribe el mensaje en 'texto'."
+    return f"{base} La ventana está abierta: escribe el mensaje en 'texto'." + (
+        " Si una foto del catálogo ayuda, mándala con 'imagen': busca la fila, elige por la "
+        "descripción de la imagen y pasa su id y la columna. Llega después del texto."
+        if catalog_images
+        else " No uses 'imagen'."
+    )
+
+
+def _template_image_help(has_image: bool, catalog_images: bool) -> str:
+    if not has_image:
+        return " La plantilla no lleva imagen: no uses 'imagen'."
+    if not catalog_images:
+        return " La plantilla lleva su imagen predeterminada: no uses 'imagen'."
+    return (
+        " La plantilla lleva una imagen: para elegirla del catálogo usa 'imagen' con el id de la "
+        "fila y la columna; si la omites, va la predeterminada."
+    )
 
 
 def load_scheduled_events_tools(credentials: dict[str, Any], config: dict[str, Any]) -> list[BaseTool]:
@@ -248,12 +278,15 @@ def load_scheduled_events_tools(credentials: dict[str, Any], config: dict[str, A
             enviar: bool,
             texto: Optional[str] = None,
             campos: Optional[dict[str, str]] = None,
+            imagen: Optional[ImagenCatalogo] = None,
         ) -> str:
             body: dict[str, Any] = {"send": bool(enviar)}
             if texto is not None:
                 body["text"] = texto
             if campos is not None:
                 body["fields"] = {str(key): str(value) for key, value in campos.items()}
+            if imagen is not None:
+                body["image"] = {"recordId": imagen.fila, "field": imagen.columna}
             return _call(api_base, token, "POST", "respond", body)
 
         tools.append(

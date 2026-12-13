@@ -53,6 +53,15 @@ describe('dataset-schema.validator', () => {
       );
     });
 
+    it('rechaza una columna con el nombre de la de descripciones de una imagen', () => {
+      // Al importar no se sabría cuál de las dos es.
+      const foto = field({ key: 'foto', type: 'image', label: 'Foto' });
+      const choque = field({ key: 'otra', type: 'text', label: 'foto (Descripción)' });
+
+      expect(() => validateFields([foto, choque])).toThrow(/reservado para las descripciones/);
+      expect(() => validateFields([choque])).not.toThrow();
+    });
+
     it('rechaza keys repetidas', () => {
       expect(() =>
         validateFields([

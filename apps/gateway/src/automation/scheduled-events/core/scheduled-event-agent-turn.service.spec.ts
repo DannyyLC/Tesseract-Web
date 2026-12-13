@@ -59,6 +59,15 @@ describe('helpers de plantilla', () => {
     expect(renderTemplateBody(null, ['x'])).toBeNull();
   });
 
+  it('renderTemplateBody llena {{nombre}} por la posición del nombre en los campos', () => {
+    expect(
+      renderTemplateBody('Hola {{nombre}}, ¿pudo revisar {{ producto }}?', ['Carlos', 'el stand'], [
+        'nombre',
+        'producto',
+      ]),
+    ).toBe('Hola Carlos, ¿pudo revisar el stand?');
+  });
+
   it('templateBodyFields lee los nombres del cuerpo', () => {
     expect(templateBodyFields({ variables: { body: ['nombre', 'producto'] } } as any)).toEqual([
       'nombre',
@@ -72,12 +81,17 @@ describe('ScheduledEventAgentTurnService', () => {
   let prisma: any;
   let workflows: { execute: jest.Mock };
   let conversations: { addMessage: jest.Mock };
-  let whatsapp: { sendTextMessage: jest.Mock; sendTemplateMessage: jest.Mock };
+  let whatsapp: {
+    sendTextMessage: jest.Mock;
+    sendTemplateMessage: jest.Mock;
+    sendImageLinks: jest.Mock;
+  };
   let whatsappQueue: { acquireTurn: jest.Mock; releaseTurn: jest.Mock };
   let messenger: { getMessengerConfigById: jest.Mock; sendTextMessage: jest.Mock };
   let messengerQueue: { acquireTurn: jest.Mock; releaseTurn: jest.Mock };
   let telegram: { getTelegramConfigById: jest.Mock; sendTextMessage: jest.Mock };
   let telegramQueue: { acquireTurn: jest.Mock; releaseTurn: jest.Mock };
+  let datasetImages: { hasCatalogImages: jest.Mock; signedUrl: jest.Mock };
   let service: ScheduledEventAgentTurnService;
   let storedResult: any;
 
@@ -117,7 +131,15 @@ describe('ScheduledEventAgentTurnService', () => {
       execute: jest.fn().mockResolvedValue({ id: 'exec-1', result: { messages: [] } }),
     };
     conversations = { addMessage: jest.fn() };
-    whatsapp = { sendTextMessage: jest.fn(), sendTemplateMessage: jest.fn() };
+    whatsapp = {
+      sendTextMessage: jest.fn(),
+      sendTemplateMessage: jest.fn(),
+      sendImageLinks: jest.fn(),
+    };
+    datasetImages = {
+      hasCatalogImages: jest.fn().mockResolvedValue(true),
+      signedUrl: jest.fn().mockResolvedValue('https://gcs/foto.jpg'),
+    };
     whatsappQueue = {
       acquireTurn: jest.fn().mockResolvedValue({ acquired: true, token: 't' }),
       releaseTurn: jest.fn(),
@@ -142,6 +164,7 @@ describe('ScheduledEventAgentTurnService', () => {
       messengerQueue as any,
       telegram as any,
       telegramQueue as any,
+      datasetImages as any,
       { error: jest.fn(), info: jest.fn(), warn: jest.fn() } as any,
     );
   });
@@ -257,8 +280,7 @@ describe('ScheduledEventAgentTurnService', () => {
     expect(whatsapp.sendTemplateMessage).toHaveBeenCalledWith(
       '5218100000000',
       '5215511111111',
-      'seguimiento_rgm',
-      'es_MX',
+      expect.objectContaining({ name: 'seguimiento_rgm', language: 'es_MX' }),
       { body: ['Carlos', 'el stand de tiro'] },
     );
     expect(conversations.addMessage).toHaveBeenCalledWith(
@@ -268,6 +290,96 @@ describe('ScheduledEventAgentTurnService', () => {
       expect.objectContaining({ template: 'seguimiento_rgm' }),
     );
     expect(whatsapp.sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  describe('con una imagen del catálogo', () => {
+    const image = {
+      datasetId: 'ds-1',
+      recordId: 'r-1',
+      fieldKey: 'foto',
+      imageId: 'img-1',
+      caption: 'Foto · Hilux',
+    };
+    const closedWindow = () =>
+      prisma.conversation.findFirst.mockResolvedValue(
+        makeConversation({ lastInboundAt: new Date(Date.now() - 30 * HOUR) }),
+      );
+    const imageTemplate = () =>
+      prisma.whatsAppTemplate.findFirst.mockResolvedValue({
+        id: 'tpl-1',
+        name: 'promo',
+        language: 'es_MX',
+        body: 'Hola {{1}}',
+        variables: { body: ['nombre'] },
+        headerFormat: 'IMAGE',
+        headerImageId: 'predeterminada',
+      });
+    const notice = () => workflows.execute.mock.calls[0][2].message as string;
+
+    it('ventana abierta: la manda después del texto y la guarda en el historial', async () => {
+      respondWith({ send: true, text: 'Esta es la unidad', image });
+
+      await expect(service.run(makeEvent() as any)).resolves.toMatchObject({ kind: 'done' });
+
+      expect(notice()).toContain('imagen: { fila, columna }');
+      expect(whatsapp.sendImageLinks).toHaveBeenCalledWith('5218100000000', '5215511111111', [
+        { name: 'Foto · Hilux', link: 'https://gcs/foto.jpg' },
+      ]);
+      expect(whatsapp.sendTextMessage.mock.invocationCallOrder[0]).toBeLessThan(
+        whatsapp.sendImageLinks.mock.invocationCallOrder[0],
+      );
+      expect(conversations.addMessage.mock.calls[0][3]).toMatchObject({ images: [image] });
+    });
+
+    it('si la imagen falla al enviarse, el texto ya salió y el evento no se marca fallido', async () => {
+      respondWith({ send: true, text: 'Esta es la unidad', image });
+      whatsapp.sendImageLinks.mockRejectedValue(new Error('proveedor caído'));
+
+      await expect(service.run(makeEvent() as any)).resolves.toMatchObject({
+        kind: 'done',
+        result: { sent: true },
+      });
+    });
+
+    it('ventana cerrada: va en el encabezado de la plantilla', async () => {
+      closedWindow();
+      imageTemplate();
+      respondWith({ send: true, fields: { nombre: 'Ana' }, image });
+
+      await service.run(makeEvent() as any);
+
+      expect(storedResult.turn).toEqual({
+        mode: 'template',
+        templateFields: ['nombre'],
+        templateHasImage: true,
+      });
+      expect(notice()).toContain('La plantilla lleva una imagen');
+      expect(datasetImages.signedUrl).toHaveBeenCalledWith(image, 'org-1', 3600);
+      expect(whatsapp.sendTemplateMessage.mock.calls[0][3]).toEqual({
+        body: ['Ana'],
+        headerImage: { link: 'https://gcs/foto.jpg' },
+      });
+      expect(conversations.addMessage.mock.calls[0][3]).toMatchObject({ images: [image] });
+    });
+
+    it('sin elegir imagen no se manda ninguna: el envío pone la predeterminada', async () => {
+      closedWindow();
+      imageTemplate();
+      respondWith({ send: true, fields: { nombre: 'Ana' } });
+
+      await service.run(makeEvent() as any);
+
+      expect(whatsapp.sendTemplateMessage.mock.calls[0][3]).toEqual({ body: ['Ana'] });
+    });
+
+    it('sin catálogos con imágenes no se le ofrece elegir', async () => {
+      datasetImages.hasCatalogImages.mockResolvedValue(false);
+      respondWith({ send: true, text: 'Hola' });
+
+      await service.run(makeEvent() as any);
+
+      expect(notice()).not.toContain('imagen');
+    });
   });
 
   it('las opciones [[opciones: …]] nunca salen crudas: quedan numeradas', async () => {

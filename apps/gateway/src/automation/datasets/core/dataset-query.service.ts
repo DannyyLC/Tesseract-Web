@@ -7,6 +7,7 @@ import {
   DatasetSearchRequest,
   DatasetSearchResponse,
   MAX_DATASET_FIELDS,
+  datasetImageDescriptionKey,
 } from '@tesseract/types';
 import { PrismaService } from '../../../platform/database/prisma.service';
 import { liveFields } from './dataset-schema.validator';
@@ -187,9 +188,13 @@ export class DatasetQueryService {
     if (query) {
       // Las columnas `select` también entran: son texto, y quien busca "toyota" en el buscador o
       // el modelo que mete la marca en `query` no tienen por qué saber que "Marca" es un select.
-      const textFields = live.filter((field) => field.type === 'text' || field.type === 'select');
+      // De una columna de imagen entra su descripción: es lo que dice qué se ve en ella.
+      const textKeys = live.flatMap((field) => {
+        if (field.type === 'image') return [datasetImageDescriptionKey(field.key)];
+        return field.type === 'text' || field.type === 'select' ? [field.key] : [];
+      });
 
-      if (textFields.length > 0) {
+      if (textKeys.length > 0) {
         // "BYD M9" busca "BYD" y "M9" por separado (AND entre palabras) en vez de la frase
         // completa: si "BYD" y "M9" viven en columnas distintas (marca/modelo), la frase completa
         // nunca matchea ninguna columna aunque la fila sea la correcta.
@@ -199,9 +204,9 @@ export class DatasetQueryService {
           const escaped = token.replace(/[%_\\]/g, (char) => `\\${char}`);
           const pattern = `%${escaped}%`;
 
-          const matches = textFields.map(
-            (field) =>
-              Prisma.sql`${normalized(Prisma.sql`"data"->>${field.key}`)} LIKE ${normalized(Prisma.sql`${pattern}`)}`,
+          const matches = textKeys.map(
+            (key) =>
+              Prisma.sql`${normalized(Prisma.sql`"data"->>${key}`)} LIKE ${normalized(Prisma.sql`${pattern}`)}`,
           );
 
           return Prisma.sql`(${Prisma.join(matches, ' OR ')})`;

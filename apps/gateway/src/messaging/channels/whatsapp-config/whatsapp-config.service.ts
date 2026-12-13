@@ -10,7 +10,7 @@ import { GoogleDriveService } from '@/platform/cloud/google-drive/google-drive.s
 import { maskPhone } from '@/platform/common/utils/mask-phone';
 import { normalizePhone, phoneNumberVariants } from '@/platform/common/utils/normalize-phone';
 import { PrismaService } from '@/platform/database/prisma.service';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { JsonObject } from '@prisma/client/runtime/client';
 import {
   ChatRole,
@@ -18,7 +18,11 @@ import {
   WhatsAppConnectionStatus,
   WhatsAppTemplate,
 } from '@tesseract/database';
-import { getPlanLimits } from '@tesseract/types';
+import {
+  WhatsAppTemplateStatusCounts,
+  getPlanLimits,
+  validateTemplateVariableNames,
+} from '@tesseract/types';
 import * as crypto from 'crypto';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
@@ -35,10 +39,41 @@ import {
   WHATSAPP_SESSION_SECRET_FIELDS,
   whatsappSessionContext,
 } from './whatsapp-session-data';
+import {
+  SendableTemplate,
+  TemplateNotSendableError,
+  hasImageHeader,
+  templateBodyVariableNames,
+  templateNotSendableReason,
+} from './templates/template-sendability';
+import {
+  HEADER_IMAGE_SEND_TTL_SECONDS,
+  TemplateHeaderImageService,
+} from './templates/template-header-image.service';
 import { toText } from '@/platform/common/utils/to-text';
+import { countTemplateStatuses } from './templates/template-status-counts';
 
 /** Ventana de tolerancia para el timestamp de la firma de webhooks (5 minutos). */
 const WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 300;
+
+/** Rechaza unos nombres que descuadrarían los envíos. Las reglas son las mismas que usa el panel. */
+function assertVariableNames(template: {
+  body?: string | null;
+  variables?: WhatsAppTemplate['variables'] | object;
+  parameterFormat?: string | null;
+}): void {
+  const issues = validateTemplateVariableNames({
+    body: template.body,
+    names: templateBodyVariableNames({ variables: template.variables ?? {} }),
+    parameterFormat: template.parameterFormat,
+  });
+  if (issues.length === 0) return;
+  throw new BadRequestException(
+    `Invalid template variables: ${issues
+      .map(({ index, code }) => (index === null ? code : `variables.${index}: ${code}`))
+      .join(', ')}`,
+  );
+}
 
 @Injectable()
 export class WhatsappConfigService {
@@ -48,6 +83,7 @@ export class WhatsappConfigService {
     private readonly driveService: GoogleDriveService,
     private readonly conversationsService: ConversationsService,
     private readonly secretFieldsCipher: SecretFieldsCipher,
+    private readonly templateHeaderImages: TemplateHeaderImageService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
   ) {}
 
@@ -174,6 +210,20 @@ export class WhatsappConfigService {
       this.logger.error('Error fetching WhatsApp configs by organization:', error);
       return [];
     }
+  }
+
+  /**
+   * Plantillas activas de cada número por estado, para la lista del super admin. Las desactivadas
+   * (ya no están en la WABA, o apagadas a mano) no cuentan.
+   */
+  async getTemplateStatusCounts(configIds: string[]): Promise<Map<string, WhatsAppTemplateStatusCounts>> {
+    if (configIds.length === 0) return new Map();
+    const rows = await this.prismaService.whatsAppTemplate.groupBy({
+      by: ['whatsAppConfigId', 'status'],
+      where: { whatsAppConfigId: { in: configIds }, isActive: true },
+      _count: { _all: true },
+    });
+    return countTemplateStatuses(configIds, rows);
   }
 
   /**
@@ -361,6 +411,8 @@ export class WhatsappConfigService {
       workflowId?: string | null;
       isDefaultForOutbound?: boolean;
       phoneNumber?: string;
+      /** `null` lo borra. Lo fija el super admin para poder importar plantillas. */
+      wabaId?: string | null;
       /** Parcial: se mezcla con lo ya guardado. Ver `mergeSessionData`. */
       sessionData?: Partial<MetaSessionData>;
     },
@@ -368,6 +420,7 @@ export class WhatsappConfigService {
     try {
       const data: {
         phoneNumber?: string;
+        wabaId?: string | null;
         sessionData?: JsonObject;
         displayName?: string | null;
         description?: string | null;
@@ -378,6 +431,10 @@ export class WhatsappConfigService {
       if (fields.phoneNumber !== undefined) {
         // Canónico, nunca una variante: es el remitente que sale hacia el proveedor.
         data.phoneNumber = normalizePhone(fields.phoneNumber) ?? fields.phoneNumber;
+      }
+
+      if (fields.wabaId !== undefined) {
+        data.wabaId = fields.wabaId?.trim() || null;
       }
 
       if (fields.sessionData && Object.keys(fields.sessionData).length > 0) {
@@ -647,21 +704,47 @@ export class WhatsappConfigService {
   }
 
   /**
-   * Sends a pre-approved WhatsApp template message.
+   * Envía una plantilla aprobada.
    *
-   * @param variables - Map of component type to ordered array of values.
-   *   Example: { body: ['Juan', 'mañana a las 10 AM'], header: ['Recordatorio'] }
-   *   Each array position corresponds to {{1}}, {{2}}, etc. in the template.
+   * @param variables Valores por componente, en el orden de las variables de la plantilla.
+   *   Ejemplo: `{ body: ['Juan', 'mañana a las 10 AM'] }`. En una plantilla `NAMED` cada valor
+   *   viaja con el nombre de la variable que ocupa su posición en `template.variables.body`.
+   *   Una plantilla con header `IMAGE` usa `variables.headerImage` si viene y, si no, su imagen
+   *   guardada; en cualquier otra plantilla `headerImage` se ignora (Meta rechazaría el mensaje).
+   * @throws TemplateNotSendableError si la plantilla no está aprobada o el envío no sabe armarla:
+   *   se corta aquí, con un motivo claro, en vez de esperar el rechazo del proveedor.
    */
   async sendTemplateMessage(
     from: string,
     to: string,
-    templateName: string,
-    language: string,
+    template: SendableTemplate,
     variables: WBTemplateVariables,
   ): Promise<void> {
+    const reason = templateNotSendableReason(template, !!variables.headerImage);
+    if (reason) throw new TemplateNotSendableError(reason);
+
+    const { headerImage, ...rest } = variables;
+    let resolvedHeaderImage: WBTemplateVariables['headerImage'];
+    if (hasImageHeader(template)) {
+      // `templateNotSendableReason` ya garantizó que hay una de las dos.
+      resolvedHeaderImage = headerImage ?? {
+        link: await this.templateHeaderImages.signedUrl(
+          template.whatsAppConfigId,
+          template.headerImageId ?? '',
+          HEADER_IMAGE_SEND_TTL_SECONDS,
+        ),
+      };
+    }
+
     const { transporter, sender } = await this.resolveTransporter(from);
-    await transporter.sendTemplate(sender, to, { name: templateName, language, variables });
+    await transporter.sendTemplate(sender, to, {
+      name: template.name,
+      language: template.language,
+      variables: { ...rest, ...(resolvedHeaderImage && { headerImage: resolvedHeaderImage }) },
+      ...(template.parameterFormat === 'NAMED' && {
+        bodyParameterNames: templateBodyVariableNames(template),
+      }),
+    });
   }
 
   /** El proveedor sale de la config del número remitente (`WhatsAppConfig.provider`). */
@@ -709,6 +792,7 @@ export class WhatsappConfigService {
       body?: string;
     },
   ): Promise<WhatsAppTemplate> {
+    assertVariableNames(data);
     return this.prismaService.whatsAppTemplate.create({
       data: {
         whatsAppConfigId,
@@ -743,6 +827,20 @@ export class WhatsappConfigService {
       body?: string;
     },
   ): Promise<WhatsAppTemplate> {
+    // El texto y los nombres se revisan juntos aunque llegue solo uno: es la pareja la que cuadra.
+    // Activar o renombrar una plantilla no los toca y no se detiene por ellos.
+    if (data.variables !== undefined || data.body !== undefined) {
+      const current = await this.prismaService.whatsAppTemplate.findUnique({
+        where: { id },
+        select: { body: true, variables: true, parameterFormat: true },
+      });
+      if (!current) throw new NotFoundException('Template not found');
+      assertVariableNames({
+        body: data.body ?? current.body,
+        variables: data.variables ?? current.variables,
+        parameterFormat: current.parameterFormat,
+      });
+    }
     return this.prismaService.whatsAppTemplate.update({ where: { id }, data });
   }
 

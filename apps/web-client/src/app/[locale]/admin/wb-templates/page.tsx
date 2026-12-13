@@ -9,7 +9,7 @@ import { useDebounce } from '@/hooks/use-debounce';
 import { useInfiniteAdminOrganizations } from '@/hooks/automation/use-admin-workflows';
 import { useAdminWhatsappNumbers } from '@/hooks/messaging/use-admin-whatsapp-config';
 import { WhatsappTemplatesAdminModal } from '@/components/admin/organizations/whatsapp-templates-admin-modal';
-import type { WhatsAppConfig } from '@tesseract/types';
+import type { WhatsAppConfig, WhatsAppTemplateStatusCounts } from '@tesseract/types';
 import {
   filterSelectClass,
   labelClass,
@@ -137,11 +137,12 @@ export default function AdminWbTemplatesPage() {
                       <span className="text-xs text-danger">{t('inactiveBadge')}</span>
                     )}
                   </div>
-                  <span
-                    className={`text-xs ${CONNECTION_STYLE[config.connectionStatus] ?? 'text-text-tertiary'}`}
-                  >
-                    {config.connectionStatus}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                    <span className={CONNECTION_STYLE[config.connectionStatus] ?? 'text-text-tertiary'}>
+                      {config.connectionStatus}
+                    </span>
+                    <TemplateAttention counts={config.templateStatusCounts} />
+                  </div>
                 </div>
                 <button onClick={() => setTemplatesTarget(config)} className={rowActionClass}>
                   <MessageSquareText size={14} />
@@ -160,9 +161,39 @@ export default function AdminWbTemplatesPage() {
           organizationId={organizationId}
           configId={templatesTarget.id}
           configLabel={templatesTarget.displayName || templatesTarget.phoneNumber}
+          provider={templatesTarget.provider}
+          wabaId={templatesTarget.wabaId}
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Lo que pide atención en las plantillas del número (en revisión, rechazadas, pausadas), para verlo
+ * sin abrir cada uno. Solo cuenta las activas; sin nada pendiente no se muestra nada.
+ */
+function TemplateAttention({ counts }: { counts?: WhatsAppTemplateStatusCounts }) {
+  const t = useTranslations('Admin.WbTemplates');
+  if (!counts) return null;
+  return (
+    <>
+      {counts.pending > 0 && (
+        <span className="text-[var(--warning-text-adaptive)]">
+          {t('templatesPending', { count: counts.pending })}
+        </span>
+      )}
+      {counts.rejected > 0 && (
+        <span className="text-[var(--danger-text-adaptive)]">
+          {t('templatesRejected', { count: counts.rejected })}
+        </span>
+      )}
+      {counts.paused > 0 && (
+        <span className="text-[var(--danger-text-adaptive)]">
+          {t('templatesPaused', { count: counts.paused })}
+        </span>
+      )}
+    </>
   );
 }
 

@@ -7,14 +7,19 @@ import {
   TriggerType,
   WhatsAppTemplate,
 } from '@tesseract/database';
+import type { MessageImage } from '@tesseract/types';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
+import { DatasetImagesService } from '@/automation/datasets/core/dataset-images.service';
 import { readExecutionResult } from '@/automation/executions/execution-result';
 import { WorkflowsService } from '@/automation/workflows/workflows.service';
 import { MessengerConfigService } from '@/messaging/channels/messenger/messenger-config.service';
 import { MessengerMessageQueueService } from '@/messaging/channels/messenger/messenger-message-queue.service';
 import { TelegramConfigService } from '@/messaging/channels/telegram/telegram-config.service';
 import { TelegramMessageQueueService } from '@/messaging/channels/telegram/telegram-message-queue.service';
+import { CatalogImageLink, sendCatalogImages } from '@/messaging/channels/shared/send-catalog-images';
+import { HEADER_IMAGE_SEND_TTL_SECONDS } from '@/messaging/channels/whatsapp-config/templates/template-header-image.service';
+import { hasImageHeader } from '@/messaging/channels/whatsapp-config/templates/template-sendability';
 import { WhatsappConfigService } from '@/messaging/channels/whatsapp-config/whatsapp-config.service';
 import { WhatsappMessageQueueService } from '@/messaging/channels/whatsapp-config/whatsapp-message-queue.service';
 import { ConversationsService } from '@/messaging/conversations/conversations.service';
@@ -32,6 +37,8 @@ export interface EventAgentResponse {
   send: boolean;
   text?: string;
   fields?: Record<string, string>;
+  /** Imagen de un catálogo, ya validada al recibirla. */
+  image?: MessageImage;
 }
 
 /** Lo que el ejecutor guarda en `ScheduledEvent.result` antes de despertar al agente. */
@@ -39,6 +46,7 @@ export interface EventTurnState {
   turn: {
     mode: 'free' | 'template';
     templateFields?: string[];
+    templateHasImage?: boolean;
   };
   response?: EventAgentResponse;
 }
@@ -52,13 +60,20 @@ export type AgentTurnOutcome =
 
 type TurnLock = { release: () => Promise<void> } | null;
 
-/** `{{1}}`, `{{2}}`… del cuerpo de la plantilla, en orden. */
-export function renderTemplateBody(body: string | null, values: string[]): string | null {
+/**
+ * El cuerpo de la plantilla con sus valores, para el historial. `{{1}}`, `{{2}}`… van por posición;
+ * `{{nombre}}` (plantillas `NAMED`) por la posición de ese nombre en `fields`.
+ */
+export function renderTemplateBody(
+  body: string | null,
+  values: string[],
+  fields: string[] = [],
+): string | null {
   if (!body) return null;
-  return body.replace(
-    /\{\{\s*(\d+)\s*\}\}/g,
-    (_match, index: string) => values[Number(index) - 1] ?? '',
-  );
+  return body.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_match, key: string) => {
+    const index = /^\d+$/.test(key) ? Number(key) - 1 : fields.indexOf(key);
+    return values[index] ?? '';
+  });
 }
 
 /** Nombres de las variables del cuerpo de una plantilla, en orden posicional. */
@@ -87,6 +102,7 @@ export class ScheduledEventAgentTurnService {
     private readonly messengerQueue: MessengerMessageQueueService,
     private readonly telegramConfigService: TelegramConfigService,
     private readonly telegramQueue: TelegramMessageQueueService,
+    private readonly datasetImagesService: DatasetImagesService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
   ) {}
 
@@ -176,7 +192,11 @@ export class ScheduledEventAgentTurnService {
     try {
       const templateFields = template ? templateBodyFields(template) : undefined;
       const turnState: EventTurnState = {
-        turn: { mode: mode.mode, ...(templateFields && { templateFields }) },
+        turn: {
+          mode: mode.mode,
+          ...(templateFields && { templateFields }),
+          ...(template && hasImageHeader(template) && { templateHasImage: true }),
+        },
       };
 
       await this.prisma.scheduledEvent.update({
@@ -193,8 +213,17 @@ export class ScheduledEventAgentTurnService {
         notes: event.notes,
         dueAt: event.dueAt,
         createdByType: event.createdByType,
+        catalogImages: await this.datasetImagesService.hasCatalogImages(
+          event.organizationId,
+          workflow.id,
+        ),
         ...(template && {
-          template: { name: template.name, body: template.body, fields: templateFields ?? [] },
+          template: {
+            name: template.name,
+            body: template.body,
+            fields: templateFields ?? [],
+            hasImage: hasImageHeader(template),
+          },
         }),
       };
 
@@ -282,6 +311,12 @@ export class ScheduledEventAgentTurnService {
       lines.push(
         'Puedes escribirle al cliente con texto libre: responder_evento({ enviar: true, texto }).',
       );
+      if (turn.catalogImages) {
+        lines.push(
+          'Puedes acompañar el texto con la imagen de una fila del catálogo: agrega ' +
+            'imagen: { fila, columna }.',
+        );
+      }
     } else {
       const fields = turn.template?.fields ?? [];
       lines.push(
@@ -291,6 +326,15 @@ export class ScheduledEventAgentTurnService {
           '. Usa responder_evento({ enviar: true, campos }).',
       );
       if (turn.template?.body) lines.push(`Texto de la plantilla: ${turn.template.body}`);
+      if (turn.template?.hasImage) {
+        lines.push(
+          'La plantilla lleva una imagen arriba del texto. ' +
+            (turn.catalogImages
+              ? 'Para elegirla del catálogo agrega imagen: { fila, columna }; si la omites va la ' +
+                'imagen predeterminada.'
+              : 'Va la imagen predeterminada.'),
+        );
+      }
     }
 
     lines.push(
@@ -411,18 +455,21 @@ export class ScheduledEventAgentTurnService {
         if (!from || !to)
           return { ok: false, error: 'La conversación no tiene números de WhatsApp' };
 
-        await this.whatsappConfigService.sendTemplateMessage(
-          from,
-          to,
-          template.name,
-          template.language,
-          {
-            body: values,
-          },
-        );
+        await this.whatsappConfigService.sendTemplateMessage(from, to, template, {
+          body: values,
+          ...(response.image && {
+            headerImage: {
+              link: await this.datasetImagesService.signedUrl(
+                response.image,
+                conversation.organizationId,
+                HEADER_IMAGE_SEND_TTL_SECONDS,
+              ),
+            },
+          }),
+        });
 
         content =
-          renderTemplateBody(template.body, values) ??
+          renderTemplateBody(template.body, values, fields) ??
           `[Plantilla ${template.name}] ${values.join(' | ')}`;
         metadata.template = template.name;
       } else {
@@ -433,6 +480,17 @@ export class ScheduledEventAgentTurnService {
         }).content.trim();
         if (!text) return { ok: false, error: 'El agente pidió enviar pero sin texto' };
         content = text;
+        // Después del texto, como en una respuesta normal. Nunca lanza: si la imagen falla, el
+        // mensaje ya salió y queda en el log.
+        const sendImage = (send: (files: CatalogImageLink[]) => Promise<void>) =>
+          sendCatalogImages(
+            conversation.organizationId,
+            response.image ? [response.image] : undefined,
+            this.datasetImagesService,
+            send,
+            this.logger,
+            { eventId, conversationId: conversation.id },
+          );
 
         if (conversation.channel === 'WHATSAPP') {
           const from = conversation.whatsappConfig?.phoneNumber;
@@ -440,6 +498,7 @@ export class ScheduledEventAgentTurnService {
           if (!from || !to)
             return { ok: false, error: 'La conversación no tiene números de WhatsApp' };
           await this.whatsappConfigService.sendTextMessage(from, to, text);
+          await sendImage((files) => this.whatsappConfigService.sendImageLinks(from, to, files));
         } else if (conversation.channel === 'MESSENGER') {
           const account = conversation.messengerConfigId
             ? await this.messengerConfigService.getMessengerConfigById(
@@ -452,10 +511,10 @@ export class ScheduledEventAgentTurnService {
               error: 'La conversación no tiene página o destinatario de Messenger',
             };
           }
-          await this.messengerConfigService.sendTextMessage(
-            account,
-            conversation.messengerSenderId,
-            text,
+          const senderId = conversation.messengerSenderId;
+          await this.messengerConfigService.sendTextMessage(account, senderId, text);
+          await sendImage((files) =>
+            this.messengerConfigService.sendImageLinks(account, senderId, files),
           );
         } else if (conversation.channel === 'TELEGRAM') {
           const config = conversation.telegramConfigId
@@ -464,10 +523,10 @@ export class ScheduledEventAgentTurnService {
           if (!config || !conversation.telegramChatId) {
             return { ok: false, error: 'La conversación no tiene bot o chat de Telegram' };
           }
-          await this.telegramConfigService.sendTextMessage(
-            config,
-            conversation.telegramChatId,
-            text,
+          const chatId = conversation.telegramChatId;
+          await this.telegramConfigService.sendTextMessage(config, chatId, text);
+          await sendImage((files) =>
+            this.telegramConfigService.sendImageLinks(config, chatId, files),
           );
         }
         // DASHBOARD / WEB / API: solo se guarda; el usuario lo ve al abrir la conversación.
@@ -483,6 +542,8 @@ export class ScheduledEventAgentTurnService {
       });
       return { ok: false, error: `El canal rechazó el envío: ${message}` };
     }
+
+    if (response.image) metadata.images = [response.image];
 
     // Ya salió: lo que falle a partir de aquí no debe convertir el evento en FAILED.
     try {

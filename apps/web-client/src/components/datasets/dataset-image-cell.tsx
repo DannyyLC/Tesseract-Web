@@ -1,17 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ImageOff, Loader2, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, ImageOff, Trash2, Upload } from 'lucide-react';
 import {
   DATASET_IMAGE_ACCEPTED_EXTENSIONS,
   DATASET_IMAGE_ACCEPTED_MIME_TYPES,
+  DATASET_IMAGE_DESCRIPTION_MAX_LENGTH,
   DATASET_IMAGE_UPLOAD_MAX_BYTES,
   DatasetField,
   DatasetRecordDto,
+  datasetImageDescriptionKey,
+  datasetImageDescriptionOf,
 } from '@tesseract/types';
-import { toast } from 'sonner';
-import { getApiErrorMessage } from '@/lib/api/api-error';
 import type { DatasetMediaApi } from '@/lib/api/endpoints/automation/datasets/dataset-media-api';
 import { DownloadImageButton } from '@/components/datasets/image-viewer';
 
@@ -23,8 +24,14 @@ const IMAGE_ACTION_CLASS =
  * siempre), para no bajar diez archivos que se llamen igual.
  */
 function downloadCaption(record: DatasetRecordDto, field: DatasetField, imageId: string) {
+  const descriptionKey = datasetImageDescriptionKey(field.key);
   const firstText = Object.entries(record.data ?? {}).find(
-    ([key, value]) => key !== field.key && typeof value === 'string' && value.trim() && value !== imageId,
+    ([key, value]) =>
+      key !== field.key &&
+      key !== descriptionKey &&
+      typeof value === 'string' &&
+      value.trim() &&
+      value !== imageId,
   )?.[1] as string | undefined;
   return firstText ? `${field.label} ${firstText}` : field.label;
 }
@@ -74,7 +81,7 @@ export function DatasetImage({
   );
 }
 
-/** Miniatura para la fila de la rejilla. */
+/** Miniatura para la fila de la rejilla, con un aviso si le falta la descripción. */
 export function ImageThumb({
   record,
   field,
@@ -84,15 +91,29 @@ export function ImageThumb({
   field: DatasetField;
   media: DatasetMediaApi;
 }) {
+  const t = useTranslations('Datasets');
   const imageId = imageIdOf(record, field);
   if (!imageId) return <span className="text-text-tertiary">—</span>;
 
+  const description = datasetImageDescriptionOf(record.data, field.key);
+
   return (
-    <DatasetImage
-      src={media.imageUrl(record.id, field.key, imageId)}
-      alt={field.label}
-      className="h-8 w-8 rounded-md"
-    />
+    <span className="flex items-center gap-1.5">
+      <DatasetImage
+        src={media.imageUrl(record.id, field.key, imageId)}
+        alt={description ?? field.label}
+        className="h-8 w-8 rounded-md"
+      />
+      {!description && (
+        <span
+          data-tooltip={t('imageDescriptionMissing')}
+          aria-label={t('imageDescriptionMissing')}
+          className="text-[var(--badge-warning-text-solid)]"
+        >
+          <AlertTriangle size={14} />
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -113,148 +134,67 @@ const PREVIEW_CLASS = 'max-h-48 max-w-full rounded-lg border border-border !obje
 const REMOVE_ACTION_CLASS =
   'flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-text-secondary hover:bg-[var(--surface-tint)] hover:text-[var(--danger-text-adaptive)] disabled:opacity-50';
 
-/** La imagen con un velo y un spinner encima mientras sube o se quita. */
-function BusyOverlay({ children, busy }: { children: ReactNode; busy: boolean }) {
-  return (
-    <div className="relative inline-block max-w-full" aria-busy={busy}>
-      <div className={busy ? 'opacity-40 transition-opacity' : 'transition-opacity'}>{children}</div>
-      {busy && (
-        <span className="absolute inset-0 flex items-center justify-center">
-          <Loader2 size={20} className="animate-spin text-text-primary" />
-        </span>
-      )}
-    </div>
-  );
-}
-
 /**
- * La imagen en el panel de la fila, fuera del formulario. Subir o quitar se guarda en el momento;
- * por eso se avisa al terminar («Imagen guardada»). Dentro del formulario de la fila se usa
- * `StagedImageField`, que espera a «Guardar» como los demás campos.
+ * La imagen guardada, en el panel de la fila: se ve y se descarga, con su descripción al lado.
+ * Subirla, cambiarla o quitarla se hace en el formulario de la fila (`StagedImageField`), para que
+ * la imagen y su descripción se guarden siempre juntas.
  */
-export function ImageField({
+export function SavedImage({
   record,
   field,
   media,
-  canEdit,
-  onChanged,
 }: {
   record: DatasetRecordDto;
   field: DatasetField;
   media: DatasetMediaApi;
-  canEdit: boolean;
-  onChanged: () => void;
 }) {
-  const t = useTranslations('Datasets');
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState<'upload' | 'remove' | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const imageId = imageIdOf(record, field);
+  if (!imageId) return <span className="block pt-1 text-text-tertiary">—</span>;
 
-  const upload = async (file: File) => {
-    setError(null);
-    const invalid = checkImageFile(file);
-    if (invalid) {
-      setError(t(invalid));
-      return;
-    }
-
-    setBusy('upload');
-    try {
-      await media.setImage(record.id, field.key, file);
-      toast.success(t('imageSaved'));
-      onChanged();
-    } catch (caught) {
-      setError(getApiErrorMessage(caught, t('imageUploadError')));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const remove = async () => {
-    setError(null);
-    setBusy('remove');
-    try {
-      await media.removeImage(record.id, field.key);
-      toast.success(t('imageRemoved'));
-      onChanged();
-    } catch (caught) {
-      setError(getApiErrorMessage(caught, t('imageRemoveError')));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const src = imageId ? media.imageUrl(record.id, field.key, imageId) : null;
+  const src = media.imageUrl(record.id, field.key, imageId);
+  const description = datasetImageDescriptionOf(record.data, field.key);
 
   return (
     <div className="space-y-2 pt-1">
-      {src ? (
-        <BusyOverlay busy={busy !== null}>
-          <DatasetImage src={src} alt={field.label} className={PREVIEW_CLASS} />
-        </BusyOverlay>
-      ) : busy === 'upload' ? (
-        <span className="flex items-center gap-1.5 text-xs text-text-secondary">
-          <Loader2 size={12} className="animate-spin" /> {t('imageUploading')}
-        </span>
+      <DatasetImage src={src} alt={description ?? field.label} className={PREVIEW_CLASS} />
+      {description ? (
+        <p className="max-w-prose whitespace-pre-wrap break-words text-sm text-text-primary">
+          {description}
+        </p>
       ) : (
-        <span className="block text-text-tertiary">—</span>
+        <MissingDescription />
       )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {canEdit && (
-          <>
-            <input
-              ref={inputRef}
-              type="file"
-              accept={ACCEPT}
-              className="hidden"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (file) void upload(file);
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              disabled={busy !== null}
-              className={IMAGE_ACTION_CLASS}
-            >
-              {busy === 'upload' ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
-              {busy === 'upload'
-                ? t('imageUploading')
-                : imageId
-                  ? t('imageReplace')
-                  : t('imageUpload')}
-            </button>
-          </>
-        )}
-        {/* Descargar no es editar: lo tiene quien puede ver la imagen. */}
-        {src && imageId && (
-          <DownloadImageButton
-            src={src}
-            caption={downloadCaption(record, field, imageId)}
-            label
-            className={IMAGE_ACTION_CLASS}
-          />
-        )}
-        {canEdit && imageId && (
-          <button
-            type="button"
-            onClick={() => void remove()}
-            disabled={busy !== null}
-            className={REMOVE_ACTION_CLASS}
-          >
-            {busy === 'remove' ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
-            {busy === 'remove' ? t('imageRemoving') : t('imageRemove')}
-          </button>
-        )}
-        {canEdit && <span className="text-xs text-text-tertiary">{t('imageLimitsHint')}</span>}
-      </div>
-
-      {error && <p className="text-xs text-[var(--danger-text-adaptive)]">{error}</p>}
+      {/* Descargar no es editar: lo tiene quien puede ver la imagen. */}
+      <DownloadImageButton
+        src={src}
+        caption={downloadCaption(record, field, imageId)}
+        label
+        className={IMAGE_ACTION_CLASS}
+      />
     </div>
+  );
+}
+
+/** Aviso de una imagen que se guardó antes de que la descripción fuera obligatoria. */
+function MissingDescription() {
+  const t = useTranslations('Datasets');
+  return (
+    <p className="flex items-start gap-1.5 text-xs text-[var(--badge-warning-text-solid)]">
+      <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+      {t('imageDescriptionMissing')}
+    </p>
+  );
+}
+
+/** Cuántas imágenes del catálogo siguen sin descripción. No pinta nada si no falta ninguna. */
+export function MissingDescriptionsNotice({ count }: { count: number }) {
+  const t = useTranslations('Datasets');
+  if (count === 0) return null;
+  return (
+    <p className="flex items-start gap-2 text-sm text-[var(--badge-warning-text-solid)]">
+      <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+      {t('imagesWithoutDescription', { count })}
+    </p>
   );
 }
 
@@ -267,20 +207,31 @@ export type ImageChange = File | null;
 /**
  * La imagen dentro del formulario de la fila (crear o editar). Se comporta como los demás campos:
  * elegir o quitar solo cambia lo que se ve; se sube con «Guardar» y se descarta con «Cancelar».
+ *
+ * Debajo va la descripción, obligatoria: es lo único que el agente sabe de la imagen, porque nunca la
+ * ve. La escribe una persona. Al cambiar de foto se vacía, para que no quede describiendo la anterior.
  */
 export function StagedImageField({
   field,
   currentSrc,
   change,
   onChange,
+  description,
+  onDescriptionChange,
+  descriptionError,
 }: {
   field: DatasetField;
   /** La imagen guardada, si la fila ya existe y tiene una. */
   currentSrc: string | null;
   change: ImageChange | undefined;
   onChange: (next: ImageChange | undefined) => void;
+  description: string;
+  onDescriptionChange: (next: string) => void;
+  /** Se intentó guardar sin ella. */
+  descriptionError: boolean;
 }) {
   const t = useTranslations('Datasets');
+  const descriptionId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const previewUrl = useObjectUrl(change instanceof File ? change : null);
@@ -349,6 +300,41 @@ export function StagedImageField({
       </div>
 
       {error && <p className="text-xs text-[var(--danger-text-adaptive)]">{error}</p>}
+
+      {shown && (
+        <div className="space-y-1">
+          <label
+            htmlFor={descriptionId}
+            className="block text-xs font-medium text-text-secondary"
+          >
+            {t('imageDescriptionLabel')}
+          </label>
+          <textarea
+            id={descriptionId}
+            rows={2}
+            value={description}
+            maxLength={DATASET_IMAGE_DESCRIPTION_MAX_LENGTH}
+            placeholder={t('imageDescriptionPlaceholder')}
+            onChange={(event) => onDescriptionChange(event.target.value)}
+            aria-invalid={descriptionError}
+            className={`w-full rounded-lg border bg-surface px-2 py-1 text-sm text-text-primary outline-none transition-colors focus:bg-surface-secondary ${
+              descriptionError ? 'border-[var(--danger-banner-border)]' : 'border-border'
+            }`}
+          />
+          <p
+            className={`text-xs ${
+              descriptionError ? 'text-[var(--danger-text-adaptive)]' : 'text-text-tertiary'
+            }`}
+          >
+            {descriptionError
+              ? t('imageDescriptionRequired')
+              : t('imageDescriptionHint', {
+                  used: description.length,
+                  max: DATASET_IMAGE_DESCRIPTION_MAX_LENGTH,
+                })}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

@@ -171,3 +171,39 @@ def test_context_block_solo_de_la_tool_de_eventos():
     assert context_block_for(instances) == "EVENTOS PROGRAMADOS ...\n- Ninguno."
     assert context_block_for({}) is None
     assert context_block_for({"x": {"tool_name": "scheduled_events", "config": {}}}) is None
+
+
+def _responder(event_turn):
+    return by_name(load_scheduled_events_tools(CREDENTIALS, {**CONFIG, "event_turn": event_turn}))[
+        "responder_evento"
+    ]
+
+
+def test_responder_evento_manda_la_imagen_elegida():
+    tool = _responder({**EVENT_TURN_FREE, "catalog_images": True})
+
+    with patch("tools.scheduled_events.httpx.request", return_value=fake_response()) as request:
+        tool.invoke(
+            {"enviar": True, "texto": "Mira", "imagen": {"fila": "r1", "columna": "foto"}}
+        )
+
+    assert request.call_args.kwargs["json"] == {
+        "send": True,
+        "text": "Mira",
+        "image": {"recordId": "r1", "field": "foto"},
+    }
+
+
+def test_responder_evento_dice_si_puede_llevar_imagen():
+    template = EVENT_TURN_TEMPLATE["template"]
+    with_image = {**EVENT_TURN_TEMPLATE, "template": {**template, "has_image": True}}
+
+    assert "descripción de la imagen" in _responder(
+        {**EVENT_TURN_FREE, "catalog_images": True}
+    ).description
+    assert "No uses 'imagen'" in _responder(EVENT_TURN_FREE).description
+    assert "no lleva imagen" in _responder(
+        {**EVENT_TURN_TEMPLATE, "catalog_images": True}
+    ).description
+    assert "elegirla del catálogo" in _responder({**with_image, "catalog_images": True}).description
+    assert "predeterminada: no uses" in _responder(with_image).description

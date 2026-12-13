@@ -17,6 +17,9 @@ Flujo normal: rama → `develop` → `main`. El push a `main` arranca Cloud Buil
 | Antes de que arranque el gateway nuevo | 2 migraciones, con su registro | Router de proveedores |
 | Después | Precios de caché en el catálogo | Router de proveedores |
 | Después | Probar Calendar y Sheets | Router de proveedores |
+| Antes de las migraciones de plantillas | Consulta de plantillas repetidas | Plantillas e imágenes |
+| Antes de que arranque el gateway nuevo | 3 migraciones, con su registro | Plantillas e imágenes |
+| Después | `wabaId`, eventos de estado, nombres de campos y descripciones | Plantillas e imágenes |
 | Solo si se usa Gemini | Secreto `GEMINI_API_KEY` | Router de proveedores |
 
 No hay variables de entorno nuevas. `OPENAI_API_KEY` y `ANTHROPIC_API_KEY` ya existen en Secret
@@ -170,3 +173,65 @@ cuidados:
 
 Con ambos servicios nuevos estables, quitar la compatibilidad con versiones anteriores (Fase 11 del
 plan): deducir el proveedor por el nombre, `fallbacks` y `model_params_json`.
+
+## Plantillas de WhatsApp e imágenes de catálogo
+
+Contexto: [importar plantillas](./importar-plantillas-whatsapp.md),
+[crear plantillas](./crear-plantillas-whatsapp.md) y
+[catálogo de tools](../reference/tools-catalog.md). No hay secretos nuevos: el token de imágenes se
+firma con `DATASET_TOKEN_SECRET`, que ya existe.
+
+### 1. Antes de migrar
+
+La primera migración agrega una llave única y falla si hay plantillas repetidas. Debe salir vacía;
+si no, decidir a mano cuál se queda:
+
+```sql
+SELECT "whatsAppConfigId", name, language, count(*)
+FROM whatsapp_templates GROUP BY 1, 2, 3 HAVING count(*) > 1;
+```
+
+### 2. Migraciones
+
+En orden, cada una en su bloque `DO` con su registro (ver `CLAUDE.md`). Solo agregan columnas
+opcionales y la llave única, así que el gateway anterior sigue funcionando con ellas. El nuevo falla
+sin ellas.
+
+| Orden | Migración | Qué hace |
+| --- | --- | --- |
+| 1 | [`20261209120000_whatsapp_templates_import`](../../packages/database/prisma/migrations/20261209120000_whatsapp_templates_import/migration.sql) | Datos de la plantilla en Meta y llave única por número, nombre e idioma |
+| 2 | [`20261209130000_whatsapp_templates_authoring`](../../packages/database/prisma/migrations/20261209130000_whatsapp_templates_authoring/migration.sql) | Componentes, motivo de rechazo y fechas de estado |
+| 3 | [`20261210120000_whatsapp_template_header_image`](../../packages/database/prisma/migrations/20261210120000_whatsapp_template_header_image/migration.sql) | Formato del encabezado e imagen predeterminada |
+
+La descripción de las imágenes de catálogo vive en la fila: no lleva migración.
+
+### 3. Durante el despliegue
+
+El motor nuevo convive unos minutos con el gateway anterior. Los envíos con plantilla sin imagen
+funcionan igual si tienen capturados los nombres de sus campos. El gateway anterior no manda el texto
+de la plantilla, así que una que no los tenga falla hasta que arranque el nuevo. Se ve antes con:
+
+```sql
+SELECT c.id AS numero, t.name, t.language, t.variables
+FROM whatsapp_templates t JOIN whatsapp_configs c ON c.id = t."whatsAppConfigId"
+WHERE t.body LIKE '%{{%' AND coalesce(t.variables->'body', '[]'::jsonb) = '[]'::jsonb;
+```
+
+### 4. Después
+
+- [ ] **`wabaId`** de los números con conector `meta` que lo tengan en NULL. Sin él no se puede
+      importar ni recibir cambios de estado.
+- [ ] **Eventos de estado.** En Meta, suscribir `message_template_status_update` y
+      `template_category_update`. En YCloud, `whatsapp.template.reviewed` y
+      `whatsapp.template.category_updated` en el endpoint de partner. Revisar `SUPPORT_EMAIL_TO`.
+- [ ] **Volver a importar** las plantillas con imagen que ya estaban: hasta entonces siguen marcadas
+      como no compatibles.
+- [ ] **Nombres de los campos.** En "Editar datos en el panel" de cada plantilla, cambiar
+      `variable_1`, `variable_2`… por nombres que se entiendan. El agente los lee para saber qué
+      poner. El formulario muestra cada nombre junto a su hueco y no guarda si la cantidad no cuadra
+      o hay repetidos.
+- [ ] **Descripciones.** Escribir la de las imágenes que no la tienen; el panel las señala.
+- [ ] **Prueba real.** Crear en YCloud una plantilla con imagen, esperar su aprobación y enviarla con
+      una imagen del catálogo y con la predeterminada. Las pruebas automáticas no llaman a YCloud.
+- [ ] **Prompts que citen `template_id` o `variables`.** Siguen funcionando, pero conviene quitarles
+      UUID, textos y orden de variables: la tool ya se los da al agente.

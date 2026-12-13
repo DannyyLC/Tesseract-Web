@@ -1,4 +1,4 @@
-import { IsBoolean, IsObject, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsObject, IsOptional, IsString, IsUrl, MaxLength } from 'class-validator';
 
 export class CreateTemplateDto {
   @IsString()
@@ -68,4 +68,13 @@ export class SendTemplateDto {
    */
   @IsObject()
   variables: { body?: string[]; header?: string[]; buttons?: string[] };
+
+  /**
+   * Solo plantillas con header `IMAGE`: la imagen de este envío, en lugar de la guardada. Meta la
+   * descarga al entregar el mensaje, así que tiene que ser pública (o firmada) y seguir viva.
+   */
+  @IsOptional()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @MaxLength(2000)
+  headerImageUrl?: string;
 }
