@@ -57,7 +57,7 @@ interface Props {
  * mientras se escribe para que el error ni siquiera aparezca: "Recordatorio de cita" queda
  * `recordatorio_de_cita`.
  */
-function toSnakeCase(value: string): string {
+export function toSnakeCase(value: string): string {
   return value
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

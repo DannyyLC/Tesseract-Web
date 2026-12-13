@@ -40,7 +40,9 @@ describe('WhatsappConfigService', () => {
   };
 
   const mockHeaderImages: any = {
-    signedUrl: jest.fn(async (configId: string, imageId: string) => `https://signed/${configId}/${imageId}.jpg`),
+    signedUrl: jest.fn((configId: string, imageId: string) =>
+      Promise.resolve(`https://signed/${configId}/${imageId}.jpg`),
+    ),
   };
 
   beforeEach(() => {
@@ -781,6 +783,37 @@ describe('WhatsappConfigService', () => {
         data: { isActive: false },
       });
       expect(res).toEqual(updated);
+      expect(mockPrisma.whatsAppTemplate.findUnique).not.toHaveBeenCalled();
+    });
+
+    const stored = {
+      body: 'Hola {{1}}, tenemos la {{2}}',
+      variables: { body: ['variable_1', 'variable_2'] },
+      parameterFormat: 'POSITIONAL',
+    };
+
+    it('deja renombrar las variables de una plantilla', async () => {
+      mockPrisma.whatsAppTemplate.findUnique.mockResolvedValue(stored);
+      mockPrisma.whatsAppTemplate.update.mockResolvedValue({});
+      const variables = { body: ['nombre_cliente', 'modelo'] };
+
+      await service.updateTemplate('t1', { variables });
+
+      expect(mockPrisma.whatsAppTemplate.update).toHaveBeenCalledWith({
+        where: { id: 't1' },
+        data: { variables },
+      });
+    });
+
+    it.each([
+      ['un nombre de menos', { variables: { body: ['nombre'] } }, 'variable_count_mismatch'],
+      ['nombres repetidos', { variables: { body: ['dato', 'dato'] } }, 'variable_name_duplicate'],
+      ['un texto con más huecos', { body: '{{1}} y {{2}} y {{3}}' }, 'variable_count_mismatch'],
+    ])('no guarda %s', async (_, data, code) => {
+      mockPrisma.whatsAppTemplate.findUnique.mockResolvedValue(stored);
+
+      await expect(service.updateTemplate('t1', data)).rejects.toThrow(code);
+      expect(mockPrisma.whatsAppTemplate.update).not.toHaveBeenCalled();
     });
   });
 
@@ -831,7 +864,7 @@ describe('WhatsappConfigService', () => {
       await service.sendTemplateMessage(
         '+5215500000000',
         '+5215511111111',
-        template({ headerFormat: 'IMAGE', headerImageId: 'img-1' }) as any,
+        template({ headerFormat: 'IMAGE', headerImageId: 'img-1' }),
         { body: ['Ana'] },
       );
 
@@ -846,7 +879,7 @@ describe('WhatsappConfigService', () => {
       await service.sendTemplateMessage(
         '+5215500000000',
         '+5215511111111',
-        template({ headerFormat: 'IMAGE', headerImageId: 'img-1' }) as any,
+        template({ headerFormat: 'IMAGE', headerImageId: 'img-1' }),
         { body: ['Ana'], headerImage: { link: 'https://cdn.example.com/a.jpg' } },
       );
 
@@ -870,7 +903,7 @@ describe('WhatsappConfigService', () => {
       await service.sendTemplateMessage(
         '+5215500000000',
         '+5215511111111',
-        template() as any,
+        template(),
         { body: ['Ana'], headerImage: { link: 'https://cdn.example.com/a.jpg' } },
       );
 

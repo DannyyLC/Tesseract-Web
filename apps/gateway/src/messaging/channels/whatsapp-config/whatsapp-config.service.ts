@@ -10,7 +10,7 @@ import { GoogleDriveService } from '@/platform/cloud/google-drive/google-drive.s
 import { maskPhone } from '@/platform/common/utils/mask-phone';
 import { normalizePhone, phoneNumberVariants } from '@/platform/common/utils/normalize-phone';
 import { PrismaService } from '@/platform/database/prisma.service';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { JsonObject } from '@prisma/client/runtime/client';
 import {
   ChatRole,
@@ -18,7 +18,11 @@ import {
   WhatsAppConnectionStatus,
   WhatsAppTemplate,
 } from '@tesseract/database';
-import { WhatsAppTemplateStatusCounts, getPlanLimits } from '@tesseract/types';
+import {
+  WhatsAppTemplateStatusCounts,
+  getPlanLimits,
+  validateTemplateVariableNames,
+} from '@tesseract/types';
 import * as crypto from 'crypto';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
@@ -51,6 +55,25 @@ import { countTemplateStatuses } from './templates/template-status-counts';
 
 /** Ventana de tolerancia para el timestamp de la firma de webhooks (5 minutos). */
 const WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 300;
+
+/** Rechaza unos nombres que descuadrarían los envíos. Las reglas son las mismas que usa el panel. */
+function assertVariableNames(template: {
+  body?: string | null;
+  variables?: WhatsAppTemplate['variables'] | object;
+  parameterFormat?: string | null;
+}): void {
+  const issues = validateTemplateVariableNames({
+    body: template.body,
+    names: templateBodyVariableNames({ variables: template.variables ?? {} }),
+    parameterFormat: template.parameterFormat,
+  });
+  if (issues.length === 0) return;
+  throw new BadRequestException(
+    `Invalid template variables: ${issues
+      .map(({ index, code }) => (index === null ? code : `variables.${index}: ${code}`))
+      .join(', ')}`,
+  );
+}
 
 @Injectable()
 export class WhatsappConfigService {
@@ -769,6 +792,7 @@ export class WhatsappConfigService {
       body?: string;
     },
   ): Promise<WhatsAppTemplate> {
+    assertVariableNames(data);
     return this.prismaService.whatsAppTemplate.create({
       data: {
         whatsAppConfigId,
@@ -803,6 +827,20 @@ export class WhatsappConfigService {
       body?: string;
     },
   ): Promise<WhatsAppTemplate> {
+    // El texto y los nombres se revisan juntos aunque llegue solo uno: es la pareja la que cuadra.
+    // Activar o renombrar una plantilla no los toca y no se detiene por ellos.
+    if (data.variables !== undefined || data.body !== undefined) {
+      const current = await this.prismaService.whatsAppTemplate.findUnique({
+        where: { id },
+        select: { body: true, variables: true, parameterFormat: true },
+      });
+      if (!current) throw new NotFoundException('Template not found');
+      assertVariableNames({
+        body: data.body ?? current.body,
+        variables: data.variables ?? current.variables,
+        parameterFormat: current.parameterFormat,
+      });
+    }
     return this.prismaService.whatsAppTemplate.update({ where: { id }, data });
   }
 

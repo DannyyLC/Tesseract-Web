@@ -112,7 +112,7 @@ export interface TemplateDraftValidation {
 }
 
 const NAME_PATTERN = /^[a-z0-9_]+$/;
-const VARIABLE_NAME_PATTERN = /^[a-z0-9_]+$/;
+export const VARIABLE_NAME_PATTERN = /^[a-z0-9_]+$/;
 const LANGUAGE_PATTERN = /^[a-z]{2,3}(_[A-Z]{2})?$/;
 const PHONE_PATTERN = /^\+\d{8,15}$/;
 const URL_PATTERN = /^https?:\/\/\S+$/;

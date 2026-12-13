@@ -30,10 +30,15 @@ import {
   emptyTemplateStatusCounts,
   templateEditBlockReason,
   templateStatusGroup,
+  validateTemplateVariableNames,
 } from '@tesseract/types';
 import { isToastHandled } from '@/lib/api/api-error';
 import { WhatsappTemplateCreateForm } from './whatsapp-template-create-form';
 import { WhatsappTemplateHeaderImagePicker } from './whatsapp-template-header-image-picker';
+import {
+  WhatsappTemplateVariableNames,
+  templateVariableNamesFor,
+} from './whatsapp-template-variable-names';
 import {
   STATUS_GROUP_CLASS,
   TemplateReviewDetails,
@@ -59,8 +64,10 @@ interface FormState {
   name: string;
   displayName: string;
   language: string;
-  /** Variables del cuerpo, separadas por coma — es lo que de verdad se usa al mandar. */
-  bodyVariables: string;
+  /** Nombres de las variables del cuerpo, en el orden en que se mandan sus valores. */
+  variableNames: string[];
+  /** Cuántos nombres tenía guardados la plantilla; `null` en una nueva. */
+  savedVariableCount: number | null;
   /** Texto aprobado en Meta. Lo necesitan los eventos programados (el agente lo lee). */
   body: string;
   /** Importada desde la WABA: nombre, idioma y texto son de Meta y no se editan aquí. */
@@ -74,7 +81,8 @@ const EMPTY_FORM: FormState = {
   name: '',
   displayName: '',
   language: 'es_MX',
-  bodyVariables: '',
+  variableNames: [],
+  savedVariableCount: null,
   body: '',
   imported: false,
   named: false,
@@ -110,6 +118,7 @@ export function WhatsappTemplatesAdminModal({
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
   /** Formulario de la WABA abierto: crear (`'new'`) o editar esa plantilla. */
   const [remoteForm, setRemoteForm] = useState<'new' | WhatsAppTemplate | null>(null);
   const [lastImport, setLastImport] = useState<WhatsAppTemplateImportSummary | null>(null);
@@ -161,17 +170,20 @@ export function WhatsappTemplatesAdminModal({
   };
 
   const startManual = () => {
+    setShowErrors(false);
     setForm(EMPTY_FORM);
     setIsFormOpen(true);
   };
 
   const startEdit = (template: WhatsAppTemplate) => {
+    setShowErrors(false);
     setForm({
       id: template.id,
       name: template.name,
       displayName: template.displayName ?? '',
       language: template.language,
-      bodyVariables: (template.variables?.body ?? []).join(', '),
+      variableNames: template.variables?.body ?? [],
+      savedVariableCount: template.variables?.body?.length ?? 0,
       body: template.body ?? '',
       imported: Boolean(template.externalId),
       named: template.parameterFormat === 'NAMED',
@@ -183,16 +195,19 @@ export function WhatsappTemplatesAdminModal({
     const name = form.name.trim();
     if (!name) return;
 
-    const body = form.bodyVariables
-      .split(',')
-      .map((v) => v.trim())
-      .filter(Boolean);
+    // Las de Meta (`NAMED`) no se mandan, así que no hay nada suyo que corregir aquí.
+    const names = templateVariableNamesFor(form.body, form.variableNames);
+    if (!form.named && validateTemplateVariableNames({ body: form.body, names }).length > 0) {
+      setShowErrors(true);
+      return;
+    }
+    const saved = templates?.find((template) => template.id === form.id);
 
     const data = {
       name,
       displayName: form.displayName.trim() || undefined,
       language: form.language.trim() || 'es_MX',
-      variables: { body },
+      variables: { ...saved?.variables, body: names },
       body: form.body.trim() || undefined,
     };
     // De una importada solo se edita lo que es del equipo: el nombre amigable y, si es
@@ -533,20 +548,6 @@ export function WhatsappTemplatesAdminModal({
             </div>
 
             <div>
-              <label className={labelClass}>{t('bodyVariablesLabel')}</label>
-              <input
-                className={inputClass}
-                value={form.bodyVariables}
-                onChange={(e) => setForm((f) => ({ ...f, bodyVariables: e.target.value }))}
-                placeholder={t('bodyVariablesPlaceholder')}
-                disabled={form.named}
-              />
-              <p className="mt-1 text-[11px] text-text-tertiary">
-                {form.named ? t('namedVariablesHint') : t('bodyVariablesHint')}
-              </p>
-            </div>
-
-            <div>
               <label className={labelClass}>{t('bodyLabel')}</label>
               <textarea
                 className={`${inputClass} min-h-[80px] resize-y`}
@@ -557,6 +558,15 @@ export function WhatsappTemplatesAdminModal({
               />
               <p className="mt-1 text-[11px] text-text-tertiary">{t('bodyHint')}</p>
             </div>
+
+            <WhatsappTemplateVariableNames
+              body={form.body}
+              names={form.variableNames}
+              onChange={(variableNames) => setForm((f) => ({ ...f, variableNames }))}
+              named={form.named}
+              savedCount={form.savedVariableCount}
+              showErrors={showErrors}
+            />
 
             <button
               className={`${btnPrimary} w-full justify-center`}

@@ -1,6 +1,7 @@
 export * from './template-draft';
 export * from './template-status';
 export * from './template-edit';
+export * from './template-variables';
 
 /**
  * Lo único que la API dice de las credenciales del proveedor. Los secretos (`appSecret`,
