@@ -866,6 +866,66 @@ export class WorkflowsAdminService {
     return { workflowId, toolId, linked: false, stillReferencedIn };
   }
 
+  // ==========================================================
+  // Canales y API keys conectados al workflow (solo lectura)
+  // ==========================================================
+  //
+  // Para monitorear qué tiene conectado un workflow desde su ficha. WhatsApp no va aquí:
+  // la sección de canales ya lo trae con la query de la organización, que es la misma que
+  // invalida el alta de números. Los `select` son explícitos para que ni el token de la
+  // página, ni el del bot, ni el App Secret, ni el hash de la key salgan nunca: solo hace
+  // falta saber qué hay conectado y en qué estado está.
+
+  async listChannels(workflowId: string) {
+    const scope = await this.loadWorkflowScope(workflowId);
+    const owned = { organizationId: scope.organizationId, deletedAt: null };
+
+    const [messengerPages, telegramBots, apiKeys] = await Promise.all([
+      this.prisma.messengerConfig.findMany({
+        where: { ...owned, defaultWorkflowId: workflowId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          pageId: true,
+          pageName: true,
+          isActive: true,
+          connectionStatus: true,
+          connectionError: true,
+          lastConnectedAt: true,
+        },
+      }),
+      this.prisma.telegramConfig.findMany({
+        where: { ...owned, defaultWorkflowId: workflowId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          botUsername: true,
+          displayName: true,
+          isActive: true,
+          approvedAt: true,
+          connectionStatus: true,
+          connectionError: true,
+          lastConnectedAt: true,
+        },
+      }),
+      this.prisma.apiKey.findMany({
+        where: { ...owned, workflowId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          isActive: true,
+          lastUsedAt: true,
+          expiresAt: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    return { messengerPages, telegramBots, apiKeys };
+  }
+
   private async loadWorkflowScope(workflowId: string) {
     const workflow = await this.prisma.workflow.findUnique({
       where: { id: workflowId },

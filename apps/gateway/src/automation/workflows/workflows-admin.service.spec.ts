@@ -503,6 +503,74 @@ describe('WorkflowsAdminService', () => {
     });
   });
 
+  describe('listChannels', () => {
+    const WF = 'wf-1';
+    const ORG = 'org-a';
+
+    beforeEach(() => {
+      prisma.workflow.findUnique.mockResolvedValue({
+        id: WF,
+        organizationId: ORG,
+        deletedAt: null,
+        organization: { name: 'Cliente A', deletedAt: null },
+      });
+      prisma.messengerConfig = { findMany: jest.fn().mockResolvedValue([{ id: 'm1' }]) };
+      prisma.telegramConfig = { findMany: jest.fn().mockResolvedValue([{ id: 't1' }]) };
+      prisma.apiKey = { findMany: jest.fn().mockResolvedValue([{ id: 'k1' }]) };
+    });
+
+    it('acota cada canal al workflow y a su organización, sin borrados', async () => {
+      const result = await service.listChannels(WF);
+
+      expect(prisma.messengerConfig.findMany.mock.calls[0][0].where).toEqual({
+        organizationId: ORG,
+        deletedAt: null,
+        defaultWorkflowId: WF,
+      });
+      expect(prisma.telegramConfig.findMany.mock.calls[0][0].where).toEqual({
+        organizationId: ORG,
+        deletedAt: null,
+        defaultWorkflowId: WF,
+      });
+      expect(prisma.apiKey.findMany.mock.calls[0][0].where).toEqual({
+        organizationId: ORG,
+        deletedAt: null,
+        workflowId: WF,
+      });
+      expect(result).toEqual({
+        messengerPages: [{ id: 'm1' }],
+        telegramBots: [{ id: 't1' }],
+        apiKeys: [{ id: 'k1' }],
+      });
+    });
+
+    it('nunca selecciona tokens, secretos ni el hash de la key', async () => {
+      await service.listChannels(WF);
+
+      const selects = [
+        prisma.messengerConfig.findMany.mock.calls[0][0].select,
+        prisma.telegramConfig.findMany.mock.calls[0][0].select,
+        prisma.apiKey.findMany.mock.calls[0][0].select,
+      ];
+      for (const select of selects) {
+        for (const secret of [
+          'pageAccessToken',
+          'appSecret',
+          'botToken',
+          'webhookSecretToken',
+          'keyHash',
+        ]) {
+          expect(select).not.toHaveProperty(secret);
+        }
+      }
+    });
+
+    it('responde 404 si el workflow no existe', async () => {
+      prisma.workflow.findUnique.mockResolvedValue(null);
+      await expect(service.listChannels(WF)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
   describe('integraciones del workflow', () => {
     const WF = 'wf-1';
     const ORG = 'org-a';

@@ -3840,8 +3840,8 @@
       "whatsappButtonsFormatSummary": "Format for the agent's prompt"
     },
     "WorkflowChannelsSection": {
-      "title": "WhatsApp channels",
-      "subtitle": "Numbers that route their incoming messages to this workflow.",
+      "title": "Channels and API keys",
+      "subtitle": "Everything that delivers messages or calls to this workflow.",
       "addNumber": "Add number",
       "empty": "No number routes to this workflow yet.",
       "inactiveBadge": "deactivated",
@@ -3856,7 +3856,27 @@
       "cancel": "Cancel",
       "create": "Create",
       "createdSuccess": "Number created",
-      "createError": "Could not create the number"
+      "createError": "Could not create the number",
+      "whatsappTitle": "WhatsApp",
+      "messengerTitle": "Messenger",
+      "messengerEmpty": "No Facebook page routes to this workflow.",
+      "telegramTitle": "Telegram",
+      "telegramEmpty": "No bot routes to this workflow.",
+      "apiKeysTitle": "API keys",
+      "apiKeysEmpty": "This workflow has no API keys.",
+      "pageId": "page {id}",
+      "unnamedBot": "Unnamed bot",
+      "pendingApproval": "pending approval",
+      "connection": {
+        "CONNECTED": "connected",
+        "DISCONNECTED": "disconnected",
+        "ERROR": "error"
+      },
+      "lastUsed": "last used: {date}",
+      "neverUsed": "never used",
+      "expires": "expires {date}",
+      "expired": "expired {date}",
+      "loadError": "Could not load Messenger, Telegram or API keys."
     },
     "HistoryTab": {
       "sourceBaseline": "previous state",

@@ -115,6 +115,18 @@ export function useVersionDiff(id: string, versionId: string | null) {
   });
 }
 
+/**
+ * Messenger, Telegram y API keys del workflow, para monitorear qué tiene conectado.
+ * Solo lectura: se administran desde el panel del cliente o la pestaña Canales.
+ */
+export function useAdminWorkflowChannels(id: string) {
+  return useQuery({
+    queryKey: [KEY, 'channels', id],
+    queryFn: async () => api().listChannels(id),
+    enabled: !!id,
+  });
+}
+
 /** Integraciones de la organización del workflow (la organización la resuelve el servidor). */
 export function useAdminWorkflowIntegrations(id: string, query: WorkflowIntegrationsQuery) {
   return useQuery({

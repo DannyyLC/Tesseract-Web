@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Loader2, Plus, Radio } from 'lucide-react';
+import { WhatsappIcon } from '@/components/icons';
 import { Modal } from '@/components/ui/modal';
 import { Link } from '@/i18n/routing';
 import {
@@ -19,6 +20,7 @@ import {
   toProviderPayload,
 } from '@/components/admin/organizations/whatsapp-provider-fields';
 import { isToastHandled } from '@/lib/api/api-error';
+import { WorkflowConnectedChannels } from './workflow-connected-channels';
 
 interface Props {
   workflowId: string;
@@ -28,6 +30,9 @@ interface Props {
 const WHATSAPP_PHONE_REGEX = /^\+\d{8,15}$/;
 
 /**
+ * Todo lo que tiene conectado el workflow: números de WhatsApp (con alta desde aquí) y,
+ * de solo lectura, páginas de Messenger, bots de Telegram y API keys.
+ *
  * Segunda entrada para dar de alta un número — la otra es la pestaña Canales de la
  * organización. Acá el workflow ya está fijo (es el que se está viendo), así que el
  * formulario solo pide el teléfono. Se dejan las dos a propósito para ver cuál se usa
@@ -85,46 +90,56 @@ export function WorkflowChannelsSection({ workflowId, organizationId }: Props) {
   };
 
   return (
-    <div className="rounded-xl border border-border p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <p className="text-sm font-medium text-text-primary">{t('title')}</p>
-          <p className="text-xs text-text-secondary">{t('subtitle')}</p>
-        </div>
-        <button className={btnGhost} onClick={() => setIsCreateOpen(true)}>
-          <Plus size={14} /> {t('addNumber')}
-        </button>
+    <div className="space-y-3 rounded-xl border border-border p-4">
+      <div>
+        <p className="text-sm font-medium text-text-primary">{t('title')}</p>
+        <p className="text-xs text-text-secondary">{t('subtitle')}</p>
       </div>
 
-      {isLoading ? (
-        <div className="flex justify-center py-4">
-          <Loader2 size={16} className="animate-spin text-text-tertiary" />
+      <div className="border-t border-border pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-text-primary">
+            <WhatsappIcon width={14} height={14} />
+            {t('whatsappTitle')}
+            {channels.length > 0 && <span className="text-text-tertiary">· {channels.length}</span>}
+          </p>
+          <button className={btnGhost} onClick={() => setIsCreateOpen(true)}>
+            <Plus size={14} /> {t('addNumber')}
+          </button>
         </div>
-      ) : channels.length === 0 ? (
-        <p className="mt-2 text-xs text-text-secondary">{t('empty')}</p>
-      ) : (
-        <ul className="mt-2 space-y-1.5">
-          {channels.map((c) => (
-            <li key={c.id} className="flex items-center gap-2 text-sm text-text-primary">
-              <Radio size={12} className="shrink-0 text-text-tertiary" />
-              <span className="truncate">{c.displayName || c.phoneNumber}</span>
-              {c.displayName && (
-                <span className="shrink-0 text-xs text-text-secondary">{c.phoneNumber}</span>
-              )}
-              <span className="shrink-0 text-xs text-text-tertiary">
-                {c.provider === 'meta' ? 'Meta' : 'YCloud'}
-              </span>
-              {!c.isActive && (
-                <span className="shrink-0 text-xs text-danger">{t('inactiveBadge')}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+
+        {isLoading ? (
+          <div className="flex justify-center py-4">
+            <Loader2 size={16} className="animate-spin text-text-tertiary" />
+          </div>
+        ) : channels.length === 0 ? (
+          <p className="mt-1 text-xs text-text-secondary">{t('empty')}</p>
+        ) : (
+          <ul className="mt-1.5 space-y-1.5">
+            {channels.map((c) => (
+              <li key={c.id} className="flex items-center gap-2 text-sm text-text-primary">
+                <Radio size={12} className="shrink-0 text-text-tertiary" />
+                <span className="truncate">{c.displayName || c.phoneNumber}</span>
+                {c.displayName && (
+                  <span className="shrink-0 text-xs text-text-secondary">{c.phoneNumber}</span>
+                )}
+                <span className="shrink-0 text-xs text-text-tertiary">
+                  {c.provider === 'meta' ? 'Meta' : 'YCloud'}
+                </span>
+                {!c.isActive && (
+                  <span className="shrink-0 text-xs text-danger">{t('inactiveBadge')}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <WorkflowConnectedChannels workflowId={workflowId} />
 
       <Link
         href={`/admin/organizaciones/${organizationId}?tab=channels`}
-        className="mt-3 inline-block text-xs text-accent hover:underline"
+        className="inline-block text-xs text-accent hover:underline"
       >
         {t('manageAllLink')}
       </Link>

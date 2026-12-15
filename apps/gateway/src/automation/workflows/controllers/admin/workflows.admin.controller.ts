@@ -164,6 +164,13 @@ export class WorkflowsAdminController {
       .build();
   }
 
+  @Get(':id/channels')
+  @ApiOperation({ summary: 'Messenger, Telegram y API keys conectados al workflow' })
+  async listChannels(@Param('id', ParseUUIDPipe) id: string): Promise<ApiResponse> {
+    const result = await this.workflowsAdminService.listChannels(id);
+    return new ApiResponseBuilder().setData(result).build();
+  }
+
   // La organización de las integraciones sale del workflow, nunca del request: estas
   // rutas no aceptan `organizationId` y el servicio lo repite en cada WHERE.
 

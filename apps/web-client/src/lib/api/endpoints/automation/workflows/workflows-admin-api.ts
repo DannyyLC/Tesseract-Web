@@ -178,6 +178,47 @@ export interface WorkflowIntegrationsPage {
   meta: { total: number; page: number; limit: number; totalPages: number };
 }
 
+export type AdminChannelConnectionStatus = 'CONNECTED' | 'DISCONNECTED' | 'ERROR';
+
+export interface AdminWorkflowMessengerPage {
+  id: string;
+  pageId: string;
+  pageName: string | null;
+  isActive: boolean;
+  connectionStatus: AdminChannelConnectionStatus;
+  connectionError: string | null;
+  lastConnectedAt: string | null;
+}
+
+export interface AdminWorkflowTelegramBot {
+  id: string;
+  botUsername: string | null;
+  displayName: string | null;
+  isActive: boolean;
+  /** Null = el cliente lo dio de alta y falta que el super admin lo apruebe. */
+  approvedAt: string | null;
+  connectionStatus: AdminChannelConnectionStatus;
+  connectionError: string | null;
+  lastConnectedAt: string | null;
+}
+
+export interface AdminWorkflowApiKey {
+  id: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+/** Solo lectura: el servidor nunca manda tokens, secretos ni el hash de la key. */
+export interface AdminWorkflowChannels {
+  messengerPages: AdminWorkflowMessengerPage[];
+  telegramBots: AdminWorkflowTelegramBot[];
+  apiKeys: AdminWorkflowApiKey[];
+}
+
 export interface UnlinkIntegrationResult {
   workflowId: string;
   toolId: string;
@@ -395,6 +436,13 @@ class WorkflowsAdminApi {
     params.set('limit', String(query.limit ?? DEFAULT_PAGE_SIZE));
     const result = await this.apiRequestManager.get<ApiResponse<WorkflowIntegrationsPage>>(
       `${WorkflowsAdminApi.BASE_URL}/${id}/integrations?${params.toString()}`,
+    );
+    return unwrapData(result);
+  }
+
+  public async listChannels(id: string): Promise<AdminWorkflowChannels> {
+    const result = await this.apiRequestManager.get<ApiResponse<AdminWorkflowChannels>>(
+      `${WorkflowsAdminApi.BASE_URL}/${id}/channels`,
     );
     return unwrapData(result);
   }
