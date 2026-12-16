@@ -134,32 +134,21 @@ export class MessengerController {
     const signatureHeader = headers['x-hub-signature-256'] || '';
     const rawBody = (res.req as unknown as { rawBody?: Buffer }).rawBody;
 
+    // Hasta que la firma cuadra, nada de lo que trae el cuerpo es de fiar: ni el `pageId`
+    // (los IDs de página son públicos) ni el resto. Por eso las ramas previas a validarla
+    // solo loguean y NO tocan la base: si marcaran la página como desconectada, cualquiera
+    // podría cambiar el estado que ven el cliente y el super admin con un POST sin firma.
     if (!rawBody) {
       this.logger.error('Webhook de Messenger sin raw body; no se puede validar la firma');
-      await this.messengerConfigService.updateConnectionStatusByPageId(
-        parsedBody?.entry?.[0]?.id ?? '',
-        'DISCONNECTED',
-      );
-      await this.messengerConfigService.updateConnectionErrorByPageId(
-        parsedBody?.entry?.[0]?.id ?? '',
-        'Webhook de Messenger sin raw body; no se puede validar la firma',
-      );
       return res.status(HttpStatus.UNAUTHORIZED).send({ received: false });
     }
 
     if (parsedBody?.object !== 'page') {
       // Instagram y WhatsApp comparten el mecanismo de webhooks de Meta; si la app
       // llega a suscribirse a otro producto, esto evita procesarlo como Messenger.
+      // El valor viene sin autenticar: se recorta para que no llene el log.
       this.logger.warn(
-        `Webhook de Messenger con object inesperado, el object no es page: ${parsedBody?.object}`,
-      );
-      await this.messengerConfigService.updateConnectionStatusByPageId(
-        parsedBody?.entry?.[0]?.id ?? '',
-        'DISCONNECTED',
-      );
-      await this.messengerConfigService.updateConnectionErrorByPageId(
-        parsedBody?.entry?.[0]?.id ?? '',
-        `Webhook de Messenger con object inesperado: ${parsedBody?.object}`,
+        `Webhook de Messenger con object inesperado: ${String(parsedBody?.object).slice(0, 40)}`,
       );
       return res.status(HttpStatus.OK).send({ received: true, ignored: 'unsupported-object' });
     }
@@ -199,14 +188,6 @@ export class MessengerController {
         // dejaría que quien conoce el secreto de un tenant colase eventos de otro.
         this.logger.warn(`Firma inválida en webhook de Messenger para la página ${event.pageId}`);
         rejected++;
-        await this.messengerConfigService.updateConnectionStatusByPageId(
-          event.pageId,
-          'DISCONNECTED',
-        );
-        await this.messengerConfigService.updateConnectionErrorByPageId(
-          event.pageId,
-          'Firma inválida en webhook de Messenger',
-        );
         results.push({ messageId: event.messageId, ignored: 'invalid-signature' });
         continue;
       }

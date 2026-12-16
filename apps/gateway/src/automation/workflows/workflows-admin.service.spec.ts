@@ -506,6 +506,11 @@ describe('WorkflowsAdminService', () => {
   describe('listChannels', () => {
     const WF = 'wf-1';
     const ORG = 'org-a';
+    const connected = (id: string) => ({
+      id,
+      connectionStatus: 'CONNECTED',
+      connectionError: null,
+    });
 
     beforeEach(() => {
       prisma.workflow.findUnique.mockResolvedValue({
@@ -514,8 +519,8 @@ describe('WorkflowsAdminService', () => {
         deletedAt: null,
         organization: { name: 'Cliente A', deletedAt: null },
       });
-      prisma.messengerConfig = { findMany: jest.fn().mockResolvedValue([{ id: 'm1' }]) };
-      prisma.telegramConfig = { findMany: jest.fn().mockResolvedValue([{ id: 't1' }]) };
+      prisma.messengerConfig = { findMany: jest.fn().mockResolvedValue([connected('m1')]) };
+      prisma.telegramConfig = { findMany: jest.fn().mockResolvedValue([connected('t1')]) };
       prisma.apiKey = { findMany: jest.fn().mockResolvedValue([{ id: 'k1' }]) };
     });
 
@@ -538,8 +543,8 @@ describe('WorkflowsAdminService', () => {
         workflowId: WF,
       });
       expect(result).toEqual({
-        messengerPages: [{ id: 'm1' }],
-        telegramBots: [{ id: 't1' }],
+        messengerPages: [connected('m1')],
+        telegramBots: [connected('t1')],
         apiKeys: [{ id: 'k1' }],
       });
     });
@@ -568,6 +573,32 @@ describe('WorkflowsAdminService', () => {
     it('responde 404 si el workflow no existe', async () => {
       prisma.workflow.findUnique.mockResolvedValue(null);
       await expect(service.listChannels(WF)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('pone un tope a cada consulta', async () => {
+      await service.listChannels(WF);
+
+      for (const model of [prisma.messengerConfig, prisma.telegramConfig, prisma.apiKey]) {
+        expect(model.findMany.mock.calls[0][0].take).toBe(50);
+      }
+    });
+
+    it('solo manda connectionError cuando el canal está en ERROR', async () => {
+      prisma.messengerConfig.findMany.mockResolvedValue([
+        { id: 'm1', connectionStatus: 'DISCONNECTED', connectionError: 'texto viejo' },
+        { id: 'm2', connectionStatus: 'ERROR', connectionError: 'token vencido' },
+      ]);
+      prisma.telegramConfig.findMany.mockResolvedValue([
+        { id: 't1', connectionStatus: 'CONNECTED', connectionError: 'texto viejo' },
+      ]);
+
+      const result = await service.listChannels(WF);
+
+      expect(result.messengerPages.map((p: any) => p.connectionError)).toEqual([
+        null,
+        'token vencido',
+      ]);
+      expect(result.telegramBots[0].connectionError).toBeNull();
     });
   });
 

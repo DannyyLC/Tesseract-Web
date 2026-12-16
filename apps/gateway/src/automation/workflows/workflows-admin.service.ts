@@ -54,6 +54,20 @@ interface Actor {
  * modelo de acceso es el opuesto: aquí no hay filtro por tenancy, la restricción es
  * el guard de SUPER_ADMIN en el controlador.
  */
+/** Tope por tipo (Messenger, Telegram, API keys) en la ficha de canales del workflow. */
+const CHANNELS_PER_KIND_LIMIT = 50;
+
+/**
+ * `connectionError` solo se manda si el canal está en ERROR. Con otro estado es un resto de
+ * un fallo anterior (reconectar no lo limpia) y no aporta nada; así sale del servidor lo
+ * mínimo que hace falta para monitorear.
+ */
+function withErrorOnlyWhenFailing<
+  T extends { connectionStatus: string; connectionError: string | null },
+>(channel: T): T {
+  return channel.connectionStatus === 'ERROR' ? channel : { ...channel, connectionError: null };
+}
+
 @Injectable()
 export class WorkflowsAdminService {
   private readonly logger = new Logger(WorkflowsAdminService.name);
@@ -879,9 +893,12 @@ export class WorkflowsAdminService {
   async listChannels(workflowId: string) {
     const scope = await this.loadWorkflowScope(workflowId);
     const owned = { organizationId: scope.organizationId, deletedAt: null };
+    // Un workflow real tiene un puñado de cada cosa; el tope solo evita respuestas sin fin.
+    const take = CHANNELS_PER_KIND_LIMIT;
 
     const [messengerPages, telegramBots, apiKeys] = await Promise.all([
       this.prisma.messengerConfig.findMany({
+        take,
         where: { ...owned, defaultWorkflowId: workflowId },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         select: {
@@ -895,6 +912,7 @@ export class WorkflowsAdminService {
         },
       }),
       this.prisma.telegramConfig.findMany({
+        take,
         where: { ...owned, defaultWorkflowId: workflowId },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         select: {
@@ -909,6 +927,7 @@ export class WorkflowsAdminService {
         },
       }),
       this.prisma.apiKey.findMany({
+        take,
         where: { ...owned, workflowId },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         select: {
@@ -923,7 +942,11 @@ export class WorkflowsAdminService {
       }),
     ]);
 
-    return { messengerPages, telegramBots, apiKeys };
+    return {
+      messengerPages: messengerPages.map(withErrorOnlyWhenFailing),
+      telegramBots: telegramBots.map(withErrorOnlyWhenFailing),
+      apiKeys,
+    };
   }
 
   private async loadWorkflowScope(workflowId: string) {
