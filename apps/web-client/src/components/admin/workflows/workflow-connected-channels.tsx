@@ -48,6 +48,7 @@ export function WorkflowConnectedChannels({ workflowId }: Props) {
         icon={<MessengerIcon width={14} height={14} />}
         title={t('messengerTitle')}
         empty={t('messengerEmpty')}
+        total={data.totals.messengerPages}
       >
         {data.messengerPages.map((page) => (
           <ChannelRow
@@ -69,6 +70,7 @@ export function WorkflowConnectedChannels({ workflowId }: Props) {
         icon={<Send size={14} className="text-text-tertiary" />}
         title={t('telegramTitle')}
         empty={t('telegramEmpty')}
+        total={data.totals.telegramBots}
       >
         {data.telegramBots.map((bot) => (
           <ChannelRow
@@ -94,6 +96,7 @@ export function WorkflowConnectedChannels({ workflowId }: Props) {
         icon={<KeyRound size={14} className="text-text-tertiary" />}
         title={t('apiKeysTitle')}
         empty={t('apiKeysEmpty')}
+        total={data.totals.apiKeys}
       >
         {data.apiKeys.map((key) => {
           const expired = !!key.expiresAt && new Date(key.expiresAt).getTime() <= now;
@@ -124,28 +127,40 @@ export function WorkflowConnectedChannels({ workflowId }: Props) {
   );
 }
 
+/**
+ * `total` es lo que hay en la base; `children` puede traer menos (el servidor corta en 50).
+ * La cifra del encabezado es siempre el total, y si se muestran menos se dice.
+ */
 function ChannelGroup({
   icon,
   title,
   empty,
+  total,
   children,
 }: {
   icon: ReactNode;
   title: string;
   empty: string;
+  total: number;
   children: ReactNode[];
 }) {
+  const t = useTranslations('Admin.WorkflowChannelsSection');
   return (
     <div className="border-t border-border pt-3">
       <p className="flex items-center gap-1.5 text-xs font-medium text-text-primary">
         {icon}
         {title}
-        {children.length > 0 && <span className="text-text-tertiary">· {children.length}</span>}
+        {total > 0 && <span className="text-text-tertiary">· {total}</span>}
       </p>
       {children.length === 0 ? (
         <p className="mt-1 text-xs text-text-secondary">{empty}</p>
       ) : (
         <ul className="mt-1.5 space-y-1.5">{children}</ul>
+      )}
+      {total > children.length && (
+        <p className="mt-1.5 text-xs text-warning-600">
+          {t('showingPartial', { shown: children.length, total })}
+        </p>
       )}
     </div>
   );

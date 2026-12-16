@@ -519,9 +519,18 @@ describe('WorkflowsAdminService', () => {
         deletedAt: null,
         organization: { name: 'Cliente A', deletedAt: null },
       });
-      prisma.messengerConfig = { findMany: jest.fn().mockResolvedValue([connected('m1')]) };
-      prisma.telegramConfig = { findMany: jest.fn().mockResolvedValue([connected('t1')]) };
-      prisma.apiKey = { findMany: jest.fn().mockResolvedValue([{ id: 'k1' }]) };
+      prisma.messengerConfig = {
+        findMany: jest.fn().mockResolvedValue([connected('m1')]),
+        count: jest.fn().mockResolvedValue(1),
+      };
+      prisma.telegramConfig = {
+        findMany: jest.fn().mockResolvedValue([connected('t1')]),
+        count: jest.fn().mockResolvedValue(1),
+      };
+      prisma.apiKey = {
+        findMany: jest.fn().mockResolvedValue([{ id: 'k1' }]),
+        count: jest.fn().mockResolvedValue(1),
+      };
     });
 
     it('acota cada canal al workflow y a su organización, sin borrados', async () => {
@@ -546,6 +555,7 @@ describe('WorkflowsAdminService', () => {
         messengerPages: [connected('m1')],
         telegramBots: [connected('t1')],
         apiKeys: [{ id: 'k1' }],
+        totals: { messengerPages: 1, telegramBots: 1, apiKeys: 1 },
       });
     });
 
@@ -575,12 +585,17 @@ describe('WorkflowsAdminService', () => {
       await expect(service.listChannels(WF)).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('pone un tope a cada consulta', async () => {
-      await service.listChannels(WF);
+    it('pone un tope a cada lista y cuenta el total con el mismo filtro', async () => {
+      prisma.apiKey.count.mockResolvedValue(120);
+
+      const result = await service.listChannels(WF);
 
       for (const model of [prisma.messengerConfig, prisma.telegramConfig, prisma.apiKey]) {
-        expect(model.findMany.mock.calls[0][0].take).toBe(50);
+        const { take, where } = model.findMany.mock.calls[0][0];
+        expect(take).toBe(50);
+        expect(model.count).toHaveBeenCalledWith({ where });
       }
+      expect(result.totals.apiKeys).toBe(120);
     });
 
     it('solo manda connectionError cuando el canal está en ERROR', async () => {

@@ -894,58 +894,71 @@ export class WorkflowsAdminService {
     const scope = await this.loadWorkflowScope(workflowId);
     const owned = { organizationId: scope.organizationId, deletedAt: null };
     // Un workflow real tiene un puñado de cada cosa; el tope solo evita respuestas sin fin.
+    // No se pagina: para monitorear importa saber cuántos hay, así que junto a cada lista
+    // va su total y la ficha avisa cuando muestra menos de los que existen.
     const take = CHANNELS_PER_KIND_LIMIT;
+    const routedHere = { ...owned, defaultWorkflowId: workflowId };
+    const keysHere = { ...owned, workflowId };
 
-    const [messengerPages, telegramBots, apiKeys] = await Promise.all([
-      this.prisma.messengerConfig.findMany({
-        take,
-        where: { ...owned, defaultWorkflowId: workflowId },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          pageId: true,
-          pageName: true,
-          isActive: true,
-          connectionStatus: true,
-          connectionError: true,
-          lastConnectedAt: true,
-        },
-      }),
-      this.prisma.telegramConfig.findMany({
-        take,
-        where: { ...owned, defaultWorkflowId: workflowId },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          botUsername: true,
-          displayName: true,
-          isActive: true,
-          approvedAt: true,
-          connectionStatus: true,
-          connectionError: true,
-          lastConnectedAt: true,
-        },
-      }),
-      this.prisma.apiKey.findMany({
-        take,
-        where: { ...owned, workflowId },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          isActive: true,
-          lastUsedAt: true,
-          expiresAt: true,
-          createdAt: true,
-        },
-      }),
-    ]);
+    const [messengerPages, telegramBots, apiKeys, messengerTotal, telegramTotal, apiKeysTotal] =
+      await Promise.all([
+        this.prisma.messengerConfig.findMany({
+          take,
+          where: routedHere,
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            pageId: true,
+            pageName: true,
+            isActive: true,
+            connectionStatus: true,
+            connectionError: true,
+            lastConnectedAt: true,
+          },
+        }),
+        this.prisma.telegramConfig.findMany({
+          take,
+          where: routedHere,
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            botUsername: true,
+            displayName: true,
+            isActive: true,
+            approvedAt: true,
+            connectionStatus: true,
+            connectionError: true,
+            lastConnectedAt: true,
+          },
+        }),
+        this.prisma.apiKey.findMany({
+          take,
+          where: keysHere,
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            isActive: true,
+            lastUsedAt: true,
+            expiresAt: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.messengerConfig.count({ where: routedHere }),
+        this.prisma.telegramConfig.count({ where: routedHere }),
+        this.prisma.apiKey.count({ where: keysHere }),
+      ]);
 
     return {
       messengerPages: messengerPages.map(withErrorOnlyWhenFailing),
       telegramBots: telegramBots.map(withErrorOnlyWhenFailing),
       apiKeys,
+      totals: {
+        messengerPages: messengerTotal,
+        telegramBots: telegramTotal,
+        apiKeys: apiKeysTotal,
+      },
     };
   }
 

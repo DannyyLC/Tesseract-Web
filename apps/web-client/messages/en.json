@@ -3876,7 +3876,8 @@
       "neverUsed": "never used",
       "expires": "expires {date}",
       "expired": "expired {date}",
-      "loadError": "Could not load Messenger, Telegram or API keys."
+      "loadError": "Could not load Messenger, Telegram or API keys.",
+      "showingPartial": "Showing {shown} of {total}: the rest are not listed here."
     },
     "HistoryTab": {
       "sourceBaseline": "previous state",

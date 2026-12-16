@@ -217,6 +217,8 @@ export interface AdminWorkflowChannels {
   messengerPages: AdminWorkflowMessengerPage[];
   telegramBots: AdminWorkflowTelegramBot[];
   apiKeys: AdminWorkflowApiKey[];
+  /** Cuántos hay de verdad: cada lista trae como mucho 50. */
+  totals: { messengerPages: number; telegramBots: number; apiKeys: number };
 }
 
 export interface UnlinkIntegrationResult {
