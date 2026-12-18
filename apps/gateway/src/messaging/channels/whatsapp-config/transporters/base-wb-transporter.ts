@@ -1,3 +1,4 @@
+import { httpErrorDetail } from '@/platform/common/utils/error-message';
 import { Logger } from 'winston';
 import { IWBTransporter, WBFile, WBSender, WBTemplate, WBTemplateVariables } from './wb-transporter.interface';
 import {
@@ -25,9 +26,9 @@ export abstract class BaseWBTransporter implements IWBTransporter {
         await this.sendFile(sender, to, file);
         this.logger.info(`Enviado con éxito: ${file.name}`);
         await new Promise((resolve) => setTimeout(resolve, FILE_SEND_DELAY_MS));
-      } catch (error: any) {
+      } catch (error) {
         // El detalle real del rechazo viene en la respuesta del proveedor, no en el message.
-        const detail = error?.response?.data ? JSON.stringify(error.response.data) : error?.message;
+        const detail = httpErrorDetail(error);
         this.logger.error(`Error enviando archivo ${file.name}: ${detail}`);
         // Decisión arquitectónica: continuar con el siguiente archivo aunque falle uno
       }
@@ -41,18 +42,30 @@ export abstract class BaseWBTransporter implements IWBTransporter {
 
     results.forEach((result, index) => {
       if (result.status === 'rejected') {
-        const error = result.reason as any;
-        const detail = error?.response?.data ? JSON.stringify(error.response.data) : error?.message;
+        const error = result.reason;
+        const detail = httpErrorDetail(error);
         this.logger.warn(`No se pudo marcar como leído el mensaje ${messageIds[index]}: ${detail}`);
       }
     });
   }
 
   /** YCloud replica el formato de componentes de la Cloud API de Meta, así que es común. */
-  protected buildTemplateComponents(variables: WBTemplateVariables): object[] {
+  /**
+   * @param bodyParameterNames Solo plantillas `NAMED`: el nombre de cada valor de `variables.body`,
+   *   que viaja como `parameter_name`.
+   */
+  protected buildTemplateComponents(
+    variables: WBTemplateVariables,
+    bodyParameterNames?: string[],
+  ): object[] {
     const components: object[] = [];
 
-    if (variables.header?.length) {
+    if (variables.headerImage) {
+      components.push({
+        type: 'header',
+        parameters: [{ type: 'image', image: { link: variables.headerImage.link } }],
+      });
+    } else if (variables.header?.length) {
       components.push({
         type: 'header',
         parameters: variables.header.map((text) => ({ type: 'text', text })),
@@ -62,7 +75,11 @@ export abstract class BaseWBTransporter implements IWBTransporter {
     if (variables.body?.length) {
       components.push({
         type: 'body',
-        parameters: variables.body.map((text) => ({ type: 'text', text })),
+        parameters: variables.body.map((text, index) => ({
+          type: 'text',
+          ...(bodyParameterNames?.[index] && { parameter_name: bodyParameterNames[index] }),
+          text,
+        })),
       });
     }
 

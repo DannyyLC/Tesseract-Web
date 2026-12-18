@@ -33,11 +33,17 @@ import {
   CreateTemplateDto,
   SendTemplateDto,
   UpdateTemplateDto,
-  UpdateWhatsappConfigDto
+  UpdateWhatsappConfigDto,
+  MetaWebhookPayload,
 } from '../../dto';
 import { IWBPayloadConsumer, WBEventTypes } from '../../payload-consumers/wb-payload-consumer.interface';
 import { WBPayloadConsumerResolver } from '../../payload-consumers/wb-payload-consumer.resolver';
 import { splitMetaWebhook } from '../../payload-consumers/split-meta-webhook';
+import {
+  hasMetaNonTemplateChanges,
+  hasMetaTemplateChanges,
+} from '../../templates/status-events/template-status-event';
+import { WhatsappTemplateStatusEventsService } from '../../templates/status-events/whatsapp-template-status-events.service';
 import { PublicWhatsAppConfig, toPublicConfig } from '../../whatsapp-config.presenter';
 import { ApiResponse, ApiResponseBuilder, UserRole } from '@tesseract/types';
 import { Response } from 'express';
@@ -46,6 +52,7 @@ import { Logger } from 'winston';
 import { RolesGuard } from '@/identity/auth/guards/roles.guard';
 import { Roles } from '@/identity/auth/decorators/roles.decorator';
 import { WhatsappConfigService } from '../../whatsapp-config.service';
+import { TemplateNotSendableError } from '../../templates/template-sendability';
 import {
   WHATSAPP_WINDOW_SECONDS,
   WhatsAppBufferedEvent,
@@ -69,6 +76,7 @@ export class WhatsappConfigController {
     private readonly whatsappMessageQueueService: WhatsappMessageQueueService,
     private readonly cloudTasks: CloudTasksService,
     private readonly webhookDedup: WebhookDedupService,
+    private readonly templateStatusEvents: WhatsappTemplateStatusEventsService,
     private readonly workflowsService: WorkflowsService,
     private readonly conversationsService: ConversationsService,
     private readonly endUsersService: EndUsersService,
@@ -135,7 +143,11 @@ export class WhatsappConfigController {
    */
   @SkipThrottle()
   @Post('whatsapp-webhook')
-  async handleWebhook(@Body() body: any, @Res() res: Response, @Headers() headers: any) {
+  async handleWebhook(
+    @Body() body: unknown,
+    @Res() res: Response,
+    @Headers() headers: Record<string, string | string[] | undefined>,
+  ) {
     // Declaradas afuera del try para que el catch (que cubre TODO el método, no solo el
     // procesamiento posterior a la firma) pueda usarlas en el log y en el release del
     // claim de deduplicación sin importar en qué punto haya fallado. `current` lo va
@@ -148,6 +160,23 @@ export class WhatsappConfigController {
         provider = WEBHOOK_PROVIDER_YCLOUD;
       } else {
         provider = WEBHOOK_PROVIDER_META_WHATSAPP;
+      }
+
+      // Estado y categoría de plantillas de Meta: llegan por la WABA, sin número, así que no pasan
+      // por el consumer de mensajes (que valida la firma con el app secret del número). Si el lote
+      // trae además mensajes, estos siguen por el camino de siempre.
+      const metaBody = body as MetaWebhookPayload;
+      if (provider === WEBHOOK_PROVIDER_META_WHATSAPP && hasMetaTemplateChanges(metaBody)) {
+        const signature = headers['x-hub-signature-256'];
+        const rawTemplateBody = (res.req as unknown as { rawBody?: Buffer }).rawBody;
+        const outcome = await this.templateStatusEvents.processMetaWebhook(
+          rawTemplateBody,
+          Array.isArray(signature) ? signature[0] : signature,
+          metaBody,
+        );
+        if (outcome.status !== HttpStatus.OK || !hasMetaNonTemplateChanges(metaBody)) {
+          return res.status(outcome.status).send(outcome.body);
+        }
       }
       const webhookConsumer = await this.payloadConsumerResolver.forProvider(provider, body);
 
@@ -208,10 +237,21 @@ export class WhatsappConfigController {
       // por payload, así que el lote se parte; YCloud siempre manda uno. Un webhook sin
       // mensajes (un acuse, otro `object`) sigue por el camino de un solo payload y lo
       // descarta la clasificación NotAllowed.
-      const parts = provider === WEBHOOK_PROVIDER_META_WHATSAPP ? splitMetaWebhook(body) : [];
+      // El body es JSON sin validar del proveedor: su forma la conoce el consumer.
+      const parts =
+        provider === WEBHOOK_PROVIDER_META_WHATSAPP
+          ? splitMetaWebhook(body as MetaWebhookPayload)
+          : [];
       const results: Record<string, unknown>[] = [];
       if (parts.length === 0) {
-        results.push(await this.enqueueMessage(provider, webhookConsumer, body, current));
+        results.push(
+          await this.enqueueMessage(
+            provider,
+            webhookConsumer,
+            body as WhatsAppBufferedEvent,
+            current,
+          ),
+        );
       } else {
         for (const part of parts) {
           const consumer = await this.payloadConsumerResolver.forProvider(provider, part);
@@ -806,13 +846,30 @@ export class WhatsappConfigController {
       return this.configNotFound(res);
     }
 
-    await this.whatsappConfigService.sendTemplateMessage(
-      config.phoneNumber,
-      body.to,
-      template.name,
-      template.language,
-      body.variables,
-    );
+    try {
+      await this.whatsappConfigService.sendTemplateMessage(
+        config.phoneNumber,
+        body.to,
+        template,
+        // Solo las llaves conocidas: `variables` no se valida por dentro, y una `headerImage` metida
+        // ahí se saltaría la revisión de `headerImageUrl`.
+        {
+          body: body.variables?.body,
+          header: body.variables?.header,
+          buttons: body.variables?.buttons,
+          ...(body.headerImageUrl && { headerImage: { link: body.headerImageUrl } }),
+        },
+      );
+    } catch (error) {
+      if (error instanceof TemplateNotSendableError) {
+        const rejected = new ApiResponseBuilder<boolean>()
+          .setStatusCode(HttpStatus.BAD_REQUEST)
+          .setData(false)
+          .setMessage(error.message);
+        return res.status(HttpStatus.BAD_REQUEST).json(rejected.build());
+      }
+      throw error;
+    }
 
     const apiResponse = new ApiResponseBuilder<boolean>();
     apiResponse.setStatusCode(HttpStatus.OK).setData(true).setMessage('Template message sent');

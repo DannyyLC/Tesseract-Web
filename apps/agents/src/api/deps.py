@@ -42,10 +42,6 @@ class AgentExecutionResponse(BaseModel):
 
 
 def validate_request(request: AgentExecutionRequest) -> AgentExecutionRequest:
-    graph_type = request.graph_config.get("type")
-    if not graph_type:
-        raise ValueError("graph_config must include 'type'")
-
     if not request.agents_config:
         raise ValueError("agents_config is required")
 
@@ -54,8 +50,7 @@ def validate_request(request: AgentExecutionRequest) -> AgentExecutionRequest:
 
     logger.info(
         f"Request validated: tenant={request.tenant_id}, "
-        f"workflow={request.workflow_id}, conversation={request.conversation_id}, "
-        f"graph_type={graph_type}"
+        f"workflow={request.workflow_id}, conversation={request.conversation_id}"
     )
     return request
 

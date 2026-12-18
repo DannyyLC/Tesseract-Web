@@ -1,6 +1,6 @@
 import { unwrapData } from '@/lib/api/unwrap-data';
 import ApiRequestManager from '../../../api-request-manager';
-import { ApiResponse } from '@tesseract/types';
+import { ApiResponse, type LlmProvider } from '@tesseract/types';
 
 export type ModelTier = 'BASIC' | 'STANDARD' | 'PREMIUM';
 
@@ -25,8 +25,14 @@ export interface LlmModel {
   llmCategory: LlmCategoryRef | null;
   inputPricePer1m: string;
   outputPricePer1m: string;
+  /** Con false, los dos precios de caché vienen en null. */
+  supportsPromptCache: boolean;
+  cacheReadPricePer1m: string | null;
+  cacheWritePricePer1m: string | null;
   contextWindow: number;
   recommendedMaxTokens: number;
+  /** Tope de salida por llamada; default cuando el agente no define `max_tokens`. */
+  maxOutputTokens: number;
   /** Si acepta `temperature` (los modelos de razonamiento rechazan valores ≠ default). */
   supportsTemperature: boolean;
   /** `model_params` aceptados: `{ param: [valores] }`, lista vacía = cualquier valor. */
@@ -55,23 +61,35 @@ export interface LlmModelsQuery {
 }
 
 export interface CreateLlmModelInput {
-  provider: string;
+  provider: LlmProvider;
   modelName: string;
   tier: ModelTier;
   llmCategoryId?: string;
   inputPricePer1m: number;
   outputPricePer1m: number;
+  supportsPromptCache?: boolean;
+  cacheReadPricePer1m?: number | null;
+  cacheWritePricePer1m?: number | null;
   contextWindow: number;
   recommendedMaxTokens: number;
+  maxOutputTokens: number;
   supportsTemperature?: boolean;
   allowedParams?: Record<string, string[]>;
   currency?: string;
   notes?: string;
 }
 
-// Actualización de metadatos (no versiona el precio).
+// Actualización de metadatos (no versiona el precio). La caché es parte del precio: va
+// por `supersedePricing`.
 export type UpdateLlmModelInput = Partial<
-  Omit<CreateLlmModelInput, 'inputPricePer1m' | 'outputPricePer1m'>
+  Omit<
+    CreateLlmModelInput,
+    | 'inputPricePer1m'
+    | 'outputPricePer1m'
+    | 'supportsPromptCache'
+    | 'cacheReadPricePer1m'
+    | 'cacheWritePricePer1m'
+  >
 > & {
   isActive?: boolean;
 };
@@ -79,6 +97,10 @@ export type UpdateLlmModelInput = Partial<
 export interface SupersedePricingInput {
   inputPricePer1m: number;
   outputPricePer1m: number;
+  /** Se manda completa en cada cambio de precio: no se hereda de la versión anterior. */
+  supportsPromptCache: boolean;
+  cacheReadPricePer1m: number | null;
+  cacheWritePricePer1m: number | null;
   notes?: string;
 }
 

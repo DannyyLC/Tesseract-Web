@@ -42,6 +42,7 @@ describe('DatasetsService', () => {
   };
 
   const mockPrismaService: any = {
+    $queryRaw: jest.fn(),
     dataset: { findFirst: jest.fn(), update: jest.fn() },
     datasetRecord: {
       count: jest.fn(),
@@ -364,7 +365,11 @@ describe('DatasetsService', () => {
 
       // "precio base" con espacio no es `precio_base`: se ignora, y el cliente tiene que enterarse
       // o se queda con una importación "exitosa" que dejó la columna vacía.
-      const result = await service.commitImport(ORG_ID, DATASET_ID, 'precio base,porcentaje\n100,10');
+      const result = await service.commitImport(
+        ORG_ID,
+        DATASET_ID,
+        'precio base,porcentaje\n100,10',
+      );
 
       expect(result.imported).toBe(1);
       expect(result.ignoredColumns).toEqual(['precio base']);
@@ -438,6 +443,134 @@ describe('DatasetsService', () => {
       });
     });
 
+    describe('descripción de la imagen', () => {
+      const givenRow = (data: Record<string, unknown>) => {
+        mockPrismaService.datasetRecord.findFirst.mockResolvedValue({ id: 'r1', data });
+        mockPrismaService.datasetRecord.update.mockImplementation(({ data: saved }: any) =>
+          Promise.resolve({ id: 'r1', ...saved, createdAt: new Date(), updatedAt: new Date() }),
+        );
+      };
+      const written = () => mockPrismaService.datasetRecord.update.mock.calls[0][0].data.data;
+
+      it('no guarda una imagen sin descripción, ni llega a procesar el archivo', async () => {
+        for (const description of [undefined, '', '   ', 'x'.repeat(301)]) {
+          await expect(
+            service.setRecordImage(ORG_ID, DATASET_ID, 'r1', 'foto', Buffer.from('x'), description),
+          ).rejects.toThrow(/descripción/);
+        }
+        expect(mockImagesService.process).not.toHaveBeenCalled();
+      });
+
+      it('guarda la imagen y su descripción en la misma sentencia', async () => {
+        givenRow({ nombre: 'Hilux' });
+        mockImagesService.process.mockResolvedValue(Buffer.from('jpeg'));
+        mockImagesService.store.mockResolvedValue(IMAGE_ID);
+        mockPrismaService.$queryRaw.mockResolvedValue([
+          { id: 'r1', data: {}, createdAt: new Date(), updatedAt: new Date() },
+        ]);
+
+        await service.setRecordImage(
+          ORG_ID,
+          DATASET_ID,
+          'r1',
+          'foto',
+          Buffer.from('x'),
+          '  Pickup blanca  ',
+        );
+
+        expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(1);
+        expect(mockPrismaService.$queryRaw.mock.calls[0][0].values).toEqual(
+          expect.arrayContaining(['foto', IMAGE_ID, '_desc_foto', 'Pickup blanca']),
+        );
+      });
+
+      it('se corrige al editar la fila, sin volver a subir la foto', async () => {
+        givenRow({ nombre: 'Hilux', foto: IMAGE_ID, _desc_foto: 'Pickup' });
+
+        await service.updateRecord(ORG_ID, DATASET_ID, 'r1', {
+          nombre: 'Hilux',
+          _desc_foto: ' Pickup blanca ',
+        });
+
+        expect(written()).toEqual({
+          nombre: 'Hilux',
+          foto: IMAGE_ID,
+          _desc_foto: 'Pickup blanca',
+        });
+      });
+
+      it('se conserva si la edición no la menciona', async () => {
+        givenRow({ nombre: 'Hilux', foto: IMAGE_ID, _desc_foto: 'Pickup' });
+
+        await service.updateRecord(ORG_ID, DATASET_ID, 'r1', { nombre: 'Hilux 2025' });
+
+        expect(written()).toEqual({ nombre: 'Hilux 2025', foto: IMAGE_ID, _desc_foto: 'Pickup' });
+      });
+
+      it('no se puede borrar mientras la imagen siga ahí, ni describir una celda vacía', async () => {
+        givenRow({ nombre: 'Hilux', foto: IMAGE_ID, _desc_foto: 'Pickup' });
+        await expect(
+          service.updateRecord(ORG_ID, DATASET_ID, 'r1', { nombre: 'Hilux', _desc_foto: '' }),
+        ).rejects.toThrow(/Escribe la descripción/);
+
+        givenRow({ nombre: 'Hilux', foto: null });
+        await expect(
+          service.updateRecord(ORG_ID, DATASET_ID, 'r1', { nombre: 'Hilux', _desc_foto: 'Algo' }),
+        ).rejects.toThrow(/no tiene una imagen/);
+        expect(mockPrismaService.datasetRecord.update).not.toHaveBeenCalled();
+      });
+
+      it('una imagen vieja sin descripción no impide editar el resto de la fila', async () => {
+        givenRow({ nombre: 'Hilux', foto: IMAGE_ID });
+
+        await service.updateRecord(ORG_ID, DATASET_ID, 'r1', {
+          nombre: 'Hilux 2025',
+          _desc_foto: '',
+        });
+
+        expect(written()).toEqual({ nombre: 'Hilux 2025', foto: IMAGE_ID });
+      });
+
+      it('el detalle cuenta las imágenes a las que les falta', async () => {
+        mockPrismaService.$queryRaw.mockResolvedValue([{ count: BigInt(2) }]);
+        await expect(service.getById(ORG_ID, DATASET_ID)).resolves.toMatchObject({
+          imagesWithoutDescription: 2,
+        });
+      });
+    });
+
+    it('la exportación lleva la descripción junto a la imagen y vuelve a importarse igual', async () => {
+      mockPrismaService.datasetRecord.findMany.mockResolvedValueOnce([
+        { id: 'r1', data: { nombre: 'Hilux', foto: IMAGE_ID, _desc_foto: 'Pickup, blanca' } },
+        { id: 'r2', data: { nombre: 'Ranger', foto: null } },
+      ]);
+      const { chunks } = await service.exportCsv(ORG_ID, DATASET_ID);
+      let csv = '';
+      for await (const chunk of chunks) csv += chunk;
+
+      expect(csv).toBe(
+        '\uFEFFNombre,Foto,Foto (descripción)\r\n' +
+          `Hilux,${IMAGE_ID}.jpg,"Pickup, blanca"\r\n` +
+          'Ranger,,\r\n',
+      );
+
+      mockImagesService.readImport.mockResolvedValue([`${IMAGE_ID}.jpg`]);
+      mockImagesService.stagedIndexes.mockResolvedValue(new Set([0]));
+      mockImagesService.promote.mockResolvedValue(IMAGE_ID);
+
+      const result = await service.commitImport(ORG_ID, DATASET_ID, csv, IMPORT_ID);
+
+      expect(result).toMatchObject({ imported: 2, failed: 0, ignoredColumns: [] });
+      expect(
+        mockPrismaService.datasetRecord.createMany.mock.calls[0][0].data.map(
+          (row: any) => row.data,
+        ),
+      ).toEqual([
+        { nombre: 'Hilux', foto: IMAGE_ID, _desc_foto: 'Pickup, blanca' },
+        { nombre: 'Ranger' },
+      ]);
+    });
+
     it('vaciar el catálogo borra también sus imágenes', async () => {
       mockPrismaService.datasetRecord.deleteMany.mockResolvedValue({ count: 3 });
 
@@ -457,7 +590,11 @@ describe('DatasetsService', () => {
 
     describe('importación', () => {
       const csv =
-        'Nombre,Foto\nHilux,hilux.jpg\nRanger,imagenes/RANGER.JPG\nTacoma,falta.jpg\nSierra,\n';
+        'Nombre,Foto,Foto (descripción)\n' +
+        'Hilux,hilux.jpg,Pickup blanca de frente\n' +
+        'Ranger,imagenes/RANGER.JPG,"Pickup roja, doble cabina"\n' +
+        'Tacoma,falta.jpg,Pickup negra\n' +
+        'Sierra,,\n';
 
       it('revisa antes de subir: qué archivos pedir y qué celdas no se van a poder llenar', async () => {
         mockImagesService.createImport.mockResolvedValue(IMPORT_ID);
@@ -486,13 +623,71 @@ describe('DatasetsService', () => {
         const result = await service.prepareImport(
           ORG_ID,
           DATASET_ID,
-          'Nombre,Foto\nHilux,a.jpg\n',
+          'Nombre,Foto,Foto (descripción)\nHilux,a.jpg,Pickup blanca\n',
           [{ name: 'a.jpg', size: 11 * 1024 * 1024 }],
         );
 
         expect(result.imagesToUpload).toEqual([]);
         expect(result.importId).toBeNull();
         expect(result.imageIssues[0].message).toMatch(/10 MB/);
+      });
+
+      it('una imagen sin descripción no se acepta y se dice antes de subir nada', async () => {
+        const result = await service.prepareImport(
+          ORG_ID,
+          DATASET_ID,
+          'Nombre,Foto,Foto (descripción)\n' +
+            'Hilux,a.jpg,\n' +
+            `Ranger,b.jpg,${'x'.repeat(301)}\n` +
+            'Tacoma,c.jpg,\n',
+          [
+            { name: 'a.jpg', size: 10 },
+            { name: 'b.jpg', size: 10 },
+          ],
+        );
+
+        // Las filas sí entran: lo que se rechaza es la imagen.
+        expect(result.validRows).toBe(3);
+        expect(result.imagesToUpload).toEqual([]);
+        expect(result.importId).toBeNull();
+        expect(result.imageIssues).toEqual([
+          {
+            row: 2,
+            column: 'Foto',
+            name: 'a.jpg',
+            message: 'Agrega una descripción para importar esta imagen',
+          },
+          {
+            row: 3,
+            column: 'Foto',
+            name: 'b.jpg',
+            message: 'La descripción tiene 301 caracteres y el máximo es 300',
+          },
+          {
+            row: 4,
+            column: 'Foto',
+            name: 'c.jpg',
+            message: 'No viene en el paquete. Agrega una descripción para importar esta imagen',
+          },
+        ]);
+      });
+
+      it('al confirmar vuelve a rechazar la imagen sin descripción aunque ya se haya subido', async () => {
+        mockImagesService.readImport.mockResolvedValue(['hilux.jpg']);
+        mockImagesService.stagedIndexes.mockResolvedValue(new Set([0]));
+
+        const result = await service.commitImport(
+          ORG_ID,
+          DATASET_ID,
+          'Nombre,Foto\nHilux,hilux.jpg\n',
+          IMPORT_ID,
+        );
+
+        expect(mockImagesService.promote).not.toHaveBeenCalled();
+        expect(mockPrismaService.datasetRecord.createMany.mock.calls[0][0].data[0].data).toEqual({
+          nombre: 'Hilux',
+        });
+        expect(result.images?.issues[0].message).toMatch(/Agrega una descripción/);
       });
 
       it('revisa el límite de filas antes de que se suba una sola imagen', async () => {
@@ -548,7 +743,11 @@ describe('DatasetsService', () => {
 
         const rows = mockPrismaService.datasetRecord.createMany.mock.calls[0][0].data;
         expect(rows).toHaveLength(4);
-        expect(rows[0].data).toEqual({ nombre: 'Hilux', foto: IMAGE_ID });
+        expect(rows[0].data).toEqual({
+          nombre: 'Hilux',
+          foto: IMAGE_ID,
+          _desc_foto: 'Pickup blanca de frente',
+        });
         expect(rows[1].data).toEqual({ nombre: 'Ranger' });
         // La imagen cuelga de la fila que se va a crear: el id se generó antes de copiar.
         expect(mockImagesService.promote).toHaveBeenCalledWith(

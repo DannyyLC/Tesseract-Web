@@ -20,7 +20,7 @@ import { Readable } from 'stream';
 import { Logger } from 'winston';
 import { CloudStorageService } from '@/platform/cloud/storage/cloud-storage.service';
 import { PrismaService } from '@/platform/database/prisma.service';
-import { liveFields } from './dataset-schema.validator';
+import { fieldsOfType, liveFields } from './dataset-schema.validator';
 
 /**
  * Las imágenes de las columnas `image` de los catálogos.
@@ -253,11 +253,12 @@ export class DatasetImagesService {
   async signedUrl(
     image: Pick<MessageImage, 'recordId' | 'imageId'> & { datasetId: string },
     organizationId: string,
+    ttlSeconds = SIGNED_URL_TTL_SECONDS,
   ): Promise<string> {
     return this.storage.getSignedUrl(
       this.bucket,
       this.objectPath(organizationId, image.datasetId, image.recordId, image.imageId),
-      SIGNED_URL_TTL_SECONDS,
+      ttlSeconds,
     );
   }
 
@@ -541,6 +542,77 @@ export class DatasetImagesService {
     }
 
     return images;
+  }
+
+  /** `true` si el workflow tiene conectado algún catálogo con columnas de imagen. */
+  async hasCatalogImages(organizationId: string, workflowId: string): Promise<boolean> {
+    const datasets = await this.prismaService.dataset.findMany({
+      where: { organizationId, deletedAt: null, workflows: { some: { id: workflowId } } },
+      select: { fields: true },
+    });
+    return datasets.some(
+      (dataset) => fieldsOfType(dataset.fields as unknown as DatasetField[], 'image').length > 0,
+    );
+  }
+
+  /**
+   * La imagen que el agente eligió para una plantilla o un evento, indicando solo fila y columna.
+   *
+   * El catálogo se deduce de la fila (su id es único). Se exige lo mismo que en `resolveOutbound`:
+   * catálogo de esta organización y conectado a este workflow, columna de imagen y celda con una.
+   * La diferencia es que aquí el agente todavía puede corregir, así que cada falla le dice qué está
+   * mal. Una fila de otra organización responde igual que una que no existe.
+   */
+  async resolveReference(
+    organizationId: string,
+    workflowId: string,
+    reference: { recordId: string; field: string },
+  ): Promise<MessageImage> {
+    const { recordId, field: fieldKey } = reference;
+    const record = isImageId(recordId)
+      ? await this.prismaService.datasetRecord.findFirst({
+          where: {
+            id: recordId,
+            dataset: { organizationId, deletedAt: null, workflows: { some: { id: workflowId } } },
+          },
+          select: { id: true, datasetId: true, data: true, dataset: { select: { fields: true } } },
+        })
+      : null;
+
+    if (!record) {
+      throw new NotFoundException(
+        'No existe esa fila en los catálogos de este agente. Usa el id tal como viene en los ' +
+          'resultados de la búsqueda.',
+      );
+    }
+
+    const fields = liveFields(record.dataset.fields as unknown as DatasetField[]);
+    const imageFields = fieldsOfType(fields, 'image');
+    const field = imageFields.find((candidate) => candidate.key === fieldKey);
+
+    if (!field) {
+      throw new BadRequestException(
+        imageFields.length > 0
+          ? `"${fieldKey}" no es una columna de imagen. Columnas de imagen: ${imageFields
+              .map((candidate) => candidate.key)
+              .join(', ')}`
+          : 'El catálogo de esa fila no tiene columnas de imagen',
+      );
+    }
+
+    const data = (record.data ?? {}) as Record<string, unknown>;
+    const imageId = data[field.key];
+    if (!isImageId(imageId)) {
+      throw new NotFoundException(`Esa fila no tiene imagen en "${field.label}"`);
+    }
+
+    return {
+      datasetId: record.datasetId,
+      recordId: record.id,
+      fieldKey: field.key,
+      imageId,
+      caption: captionFor(fields, data, field),
+    };
   }
 }
 

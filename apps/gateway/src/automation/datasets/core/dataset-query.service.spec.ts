@@ -111,6 +111,14 @@ describe('DatasetQueryService — búsqueda de texto libre', () => {
     expect(where.values).toContain('%byd%');
   });
 
+  it('la búsqueda libre también lee la descripción de las imágenes, no su id', async () => {
+    await search([field({ key: 'foto', type: 'image' })], { query: 'blanca' });
+
+    const { values } = capturedWhere();
+    expect(values).toContain('_desc_foto');
+    expect(values).not.toContain('foto');
+  });
+
   it('dataset solo con números y fechas: no agrega condición de búsqueda libre', async () => {
     const sinTexto: DatasetField[] = [field({ key: 'precio', type: 'number' })];
 

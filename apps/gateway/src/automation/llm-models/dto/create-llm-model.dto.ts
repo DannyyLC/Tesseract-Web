@@ -1,6 +1,8 @@
 import {
   IsString,
   IsEnum,
+  IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsBoolean,
@@ -11,17 +13,22 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ModelTier } from '@tesseract/database';
+import { LLM_PROVIDERS, type LlmProvider } from '@tesseract/types';
 import { IsAllowedParams } from './allowed-params.validator';
 
+/**
+ * Las reglas que cruzan campos (precios de caché según el proveedor, tope de salida contra la
+ * ventana) no van en decoradores: se validan en el servicio sobre la fila ya combinada, con
+ * `llmModelCatalogProblems`, para que alta, edición y cambio de precio usen la misma regla.
+ */
 export class CreateLlmModelDto {
   @ApiProperty({
-    description: 'Provider del modelo',
+    description: 'Proveedor del modelo (debe tener conector en el motor)',
     example: 'openai',
-    enum: ['openai', 'anthropic', 'google', 'meta', 'cohere'],
+    enum: LLM_PROVIDERS,
   })
-  @IsString()
-  @MaxLength(50)
-  provider: string;
+  @IsIn(LLM_PROVIDERS)
+  provider: LlmProvider;
 
   @ApiProperty({
     description: 'Nombre del modelo',
@@ -63,6 +70,40 @@ export class CreateLlmModelDto {
   @Min(0)
   outputPricePer1m: number;
 
+  @ApiPropertyOptional({
+    description:
+      'Si el modelo tiene precio de caché de prompts. Con true, cacheReadPricePer1m es ' +
+      'obligatorio (y cacheWritePricePer1m si el proveedor siempre cobra la escritura); con ' +
+      'false, ambos van vacíos.',
+    example: false,
+    default: false,
+  })
+  @IsBoolean()
+  @IsOptional()
+  supportsPromptCache?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Precio por 1M tokens leídos de caché en USD',
+    example: 0.01,
+    nullable: true,
+  })
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  cacheReadPricePer1m?: number | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Precio por 1M tokens escritos en caché en USD. Obligatorio en Anthropic (TTL de 5 ' +
+      'minutos); en OpenAI depende del modelo (gpt-5.6 en adelante la cobra). Vacío = no se cobra.',
+    example: 0.125,
+    nullable: true,
+  })
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  cacheWritePricePer1m?: number | null;
+
   @ApiProperty({
     description: 'Ventana de contexto máxima en tokens',
     example: 128000,
@@ -78,6 +119,16 @@ export class CreateLlmModelDto {
   @IsNumber()
   @Min(1)
   recommendedMaxTokens: number;
+
+  @ApiProperty({
+    description:
+      'Tope de salida por llamada que acepta el proveedor. Default cuando el agente no define ' +
+      'max_tokens. Si no se conoce, usar contextWindow. No puede superar contextWindow.',
+    example: 128000,
+  })
+  @IsInt()
+  @Min(1)
+  maxOutputTokens: number;
 
   @ApiPropertyOptional({
     description:

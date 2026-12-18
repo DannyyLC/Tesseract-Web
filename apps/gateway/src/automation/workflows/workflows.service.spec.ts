@@ -1,8 +1,10 @@
 import { PassThrough } from 'stream';
+import { DEFAULT_CONTENT_BLOCKED_MESSAGE } from './content-policy';
 import { Test, TestingModule } from '@nestjs/testing';
 import { WorkflowsService } from './workflows.service';
 import { WorkflowConfigValidator } from './workflow-config.validator';
 import { DatasetImagesService } from '../datasets/core/dataset-images.service';
+import { TemplateImageTokenService } from '@/messaging/channels/whatsapp-config/templates/template-image-token.service';
 import { DatasetTokenService } from '../datasets/core/dataset-token.service';
 import { InterventionTokenService } from '@/messaging/conversations/core/intervention-token.service';
 import { EndUsersService } from '@/identity/end-users/end-users.service';
@@ -27,7 +29,7 @@ import {
   WorkflowPausedException,
 } from '@/platform/common/exceptions';
 import { WorkflowCategory } from '@tesseract/types';
-import { TriggerType } from '@tesseract/database';
+import { ExecutionStatus, TriggerType } from '@tesseract/database';
 
 describe('WorkflowsService', () => {
   let service: WorkflowsService;
@@ -87,6 +89,9 @@ describe('WorkflowsService', () => {
     // Devuelve un array (CostCalculation[]) como el servicio real; antes
     // devolvia un numero y el codigo logueaba "calculations is not iterable".
     calculateCostBatch: jest.fn().mockResolvedValue([]),
+    getConnectorInfo: jest
+      .fn()
+      .mockResolvedValue(new Map([['gpt-4o', { provider: 'openai', maxOutputTokens: 16384 }]])),
   };
   const mockConversationsService = {
     findOrCreateConversation: jest.fn(),
@@ -115,7 +120,13 @@ describe('WorkflowsService', () => {
     get: jest.fn((_key: string, defaultValue?: string) => defaultValue),
   };
 
-  const mockDatasetImagesService = { resolveOutbound: jest.fn().mockResolvedValue([]) };
+  const mockDatasetImagesService = {
+    resolveOutbound: jest.fn().mockResolvedValue([]),
+    hasCatalogImages: jest.fn().mockResolvedValue(true),
+  };
+  const mockTemplateImageTokenService = {
+    sign: jest.fn().mockResolvedValue('template-image-token'),
+  };
   const mockDatasetTokenService = {
     sign: jest.fn().mockResolvedValue('dataset-token'),
   };
@@ -153,12 +164,13 @@ describe('WorkflowsService', () => {
         { provide: ConfigService, useValue: mockConfigService },
         { provide: DatasetTokenService, useValue: mockDatasetTokenService },
         { provide: DatasetImagesService, useValue: mockDatasetImagesService },
+        { provide: TemplateImageTokenService, useValue: mockTemplateImageTokenService },
         { provide: InterventionTokenService, useValue: mockInterventionTokenService },
         { provide: EndUsersService, useValue: mockEndUsersService },
         { provide: ScheduledEventsContextService, useValue: mockScheduledEventsContext },
         {
           provide: SecretFieldsCipher,
-          useValue: { decryptFields: jest.fn(async (data: unknown) => data) },
+          useValue: { decryptFields: jest.fn((data: unknown) => Promise.resolve(data)) },
         },
         // El validador real, no un mock: los tests de config de abajo existen para
         // ejercer esa lógica, y mockearla los dejaría sin verificar nada.
@@ -185,8 +197,13 @@ describe('WorkflowsService', () => {
       category: WorkflowCategory.STANDARD,
       maxHistoryTokens: 1000,
       config: {
-        type: 'agent',
-        graph: { type: 'react' },
+        graph: {
+          nodes: [{ id: 'agente', type: 'agent', agent: 'agent1' }],
+          edges: [
+            { from: 'START', to: 'agente' },
+            { from: 'agente', to: 'END' },
+          ],
+        },
         agents: { agent1: { model: 'gpt-4o' } },
         models: [{ name: 'gpt-4o' }],
       },
@@ -198,7 +215,7 @@ describe('WorkflowsService', () => {
       mockOrganizationsService.canAddWorkflow.mockResolvedValue(true);
       prisma.workflow.create = jest.fn().mockResolvedValue({ id: 'wf1', ...createDto });
 
-      const result = await service.create(orgId, createDto as any);
+      const result = await service.create(orgId, createDto);
 
       expect(organizationsService.canAddWorkflow).toHaveBeenCalledWith(orgId);
       expect(prisma.workflow.create).toHaveBeenCalledWith(
@@ -437,8 +454,7 @@ describe('WorkflowsService', () => {
         organization: { id: orgId, name: 'Org 1', plan: 'STANDARD' },
         tenantTools: [],
         config: {
-          type: 'agent',
-          graph: { type: 'react' },
+          graph: { nodes: [], edges: [] },
           agents: { agent1: { model: 'gpt-4o' } },
           models: [{ name: 'gpt-4o' }],
         },
@@ -557,7 +573,9 @@ describe('WorkflowsService', () => {
           );
 
           expect(assistantSave[2]).toBe(numbered);
-          expect(assistantSave[3]).toEqual({ interactive: expect.objectContaining({ kind: 'buttons' }) });
+          expect(assistantSave[3]).toEqual({
+            interactive: expect.objectContaining({ kind: 'buttons' }),
+          });
           expect(result.messages.at(-1).content).toBe(numbered);
           expect(result.interactive).toMatchObject({ kind: 'buttons', body: '¿Qué desea?' });
         });
@@ -707,6 +725,299 @@ describe('WorkflowsService', () => {
 
         expect(toolInstance.credentials.access_token).toBe('intervention-token');
         expect(toolInstance.config.api_base).toBeDefined();
+      });
+
+      it('manda el proveedor del catálogo en la config de cada agente, sin `tools`', async () => {
+        prisma.workflow.findFirst = jest.fn().mockResolvedValue({
+          ...wfMock,
+          timeout: 120,
+          tenantTools: [],
+          config: {
+            ...wfMock.config,
+            agents: { agent1: { model: 'gpt-4o', fallbacks: ['fuera-del-catalogo'], tools: [] } },
+          },
+        });
+        (mockCreditsService as any).canExecuteWorkflow = jest
+          .fn()
+          .mockResolvedValue({ allowed: true });
+        (mockExecutionsService as any).create = jest.fn().mockResolvedValue({ id: 'exec1' });
+        (mockExecutionsService as any).linkToConversation = jest.fn();
+        (mockExecutionsService as any).getByIdFull = jest
+          .fn()
+          .mockResolvedValue({ id: 'exec1', status: 'completed' });
+        (mockExecutionsService as any).updateStatus = jest.fn();
+        (mockExecutionsService as any).updateUsageStats = jest.fn();
+        (mockConversationsService as any).findOrCreateConversation = jest
+          .fn()
+          .mockResolvedValue({ id: 'conv1', isHumanInTheLoop: false });
+        (mockConversationsService as any).getMessageHistory = jest.fn().mockResolvedValue([]);
+        (mockConversationsService as any).addMessage = jest.fn();
+        (mockAgentsService as any).execute = jest.fn().mockResolvedValue({
+          messages: [{ role: 'assistant', content: 'ok' }],
+          metadata: { total_tokens: 15, usage_by_model: {} },
+        });
+
+        await service.execute(orgId, wfId, { message: 'Hola' });
+
+        const agent = (mockAgentsService as any).execute.mock.calls[0][0].agents_config.agent1;
+        expect(agent).toEqual({
+          model: 'gpt-4o',
+          fallbacks: ['fuera-del-catalogo'],
+          provider: 'openai',
+          max_output_tokens: 16384,
+          fallback_models: [{ model: 'fuera-del-catalogo', provider: '', max_output_tokens: 0 }],
+        });
+      });
+
+      describe('bloqueo de contenido', () => {
+        const arrange = (agentResponse: Record<string, unknown>, config: object = {}) => {
+          prisma.workflow.findFirst = jest.fn().mockResolvedValue({
+            ...wfMock,
+            timeout: 120,
+            tenantTools: [],
+            config: { ...wfMock.config, agents: { agent1: { model: 'gpt-4o' } }, ...config },
+          });
+          (mockCreditsService as any).canExecuteWorkflow = jest
+            .fn()
+            .mockResolvedValue({ allowed: true });
+          (mockExecutionsService as any).create = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).linkToConversation = jest.fn();
+          (mockExecutionsService as any).getByIdFull = jest
+            .fn()
+            .mockResolvedValue({ id: 'exec1', status: 'completed' });
+          (mockExecutionsService as any).updateStatus = jest.fn();
+          (mockExecutionsService as any).updateUsageStats = jest.fn();
+          (mockConversationsService as any).findOrCreateConversation = jest
+            .fn()
+            .mockResolvedValue({ id: 'conv1', isHumanInTheLoop: false });
+          (mockConversationsService as any).getMessageHistory = jest.fn().mockResolvedValue([]);
+          (mockConversationsService as any).addMessage = jest.fn();
+          // Copia por llamada: el gateway completa la respuesta del motor en su lugar.
+          (mockAgentsService as any).execute = jest
+            .fn()
+            .mockImplementation(() => Promise.resolve(structuredClone(agentResponse)));
+        };
+
+        const blocked = {
+          messages: [],
+          metadata: {
+            total_tokens: 40,
+            usage_by_model: {},
+            content_blocked: { blocked: true, reason: 'refusal', agent: 'agent1' },
+          },
+        };
+
+        const savedAssistant = () =>
+          (mockConversationsService as any).addMessage.mock.calls.filter(
+            (call: unknown[]) => call[1] === 'ASSISTANT',
+          );
+
+        it('responde con el mensaje del workflow, lo guarda y marca la ejecución', async () => {
+          arrange(blocked, { contentPolicy: { blockedMessage: 'De eso no puedo hablar.' } });
+
+          await service.execute(orgId, wfId, { message: 'pregunta peligrosa' });
+
+          expect(savedAssistant()[0][2]).toBe('De eso no puedo hablar.');
+          // COMPLETED (no es un error), marcada y con la respuesta en el resultado.
+          expect((mockExecutionsService as any).updateStatus).toHaveBeenCalledWith(
+            'exec1',
+            ExecutionStatus.COMPLETED,
+            expect.objectContaining({
+              contentBlocked: true,
+              contentBlockReason: 'refusal',
+              result: expect.objectContaining({
+                messages: [{ role: 'assistant', content: 'De eso no puedo hablar.' }],
+              }),
+            }),
+          );
+        });
+
+        it('sin mensaje configurado usa el default', async () => {
+          arrange(blocked);
+
+          await service.execute(orgId, wfId, { message: 'pregunta peligrosa' });
+
+          expect(savedAssistant()[0][2]).toBe(DEFAULT_CONTENT_BLOCKED_MESSAGE);
+        });
+
+        it('si otro agente sí respondió, se conserva su respuesta', async () => {
+          arrange({
+            ...blocked,
+            messages: [{ role: 'assistant', content: 'Respuesta del sintetizador' }],
+          });
+
+          await service.execute(orgId, wfId, { message: 'hola' });
+
+          expect(savedAssistant()[0][2]).toBe('Respuesta del sintetizador');
+          expect((mockExecutionsService as any).updateStatus).toHaveBeenCalledWith(
+            'exec1',
+            ExecutionStatus.COMPLETED,
+            expect.objectContaining({ contentBlocked: true }),
+          );
+        });
+
+        it('sin bloqueo no marca nada', async () => {
+          arrange({
+            messages: [{ role: 'assistant', content: 'ok' }],
+            metadata: { total_tokens: 5 },
+          });
+
+          await service.execute(orgId, wfId, { message: 'hola' });
+
+          const [, , data] = (mockExecutionsService as any).updateStatus.mock.calls.at(-1);
+          expect(data).not.toHaveProperty('contentBlocked');
+        });
+      });
+
+      describe('plantillas de WhatsApp y catálogos con imágenes', () => {
+        const outboundTool = {
+          id: 'tt-wa',
+          toolCatalog: {
+            toolName: 'send_bulk_whatsapp',
+            functions: [{ functionName: 'send_bulk_whatsapp', isRequired: false }],
+          },
+          config: {},
+        };
+        const datasetTool = {
+          id: 'tt-ds',
+          toolCatalog: { toolName: 'dataset', functions: [] },
+          config: { dataset_id: 'ds-1' },
+        };
+        const template = (overrides: Record<string, unknown>) => ({
+          id: 'tpl',
+          name: 'aviso',
+          language: 'es_MX',
+          body: 'Hola {{1}}',
+          variables: { body: ['nombre'] },
+          parameterFormat: 'POSITIONAL',
+          headerFormat: null,
+          headerImageId: null,
+          ...overrides,
+        });
+        const conversation = { id: 'conv1', isHumanInTheLoop: false };
+
+        const arrange = (templates: Record<string, unknown>[]) => {
+          prisma.workflow.findFirst = jest.fn().mockResolvedValue({
+            ...wfMock,
+            organizationId: orgId,
+            timeout: 120,
+            tenantTools: [outboundTool, datasetTool],
+            config: {
+              ...wfMock.config,
+              agents: { agent1: { model: 'gpt-4o', tools: ['tt-wa', 'tt-ds'] } },
+            },
+          });
+          (mockCreditsService as any).canExecuteWorkflow = jest
+            .fn()
+            .mockResolvedValue({ allowed: true });
+          (mockCreditsService as any).deductCredits = jest.fn();
+          (mockExecutionsService as any).create = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).linkToConversation = jest.fn();
+          (mockExecutionsService as any).getByIdFull = jest.fn().mockResolvedValue({ id: 'exec1' });
+          (mockExecutionsService as any).updateStatus = jest.fn();
+          (mockConversationsService as any).findOrCreateConversation = jest
+            .fn()
+            .mockResolvedValue(conversation);
+          (mockConversationsService as any).getMessageHistory = jest.fn().mockResolvedValue([]);
+          (mockConversationsService as any).addMessage = jest.fn();
+          (mockConversationsService as any).update = jest.fn();
+          (prisma as any).conversation = {
+            ...((prisma as any).conversation ?? {}),
+            findFirst: jest.fn().mockResolvedValue(conversation),
+          };
+          (prisma as any).dataset = {
+            findFirst: jest.fn().mockResolvedValue({
+              id: 'ds-1',
+              name: 'Autos',
+              description: null,
+              fields: [{ key: 'foto', label: 'Foto', type: 'image' }],
+            }),
+          };
+          (prisma as any).whatsAppConfig = {
+            findMany: jest.fn().mockResolvedValue([{ id: 'wac-1', isDefaultForOutbound: false }]),
+            findFirst: jest.fn().mockResolvedValue({
+              id: 'wac-1',
+              provider: 'ycloud',
+              phoneNumber: '+5210000000000',
+              sessionData: {},
+              templates,
+            }),
+          };
+          (mockAgentsService as any).execute = jest.fn().mockResolvedValue({
+            messages: [{ role: 'assistant', content: 'ok' }],
+            metadata: { total_tokens: 5 },
+          });
+        };
+        const tools = () =>
+          (mockAgentsService as any).execute.mock.calls[0][0].agent_tool_instances.agent1;
+
+        it('la tool recibe el texto, los campos y si lleva imagen; nunca una URL', async () => {
+          arrange([
+            template({ id: 'tpl-texto' }),
+            template({ id: 'tpl-foto', name: 'promo', headerFormat: 'IMAGE', headerImageId: 'i' }),
+          ]);
+
+          await service.execute(orgId, wfId, { message: 'Hola' });
+
+          const { config, credentials } = tools()['tt-wa'];
+          expect(config.available_templates['tpl-texto']).toEqual({
+            name: 'aviso',
+            language: 'es_MX',
+            body: 'Hola {{1}}',
+            variables: { body: ['nombre'] },
+            parameter_format: 'POSITIONAL',
+          });
+          expect(config.available_templates['tpl-foto']).toMatchObject({
+            name: 'promo',
+            header_format: 'IMAGE',
+          });
+          expect(JSON.stringify(config.available_templates)).not.toContain('http');
+          expect(config.catalog_images).toBe(true);
+          expect(credentials).toEqual({ access_token: 'template-image-token' });
+          expect(mockTemplateImageTokenService.sign).toHaveBeenCalledWith(
+            { organizationId: orgId, workflowId: wfId, whatsAppConfigId: 'wac-1' },
+            120,
+          );
+        });
+
+        it('sin plantillas con imagen no se firma ningún token', async () => {
+          mockTemplateImageTokenService.sign.mockClear();
+          arrange([template({ id: 'tpl-texto' })]);
+
+          await service.execute(orgId, wfId, { message: 'Hola' });
+
+          expect(mockTemplateImageTokenService.sign).not.toHaveBeenCalled();
+        });
+
+        it('si no se puede firmar, se omiten solo las plantillas con imagen', async () => {
+          mockTemplateImageTokenService.sign.mockRejectedValueOnce(new Error('sin secreto'));
+          arrange([
+            template({ id: 'tpl-texto' }),
+            template({ id: 'tpl-foto', headerFormat: 'IMAGE', headerImageId: 'i' }),
+          ]);
+
+          await service.execute(orgId, wfId, { message: 'Hola' });
+
+          expect(Object.keys(tools()['tt-wa'].config.available_templates)).toEqual(['tpl-texto']);
+        });
+
+        it('en un turno de evento el catálogo no ofrece mandar imágenes tras la respuesta', async () => {
+          arrange([]);
+          await service.execute(orgId, wfId, { message: 'Hola' });
+          expect(tools()['tt-ds'].config.can_send_images).toBe(true);
+
+          arrange([]);
+          await service.execute(
+            orgId,
+            wfId,
+            { message: '[EVENTO PROGRAMADO]' },
+            {
+              channel: 'WHATSAPP',
+              scheduledEventTurn: { conversationId: 'conv1', eventId: 'evt-1', mode: 'free' },
+            },
+          );
+          expect(tools()['tt-ds'].config.can_send_images).toBe(false);
+        });
       });
 
       describe('eventos programados', () => {
@@ -994,7 +1305,9 @@ describe('WorkflowsService', () => {
           });
           // Relectura de la bandera después de generar: ahí es donde se nota el echo.
           (prisma as any).conversation = {
-            findUnique: jest.fn().mockResolvedValue({ isHumanInTheLoop: intervenedAfterGenerating }),
+            findUnique: jest
+              .fn()
+              .mockResolvedValue({ isHumanInTheLoop: intervenedAfterGenerating }),
           };
         };
 
@@ -1005,7 +1318,13 @@ describe('WorkflowsService', () => {
 
           const addMessage = (mockConversationsService as any).addMessage;
           expect(addMessage).toHaveBeenCalledTimes(1);
-          expect(addMessage).toHaveBeenCalledWith('conv1', 'USER', 'Hola', undefined, expect.anything());
+          expect(addMessage).toHaveBeenCalledWith(
+            'conv1',
+            'USER',
+            'Hola',
+            undefined,
+            expect.anything(),
+          );
           expect((mockExecutionsService as any).updateStatus).toHaveBeenCalledWith(
             'exec1',
             'COMPLETED',
@@ -1241,8 +1560,7 @@ describe('WorkflowsService', () => {
         organization: { id: orgId, name: 'Org 1', plan: 'STANDARD' },
         tenantTools: [],
         config: {
-          type: 'agent',
-          graph: { type: 'react' },
+          graph: { nodes: [], edges: [] },
           agents: { agent1: { model: 'gpt-4o' } },
           models: [{ name: 'gpt-4o' }],
         },
@@ -1314,6 +1632,67 @@ describe('WorkflowsService', () => {
         expect(output).toContain('"errorCode":"EXECUTION_3002"');
         // El detalle interno se queda en la ejecución, no viaja al cliente.
         expect(output).not.toContain('agents_config');
+      });
+
+      describe('imágenes de catálogo en el stream', () => {
+        const resolved = [
+          { datasetId: 'ds-1', recordId: 'r1', fieldKey: 'foto', imageId: 'img-1', caption: 'Foto · Hilux' },
+        ];
+
+        /** Corre un turno de stream y devuelve lo que recibió el cliente y lo que se guardó. */
+        const runStream = async (outboundImagesJson: string) => {
+          (mockConversationsService as any).addMessage = jest.fn().mockResolvedValue({ id: 'msg-1' });
+          const raw = new PassThrough({ objectMode: true });
+          const client = (service as any).handleStreamFilteringAndMonitoring(
+            raw,
+            { id: 'exec1' },
+            { id: 'conv1' },
+            wfMock,
+            orgId,
+          ) as PassThrough;
+
+          let output = '';
+          client.on('data', (chunk: Buffer) => (output += chunk.toString()));
+          const ended = new Promise((resolve) => client.on('end', resolve));
+
+          raw.write({ type: 'token', content: 'Le comparto la foto.' });
+          raw.write({
+            type: 'metadata',
+            metadata: JSON.stringify({ outbound_images_json: outboundImagesJson }),
+          });
+          raw.end();
+          await ended;
+          // Deja correr el post-procesamiento en background (costos, guardado si no fue antes).
+          await new Promise((resolve) => setImmediate(resolve));
+
+          const saves = (mockConversationsService as any).addMessage.mock.calls.filter(
+            (call: unknown[]) => call[1] === 'ASSISTANT',
+          );
+          return { output, saves };
+        };
+
+        it('guarda el mensaje antes de cerrar y avisa al panel con su id real', async () => {
+          mockDatasetImagesService.resolveOutbound.mockResolvedValue(resolved);
+
+          const { output, saves } = await runStream(
+            JSON.stringify([{ dataset_id: 'ds-1', record_id: 'r1', field: 'foto' }]),
+          );
+
+          // Solo la descripción: lo demás (dataset, fila, imagen) no sale del gateway.
+          expect(output).toContain(
+            'event: images\ndata: {"conversationId":"conv1","messageId":"msg-1","images":[{"caption":"Foto · Hilux"}]}\n\n',
+          );
+          // Una sola vez: el post-procesamiento no lo vuelve a guardar.
+          expect(saves).toHaveLength(1);
+          expect(saves[0][3]).toEqual({ images: resolved });
+        });
+
+        it('sin imágenes no manda el evento', async () => {
+          const { output, saves } = await runStream('[]');
+
+          expect(output).not.toContain('event: images');
+          expect(saves).toHaveLength(1);
+        });
       });
     });
   });

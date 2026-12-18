@@ -21,7 +21,7 @@ const body = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const buffered = (message: Record<string, unknown>) => ({
-  messageId: String(message.message_id ?? 1),
+  messageId: String((message.message_id as number | undefined) ?? 1),
   sendTime: new Date().toISOString(),
   bufferedAt: Date.now(),
   event: { telegramConfigId: 'cfg-1', chatId: '555', updateId: '1', messageId: '1', timestamp: 0, message },
@@ -76,7 +76,7 @@ describe('TelegramWorkerController', () => {
 
   const run = async (b = body()) => {
     const res = response();
-    await controller.processWindow(b as any, res);
+    await controller.processWindow(b, res);
     return res;
   };
   const sentBody = (res: any) => res.send.mock.calls[0][0];

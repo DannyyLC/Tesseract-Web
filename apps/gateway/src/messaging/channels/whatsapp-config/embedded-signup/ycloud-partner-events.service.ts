@@ -17,6 +17,11 @@ import {
   YCloudWabaUpdateEvent,
 } from './ycloud-partner-events';
 import { WhatsappEmbeddedSignupService } from './whatsapp-embedded-signup.service';
+import {
+  isYCloudTemplateEvent,
+  YCloudTemplateEvent,
+} from '../templates/status-events/template-status-event';
+import { WhatsappTemplateStatusEventsService } from '../templates/status-events/whatsapp-template-status-events.service';
 
 /**
  * Cuánto se espera a que el navegador reporte la WABA antes de dar un PARTNER_ADDED por ajeno al
@@ -91,6 +96,7 @@ export class YCloudPartnerEventsService {
     private readonly ycloudPartner: YCloudPartnerClient,
     private readonly webhookDedup: WebhookDedupService,
     private readonly auditService: AuditService,
+    private readonly templateStatusEvents: WhatsappTemplateStatusEventsService,
     @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
   ) {}
 
@@ -114,6 +120,11 @@ export class YCloudPartnerEventsService {
         reason: signature.reason,
       });
       return { status: HttpStatus.UNAUTHORIZED, body: { received: false } };
+    }
+
+    // Estado y categoría de plantillas: mismo endpoint, misma firma, misma deduplicación por `id`.
+    if (isYCloudTemplateEvent(body) && body.id) {
+      return this.processTemplateEvent(body);
     }
 
     if (!isBusinessAccountUpdatedEvent(body) || !body.id) {
@@ -159,6 +170,27 @@ export class YCloudPartnerEventsService {
         updateEvent: body.whatsappBusinessAccount?.updateEvent,
         error: error instanceof Error ? error.message : String(error),
         stack: error instanceof Error ? error.stack : undefined,
+      });
+      return { status: HttpStatus.INTERNAL_SERVER_ERROR, body: { received: false } };
+    }
+  }
+
+  /** Un evento de plantilla ya firmado: deduplica y lo aplica; si falla, YCloud reintenta. */
+  private async processTemplateEvent(body: YCloudTemplateEvent): Promise<PartnerWebhookOutcome> {
+    const isNew = await this.webhookDedup.claim(WEBHOOK_PROVIDER_YCLOUD_PARTNER, body.id, body.type);
+    if (!isNew) {
+      return { status: HttpStatus.OK, body: { received: true, duplicate: true } };
+    }
+    try {
+      const result = await this.templateStatusEvents.processYCloudEvent(body);
+      this.logger.info('Evento de plantilla de YCloud procesado', { eventId: body.id, ...result });
+      return { status: HttpStatus.OK, body: { received: true, action: 'template', result } };
+    } catch (error) {
+      await this.webhookDedup.release(WEBHOOK_PROVIDER_YCLOUD_PARTNER, body.id);
+      this.logger.error('No se pudo procesar el evento de plantilla de YCloud', {
+        eventId: body.id,
+        type: body.type,
+        error: error instanceof Error ? error.message : String(error),
       });
       return { status: HttpStatus.INTERNAL_SERVER_ERROR, body: { received: false } };
     }

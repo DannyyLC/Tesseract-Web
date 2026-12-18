@@ -1,5 +1,6 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import RootApi from '@/lib/api/endpoints/root-api';
+import type { WhatsAppTemplateDraft } from '@tesseract/types';
 import type {
   CreateTemplateAdminInput,
   CreateWhatsappConfigAdminInput,
@@ -67,8 +68,12 @@ export function useAdminWhatsappTemplates(organizationId: string, configId: stri
 
 export function useAdminWhatsappTemplateMutations(organizationId: string, configId: string) {
   const queryClient = useQueryClient();
+  // Los conteos por estado de la lista de números cambian con cualquier alta o revisión.
   const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: [KEY, 'templates', configId] });
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: [KEY, 'templates', configId] }),
+      queryClient.invalidateQueries({ queryKey: [KEY, 'list'] }),
+    ]);
 
   const createTemplate = useMutation({
     mutationFn: async (data: CreateTemplateAdminInput) =>
@@ -87,5 +92,48 @@ export function useAdminWhatsappTemplateMutations(organizationId: string, config
     onSuccess: invalidate,
   });
 
-  return { createTemplate, updateTemplate, deleteTemplate };
+  const importTemplates = useMutation({
+    mutationFn: async () => api().importTemplates(organizationId, configId),
+    onSuccess: invalidate,
+  });
+
+  const createRemoteTemplate = useMutation({
+    mutationFn: async (draft: WhatsAppTemplateDraft) =>
+      api().createRemoteTemplate(organizationId, configId, draft),
+    onSuccess: invalidate,
+  });
+
+  const editRemoteTemplate = useMutation({
+    mutationFn: async ({ id, draft }: { id: string; draft: WhatsAppTemplateDraft }) =>
+      api().editRemoteTemplate(organizationId, id, draft),
+    onSuccess: invalidate,
+  });
+
+  const refreshStatuses = useMutation({
+    mutationFn: async () => api().refreshTemplateStatuses(organizationId, configId),
+    onSuccess: invalidate,
+  });
+
+  /** Solo sube: devuelve el id, que va en el borrador o en `setHeaderImage`. */
+  const uploadHeaderImage = useMutation({
+    mutationFn: async (file: Blob) => api().uploadTemplateHeaderImage(organizationId, configId, file),
+  });
+
+  const setHeaderImage = useMutation({
+    mutationFn: async ({ id, imageId }: { id: string; imageId: string }) =>
+      api().setTemplateHeaderImage(organizationId, id, imageId),
+    onSuccess: invalidate,
+  });
+
+  return {
+    createTemplate,
+    updateTemplate,
+    deleteTemplate,
+    importTemplates,
+    createRemoteTemplate,
+    editRemoteTemplate,
+    refreshStatuses,
+    uploadHeaderImage,
+    setHeaderImage,
+  };
 }

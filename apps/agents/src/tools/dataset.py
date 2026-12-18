@@ -27,7 +27,8 @@ CONFIG (inyectada por el Gateway al construir el payload):
         "dataset_name": "Vehículos blindados",
         "dataset_description": "Unidades disponibles con su nivel de protección",
         "fields": [{"key": "marca", "label": "Marca", "type": "select", "options": [...]}, ...],
-        "api_base": "https://gateway..."
+        "api_base": "https://gateway...",
+        "can_send_images": true   # false en turnos de evento: ahí la imagen va en responder_evento
     }
 
 CREDENTIALS (token con alcance, firmado por el Gateway; el modelo nunca lo ve):
@@ -36,12 +37,12 @@ CREDENTIALS (token con alcance, firmado por el Gateway; el modelo nunca lo ve):
 Las FILAS no viajan en el payload: el schema son 30 columnas como mucho y cabe, pero las filas
 llegan a decenas de miles. Se consultan aquí, en tiempo de llamada, contra el Gateway.
 
-IMÁGENES: las columnas `image` no se filtran ni se buscan; en los resultados solo dicen si la fila
-tiene imagen. Si el catálogo tiene alguna, se ofrece `send_dataset_image(id, columna)`: confirma
-con el Gateway que la celda tiene imagen y devuelve una referencia (`image_ref`). La tool no envía
+IMÁGENES: el modelo nunca ve una imagen ni su URL. En los resultados, cada columna `image` trae la
+descripción que escribió el equipo, y con ella decide cuál enviar; la búsqueda libre también la lee.
+Si el catálogo tiene alguna, se ofrece `send_dataset_image(id, columna)`: confirma con el Gateway
+que la celda tiene imagen y devuelve una referencia (`image_ref`). La tool no envía
 nada. El servicer junta las referencias del turno (`extract_outbound_images_from_messages`) y el
-Gateway, al terminar, vuelve a validarlo todo y manda las imágenes después del texto. El modelo
-nunca ve una URL.
+Gateway, al terminar, vuelve a validarlo todo y manda las imágenes después del texto.
 """
 
 import json
@@ -65,8 +66,12 @@ MAX_IMAGES_PER_TURN = 5
 # (send_dataset_image_Datos_Vehiculos), así que el servicer la reconoce por prefijo.
 SEND_IMAGE_TOOL_NAME = "send_dataset_image"
 
-# Lo que ve el modelo en lugar del id de una imagen: le basta con saber que existe.
-IMAGE_AVAILABLE = "imagen disponible"
+# Llave con la que el Gateway guarda la descripción de la imagen de una columna, en la misma fila.
+# Debe coincidir con `datasetImageDescriptionKey` en @tesseract/types.
+IMAGE_DESCRIPTION_PREFIX = "_desc_"
+
+# Lo que ve el modelo de una imagen guardada antes de que la descripción fuera obligatoria.
+IMAGE_WITHOUT_DESCRIPTION = "imagen disponible (sin descripción)"
 
 # Se antepone a la descripción de la tool. No es un filtro —no hay forma de hacer filtrado
 # semántico— sino la única garantía barata que se puede dar: el contenido del catálogo lo controla
@@ -84,15 +89,18 @@ def _live_fields(config: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _present_row(row_id: str, data: dict[str, Any], image_keys: set[str]) -> dict[str, Any]:
     """
-    La fila como la ve el modelo. Las celdas de imagen guardan el id del archivo: se cambia por
-    un aviso de que hay imagen (o se omite si no hay), porque el id no le sirve de nada y gasta
+    La fila como la ve el modelo. Las celdas de imagen guardan el id del archivo: se cambia por la
+    descripción de la imagen (o se omite si no hay imagen), porque el id no le dice nada y gasta
     tokens. Para enviarla basta con el id de la fila y la columna.
     """
     presented: dict[str, Any] = {"id": row_id}
     for key, value in data.items():
+        if key.startswith(IMAGE_DESCRIPTION_PREFIX):
+            continue
         if key in image_keys:
             if value:
-                presented[key] = IMAGE_AVAILABLE
+                description = data.get(f"{IMAGE_DESCRIPTION_PREFIX}{key}")
+                presented[key] = description or IMAGE_WITHOUT_DESCRIPTION
         else:
             presented[key] = value
     return presented
@@ -149,11 +157,15 @@ def _build_search_model(name: str, fields: list[dict[str, Any]]) -> type[BaseMod
 
     text_labels = [
         f.get("label") or f["key"] for f in fields if f.get("type") in ("text", "select")
+    ] + [
+        f"{f.get('label') or f['key']} (descripción de la imagen)"
+        for f in fields
+        if f.get("type") == "image"
     ]
 
     if text_labels:
-        # Una sola caja de búsqueda para TODAS las columnas de texto (y las `select`, que el Gateway
-        # también barre). Un parámetro por columna obligaría al modelo a adivinar si la frase está
+        # Una sola caja de búsqueda para TODAS las columnas de texto (y las `select` y las
+        # descripciones de las imágenes, que el Gateway también barre). Un parámetro por columna obligaría al modelo a adivinar si la frase está
         # en el nombre o en la descripción.
         params["query"] = (
             Optional[str],
@@ -381,7 +393,7 @@ def load_dataset_tools(credentials: dict[str, Any], config: dict[str, Any]) -> l
 
     tools: list[BaseTool] = [search_tool, get_item_tool]
 
-    if image_fields and dataset_id:
+    if image_fields and dataset_id and config.get("can_send_images", True):
         tools.append(_build_send_image_tool(api_base, token, dataset_id, dataset_name, image_fields))
 
     if listable:
@@ -481,7 +493,8 @@ def _build_send_image_tool(
         description=(
             f"Envía al cliente la imagen de una fila del catálogo '{dataset_name}'. Úsala cuando "
             "el cliente pida ver un producto o cuando una foto ayude a lo que estás explicando. "
-            f"Primero busca la fila para tener su id. Máximo {MAX_IMAGES_PER_TURN} por respuesta. "
+            "Primero busca la fila: ahí viene su id y, en cada columna de imagen, la descripción de "
+            f"lo que muestra. Elige por esa descripción. Máximo {MAX_IMAGES_PER_TURN} por respuesta. "
             "La imagen llega después de tu texto: puedes anunciarla."
         ),
         args_schema=SendImageInput,

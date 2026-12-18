@@ -71,7 +71,8 @@ export class SecretFieldsCipher {
     const plaintext = await this.kmsService.decrypt(ciphertext, aad);
 
     if (this.cache.size >= CACHE_MAX_ENTRIES) {
-      this.cache.delete(this.cache.keys().next().value as string);
+      const oldest = this.cache.keys().next().value;
+      if (oldest !== undefined) this.cache.delete(oldest);
     }
     this.cache.set(key, { plaintext, expiresAt: Date.now() + CACHE_TTL_MS });
     return plaintext;

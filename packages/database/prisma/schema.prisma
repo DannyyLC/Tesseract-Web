@@ -950,13 +950,24 @@ model LlmModel {
   inputPricePer1m  Decimal @db.Decimal(19, 6) // Precio por 1,000,000 tokens de entrada
   outputPricePer1m Decimal @db.Decimal(19, 6) // Precio por 1,000,000 tokens de salida
 
+  // Caché de prompts. Con false, los dos precios van en NULL. Con true, el de lectura es
+  // obligatorio; el de escritura, obligatorio en Anthropic y opcional en OpenAI (lo cobra desde
+  // gpt-5.6) y Gemini: NULL = ese modelo no la cobra. Reglas: `llmModelCatalogProblems`
+  // (packages/types) y CHECK `llm_models_prompt_cache_prices` en la base.
+  supportsPromptCache  Boolean  @default(false)
+  cacheReadPricePer1m  Decimal? @db.Decimal(19, 6) // Precio por 1M tokens leídos de caché
+  cacheWritePricePer1m Decimal? @db.Decimal(19, 6) // Precio por 1M tokens escritos en caché (NULL = no se cobra)
+
   // Ventana de contexto
   contextWindow        Int // Tokens máximos del modelo (ej: 128000 para GPT-4o)
   recommendedMaxTokens Int // Tokens recomendados para conversaciones (ej: 100000)
+  // Tope de salida por llamada que acepta el proveedor. Es el default cuando el agente no
+  // define `max_tokens` (Anthropic lo exige en cada llamada). Nunca mayor que contextWindow.
+  maxOutputTokens      Int
 
   // Capacidades: qué parámetros acepta el modelo. El validador de workflows rechaza al
   // guardar un agente que no las respete, y el motor manda tal cual lo que ya pasó por
-  // aquí, sin depender de que LiteLLM conozca el modelo.
+  // aquí (al conector de su proveedor).
   // Los modelos de razonamiento (gpt-5+, claude 5.5) rechazan temperature != default.
   supportsTemperature Boolean @default(true)
   // { "<param>": ["valor", ...] }: lista vacía = cualquier valor. Ej:
@@ -1337,37 +1348,26 @@ model Workflow {
   name        String
   description String?
 
-  // Configuración del workflow - Estructura unificada para todos los tipos de grafos
+  // Configuración del workflow. Todo workflow es un pipeline; los configs anteriores traen
+  // "type": "agent" y "graph.type": "pipeline", que ya no se leen.
   config Json
-  // Estructura unificada:
+  // Estructura:
   // {
-  //   "type": "agent",
-  //   "graph": {
-  //     "type": "react",                 // "react", "supervisor", "router", "sequential", "parallel"
-  //     "config": {
-  //       // Configuración específica del tipo de grafo
-  //       // REACT: { "max_iterations": 10, "allow_interrupts": false }
-  //       // SUPERVISOR: { "routing_strategy": "llm_based", "max_iterations": 20 }
-  //       // ROUTER: { "routes": [...], "default_route": "agent_name" }
-  //       // SEQUENTIAL: { "steps": [{"agent": "a", "output_to": "data"}, ...] }
-  //     }
+  //   "graph": {                       // contrato en docs/reference/pipeline-graph-schema.md
+  //     "schema_version": 1,
+  //     "nodes": [{ "id": "agente", "type": "agent", "agent": "default", "max_iterations": 8 }],
+  //     "edges": [{ "from": "START", "to": "agente" }, { "from": "agente", "to": "END" }]
   //   },
   //   "mediaProcessing": {
   //     "ocrPrompt": "Extrae el total y la fecha de esta factura." // Opcional: Prompt para extracción de imágenes
   //   },
   //   "agents": {
-  //     // Para grafos simples (react): un agente "default"
+  //     // Cada nodo "agent" apunta a una de estas claves
   //     "default": {
   //       "model": "gpt-4o",
   //       "temperature": 0.7,
   //       "system_prompt": "Eres un asistente...",
   //       "tools": ["tenant-tool-uuid-1", "tenant-tool-uuid-2"]  // IDs de TenantTools
-  //     },
-  //     // Para grafos multi-agente (supervisor, router, sequential): múltiples agentes
-  //     "supervisor": {
-  //       "model": "gpt-4o",
-  //       "system_prompt": "Coordinas agentes...",
-  //       "tools": []
   //     },
   //     "sales_agent": {
   //       "model": "gpt-4o",
@@ -1566,6 +1566,12 @@ model Execution {
   balanceAfter  Int? // Snapshot del balance después de la ejecución
   wasOverage    Boolean @default(false) // True si se ejecutó con balance negativo
 
+  // Bloqueo de seguridad del proveedor (p. ej. alguien pregunta por temas que cruzan un
+  // guardrail). No es un error: la ejecución queda COMPLETED, se cobra y el cliente recibe el
+  // mensaje que configuró el workflow. Ver docs/plans/router-proveedores-llm.md (Fase 9).
+  contentBlocked     Boolean @default(false)
+  contentBlockReason String? // el del proveedor: "refusal", "SAFETY", "PROHIBITED_CONTENT"…
+
   // Copia congelada de `Workflow.isInternal` al momento de crear esta ejecución. No es un
   // join: si el workflow se "publica" después (isInternal → false), esta fila sigue
   // reflejando lo que era cuando corrió, para que las stats del cliente no la desentierren
@@ -1736,8 +1742,9 @@ model WhatsAppConfig {
   isDefaultForOutbound Boolean @default(false)
 
   /// WhatsApp Business Account al que pertenece el número. Lo llena el alta por Embedded Signup
-  /// (webhook `whatsapp.business_account.updated`); NULL en los números dados de alta a mano.
-  /// Es la llave con la que un evento de la WABA (p. ej. `PARTNER_REMOVED`) encuentra sus números.
+  /// (webhook `whatsapp.business_account.updated`) o un super admin a mano (números dados de alta
+  /// a mano). Es la llave con la que un evento de la WABA (p. ej. `PARTNER_REMOVED`) encuentra sus
+  /// números y con la que se importan sus plantillas.
   wabaId String?
 
   @@index([phoneNumber])
@@ -1835,9 +1842,45 @@ model WhatsAppTemplate {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Lo que trae la importación desde la WABA (Meta o YCloud). NULL en una plantilla capturada a
+  // mano que nunca se ha importado. Son texto y no enums: Meta agrega estados y categorías.
+  /// Id de la plantilla en Meta.
+  externalId        String?
+  /// `APPROVED`, `PENDING`, `REJECTED`, `PAUSED`, `DISABLED`… Solo `APPROVED` se puede enviar.
+  status            String?
+  /// `MARKETING`, `UTILITY` o `AUTHENTICATION`.
+  category          String?
+  /// `POSITIONAL` ({{1}}) o `NAMED` ({{nombre}}). En `NAMED` cada parámetro viaja con su
+  /// `parameter_name`, que es el nombre guardado en `variables`.
+  parameterFormat   String?
+  /// Por qué no se puede enviar con lo que hoy sabe armar el envío (header con imagen, botón con
+  /// variable, carrusel…). NULL = se puede enviar.
+  unsupportedReason String?
+  /// Última importación.
+  syncedAt          DateTime?
+  /// Componentes completos (header, cuerpo, pie, botones y ejemplos) tal como están en Meta. Editar
+  /// en Meta reemplaza todos, así que hacen falta enteros.
+  components        Json?
+  /// Motivo del rechazo que dio Meta (`INVALID_FORMAT`, `INCORRECT_CATEGORY`…), si lo hay.
+  rejectionReason   String?
+  /// Cuándo se mandó a revisión: al crearla o editarla desde el panel, o el `createTime` de YCloud.
+  /// Meta no da esa fecha al listar, así que en las importadas de Meta queda NULL.
+  submittedAt       DateTime?
+  /// Cuándo cambió `status` por última vez. Solo se mueve si el estado cambió de verdad.
+  statusUpdatedAt   DateTime?
+  /// Formato del header según Meta (`TEXT`, `IMAGE`…). NULL = sin header o una plantilla de antes
+  /// de esta columna; para el envío ambos son "sin imagen".
+  headerFormat      String?
+  /// Imagen que se manda en el header de una plantilla `IMAGE` cuando el envío no trae otra. Vive en
+  /// `DATASET_MEDIA_BUCKET` como `whatsapp-templates/{whatsAppConfigId}/{headerImageId}.jpg`. Sin
+  /// ella, una plantilla `IMAGE` solo sale si el envío trae su propia imagen.
+  headerImageId     String?
+
   whatsAppConfigId String
   whatsAppConfig   WhatsAppConfig @relation(fields: [whatsAppConfigId], references: [id], onDelete: Cascade)
 
+  // Llave de la importación: en Meta una plantilla es única por WABA, nombre e idioma.
+  @@unique([whatsAppConfigId, name, language])
   @@index([whatsAppConfigId])
   @@map("whatsapp_templates")
 }

@@ -69,6 +69,7 @@ describe('YCloudPartnerEventsService', () => {
   const ycloud = { listPhoneNumbers: jest.fn() };
   const dedup = { claim: jest.fn(), release: jest.fn() };
   const audit = { recordSystem: jest.fn() };
+  const templateEvents = { processYCloudEvent: jest.fn() };
   const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
   let service: YCloudPartnerEventsService;
 
@@ -85,6 +86,7 @@ describe('YCloudPartnerEventsService', () => {
       ycloud as any,
       dedup as any,
       audit as any,
+      templateEvents as any,
       logger as any,
     );
     dedup.claim.mockResolvedValue(true);
@@ -100,6 +102,44 @@ describe('YCloudPartnerEventsService', () => {
   afterAll(() => {
     process.env.Y_CLOUD_PARTNER_WEBHOOK_SECRET = originalSecret;
     process.env.Y_CLOUD_PARTNER_CUSTOMER_ID = originalCustomerId;
+  });
+
+  describe('eventos de plantilla', () => {
+    const reviewed = {
+      id: 'evt-tpl-1',
+      type: 'whatsapp.template.reviewed',
+      whatsappTemplate: { wabaId: '123456789', name: 'recordatorio', language: 'es', status: 'APPROVED' },
+    };
+
+    it('con firma válida los deduplica por id y los manda al servicio de plantillas', async () => {
+      dedup.claim.mockResolvedValue(true);
+      templateEvents.processYCloudEvent.mockResolvedValue({ action: 'updated', templates: 1, changed: 1 });
+      const raw = JSON.stringify(reviewed);
+
+      const outcome = await service.processWebhook(Buffer.from(raw), sign(raw), reviewed);
+
+      expect(dedup.claim).toHaveBeenCalledWith('ycloud-partner', 'evt-tpl-1', 'whatsapp.template.reviewed');
+      expect(templateEvents.processYCloudEvent).toHaveBeenCalledWith(reviewed);
+      expect(outcome.status).toBe(HttpStatus.OK);
+    });
+
+    it('sin firma válida no se procesan', async () => {
+      const outcome = await service.processWebhook(Buffer.from('{}'), 't=1,s=bad', reviewed);
+
+      expect(outcome.status).toBe(HttpStatus.UNAUTHORIZED);
+      expect(templateEvents.processYCloudEvent).not.toHaveBeenCalled();
+    });
+
+    it('si falla, libera el claim y pide reintento', async () => {
+      dedup.claim.mockResolvedValue(true);
+      templateEvents.processYCloudEvent.mockRejectedValue(new Error('db'));
+      const raw = JSON.stringify(reviewed);
+
+      const outcome = await service.processWebhook(Buffer.from(raw), sign(raw), reviewed);
+
+      expect(outcome.status).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
+      expect(dedup.release).toHaveBeenCalledWith('ycloud-partner', 'evt-tpl-1');
+    });
   });
 
   describe('processWebhook', () => {

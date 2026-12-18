@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { DatasetsModule } from '@/automation/datasets/datasets.module';
 import { WorkflowsModule } from '@/automation/workflows/workflows.module';
 import { MessengerModule } from '@/messaging/channels/messenger/messenger.module';
 import { TelegramConfigModule } from '@/messaging/channels/telegram/telegram-config.module';
@@ -31,6 +32,8 @@ import { ScheduledEventsCoreModule } from './scheduled-events-core.module';
   imports: [
     ScheduledEventsCoreModule,
     CloudTasksModule,
+    // Imágenes de catálogo en lo que manda un evento.
+    DatasetsModule,
     WorkflowsModule,
     ConversationsModule,
     WhatsappConfigModule,

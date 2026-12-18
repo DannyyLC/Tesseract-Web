@@ -116,6 +116,9 @@ export class ExecutionsService {
       cost?: number;
       credits?: number;
       tokensUsed?: number; // ← Agregado para consolidar updates
+      /** El proveedor bloqueó una respuesta por seguridad (no es un error). */
+      contentBlocked?: boolean;
+      contentBlockReason?: string;
     },
   ) {
     const now = new Date();
@@ -171,6 +174,8 @@ export class ExecutionsService {
         cost: data?.cost,
         credits: data?.credits,
         tokensUsed: data?.tokensUsed, // ← Incluido en el mismo update
+        contentBlocked: data?.contentBlocked,
+        contentBlockReason: data?.contentBlockReason,
       },
       include: {
         // Incluir relaciones para que el evento tenga info completa

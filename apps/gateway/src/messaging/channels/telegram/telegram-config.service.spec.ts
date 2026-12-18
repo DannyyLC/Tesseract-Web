@@ -107,7 +107,7 @@ describe('TelegramConfigService', () => {
     it('sanea el markdown y manda un solo sendMessage si cabe en el límite', async () => {
       const spy = callBotApi();
 
-      await service.sendTextMessage(config as any, 'chat-1', '# Hola');
+      await service.sendTextMessage(config, 'chat-1', '# Hola');
 
       expect(spy).toHaveBeenCalledWith('TOKEN', 'sendMessage', {
         chat_id: 'chat-1',
@@ -119,7 +119,7 @@ describe('TelegramConfigService', () => {
     it('no manda nada si el mensaje queda vacío tras sanear', async () => {
       const spy = callBotApi();
 
-      await service.sendTextMessage(config as any, 'chat-1', '');
+      await service.sendTextMessage(config, 'chat-1', '');
 
       expect(spy).not.toHaveBeenCalled();
     });
@@ -128,7 +128,7 @@ describe('TelegramConfigService', () => {
       const spy = callBotApi();
       const longText = `${'a'.repeat(4090)}\n\n${'b'.repeat(20)}`;
 
-      await service.sendTextMessage(config as any, 'chat-1', longText);
+      await service.sendTextMessage(config, 'chat-1', longText);
 
       expect(spy).toHaveBeenCalledTimes(2);
       expect(spy.mock.calls[0][2]).toMatchObject({ text: 'a'.repeat(4090) });
@@ -144,7 +144,7 @@ describe('TelegramConfigService', () => {
     it('manda sendChatAction con action typing', async () => {
       const spy = jest.spyOn(service as any, 'callBotApi').mockResolvedValue(true);
 
-      await service.sendTypingIndicator(config as any, 'chat-1');
+      await service.sendTypingIndicator(config, 'chat-1');
 
       expect(spy).toHaveBeenCalledWith('TOKEN', 'sendChatAction', {
         chat_id: 'chat-1',
@@ -172,7 +172,7 @@ describe('TelegramConfigService', () => {
     ] as const)('%s usa %s con el campo %s', async (type, method, field) => {
       const spy = jest.spyOn(service as any, 'callBotApi').mockResolvedValue(true);
 
-      await service.sendFile(config as any, 'chat-1', { type, name: 'f', link: 'https://x/f' });
+      await service.sendFile(config, 'chat-1', { type, name: 'f', link: 'https://x/f' });
 
       expect(spy).toHaveBeenCalledWith('TOKEN', method, { chat_id: 'chat-1', [field]: 'https://x/f' });
     });
@@ -336,7 +336,7 @@ describe('TelegramConfigService', () => {
     const config = { id: 'c-1', botToken: 'enc(TOKEN)' };
 
     it('sin variables en la metadata, no hace nada', async () => {
-      await service.handleActionsDerivatedFromMetadata('conv-1', 'org-1', {}, config as any, 'chat-1', 'wf-1');
+      await service.handleActionsDerivatedFromMetadata('conv-1', 'org-1', {}, config, 'chat-1', 'wf-1');
 
       expect(prisma.workflow.findUnique).not.toHaveBeenCalled();
     });
@@ -346,7 +346,7 @@ describe('TelegramConfigService', () => {
         'conv-1',
         'org-1',
         { variables: { x: 1 } },
-        config as any,
+        config,
         'chat-1',
       );
 
@@ -373,7 +373,7 @@ describe('TelegramConfigService', () => {
         'conv-1',
         'org-1',
         { variables: { ready: 'si' } },
-        config as any,
+        config,
         'chat-1',
         'wf-1',
       );
@@ -413,7 +413,7 @@ describe('TelegramConfigService', () => {
         'conv-1',
         'org-1',
         { variables: { folder: 'https://drive.google.com/x' } },
-        config as any,
+        config,
         'chat-1',
         'wf-1',
       );

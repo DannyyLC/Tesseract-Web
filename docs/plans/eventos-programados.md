@@ -23,7 +23,7 @@ Este documento es la fuente de verdad del trabajo. Si se retoma en otra sesión,
 
 ## Por qué
 
-1. **Seguimiento de leads (RGM).** El cliente pidió que el agente retome a los prospectos que
+1. **Seguimiento de leads.** Un cliente pidió que el agente retome a los prospectos que
    dejan de contestar. No es un caso aislado: un dentista necesita recordatorios de cita, y
    cualquier organización necesita reglas propias de cierre. Se diseña como **mecanismo de
    eventos**, no como "seguimientos".
@@ -55,7 +55,7 @@ de verdad**; Cloud Tasks solo transporta.
 | `PLATFORM_ENFORCED` | Cierre de conversaciones de cada organización | La organización | La organización, dentro de los topes; no lo puede borrar |
 | `ORGANIZATION` | Evento propio de la organización | La organización | La organización |
 | `WORKFLOW` | Evento propio de un workflow | La organización | La organización |
-| `CONVERSATION` | Seguimiento de RGM, recordatorio del dentista | La organización y el agente de esa conversación | La organización y el agente |
+| `CONVERSATION` | Seguimiento de ventas, recordatorio del dentista | La organización y el agente de esa conversación | La organización y el agente |
 
 - Los `PLATFORM_INTERNAL` no tienen `organizationId`. **El filtro va en la consulta del
   backend**, no solo en la UI: ningún endpoint de organización puede devolverlos, aunque se arme la
@@ -238,7 +238,7 @@ Regla de plataforma, igual para todos los workflows (no es lógica del workflow)
   - En el historial se guarda el texto ya llenado (de `WhatsAppTemplate.body`), para que el agente
     sepa después qué se mandó.
 
-**Messenger** (lo usa Autos)
+**Messenger**
 - También tiene ventana de 24 h (hasta 7 días si el cliente llegó por un anuncio de clic a
   Messenger).
 - Confirmado en la documentación de Meta (2026-11-25): fuera de la ventana existen los **mensajes
@@ -324,6 +324,9 @@ despierta al agente.
 - `{ enviar: false }` → no se manda nada.
 - Ventana abierta → `{ enviar: true, texto }`.
 - Ventana cerrada → `{ enviar: true, campos }` para llenar la plantilla.
+- Con un catálogo con imágenes conectado, ambas aceptan `imagen: { fila, columna }`. Con la ventana
+  abierta la imagen llega después del texto; con plantilla va en el encabezado, si la plantilla lleva
+  imagen, y si se omite va la predeterminada. El gateway valida la imagen al responder.
 - La tool le indica al agente el modo según el canal ("contesta libre" o "solo plantilla, llena
   estos campos"). Todo texto fuera de la tool se descarta.
 - Solo existe en turnos de evento. En una conversación normal no hay opción de "no contestar":
@@ -486,7 +489,6 @@ importado.
 - [x] UI de super admin: pestaña "Eventos" del editor de workflow (alta de la tool, a qué agentes
       está asignada, plantilla de WhatsApp, eventos del workflow y "Correr despachador") y campo
       "Texto de la plantilla" en las plantillas de WhatsApp de la organización.
-- [ ] RGM: instrucciones de seguimiento en su prompt (ver abajo).
 
 ### Fase 4 — Eventos de workflow y organización
 - [ ] Recurrencia, UI y límites.
@@ -494,28 +496,29 @@ importado.
       `WORKFLOW` (`RUN_CRON_TRIGGER`, `systemKey` `cron-trigger:<id>`); el despachador repara los que
       falten. Misma API.
 
-## RGM (primer cliente)
+## Ejemplo: seguimiento de ventas por WhatsApp
 
-Su agente tiene la tool de eventos. El calendario va **en su prompt**, no en el sistema. Reglas
-confirmadas por el usuario el 2026-12-04:
+Cómo se usa la tool para retomar prospectos que dejan de contestar. El calendario de pasos va **en
+el prompt del agente**, no en la plataforma: cada organización define el suyo. Este es el patrón
+de referencia:
 
 | Paso | Cuándo | Ventana | Qué se manda | Nota del evento |
 |---|---|---|---|---|
 | 1 | 3 h después del último mensaje del cliente | Abierta | Texto libre | `seguimiento 1 de 5 (3 h)` |
-| 2 | 20 h 55 min después del paso 1 | Abierta | Texto libre | `seguimiento 2 de 5 (1 día)` |
+| 2 | 20 h después del paso 1 (≤ 23 h del último mensaje) | Abierta | Texto libre | `seguimiento 2 de 5 (1 día)` |
 | 3 | 1 semana después del paso 2 | Cerrada | Plantilla | `seguimiento 3 de 5 (1 semana)` |
 | 4 | 30 días después del paso 3 | Cerrada | Plantilla | `seguimiento 4 de 5 (1 mes)` |
 | 5 | 30 días después del paso 4 | Cerrada | Plantilla | `seguimiento 5 de 5 (último)` |
 | Fin | Tras el paso 5 | — | — | No programa más |
 
-**El paso 2 cae 5 minutos antes de que cierre la ventana** para salir como mensaje normal y no
+**El paso 2 cae al menos 1 h antes de que cierre la ventana** para salir como mensaje normal y no
 como plantilla. El paso 1 sale a más tardar 3 h después del último mensaje del cliente, así que
-20 h 55 min después de él siempre queda dentro de las 24 h. Si por un retraso la ventana ya cerró,
-el ejecutor lo manda en modo plantilla: se cobra, pero no se pierde.
+20 h después de él queda a más tardar a las 23 h. Si por un retraso la ventana ya cerró, el
+ejecutor lo manda en modo plantilla: se cobra, pero no se pierde.
 
 **Cada seguimiento agenda el siguiente.** Al despertar por un evento, el agente lee la nota para
 saber en qué paso va; si manda el mensaje, programa el paso siguiente con su nota. La nota dice el
-paso y, en pocas palabras, en qué quedó la conversación (línea, qué faltaba).
+paso y, en pocas palabras, en qué quedó la conversación.
 
 **Solo la falta de respuesta hace avanzar el calendario.** Siempre que el cliente escribe, el
 seguimiento vuelve al paso 1 (3 h), sin importar en qué paso iba. Para no llamar a la tool en cada
@@ -523,23 +526,12 @@ mensaje, hay una tolerancia: si el pendiente ya es un paso 1 que cae a más de 1
 está (queda entre 1 y 3 h, nunca más lejos). Si cae a 1 h o menos, o es un paso largo (2 a 5), se
 mueve a 3 h desde ahora con la nota del paso 1.
 
-**Solo se da seguimiento cuando hay algo que seguir:** un prospecto que sigue en el filtro o va
-hacia la cita. Si dice que no le interesa, no califica o ya solicitó la cita, el agente elimina el
-pendiente y no programa otro.
+**Solo se da seguimiento cuando hay algo que seguir.** Si el prospecto dice que no le interesa, no
+califica o ya consiguió lo que buscaba, el agente elimina el pendiente y no programa otro.
 
 **Costo:** Meta clasifica un seguimiento de ventas como plantilla de **marketing** y cobra cada
-plantilla entregada. Un lead que nunca contesta cuesta 3 plantillas (pasos 3 a 5). RGM debe saberlo
-y aprobar el texto de su plantilla con Meta.
-
-**Citas con Google Calendar (confirmado el 2026-12-04):** además del aviso por WhatsApp al asesor,
-el agente revisa disponibilidad y crea la cita en el calendario. Bloques de 1 hora (una cita a las
-13:00 ocupa de 13:00 a 14:00; la siguiente puede ser a las 14:00), dentro del horario de atención
-(lunes a viernes de 9:00 a 17:30, así que la última cita empieza a las 16:30). El horario no viene en
-la página de RGM: es el que dio el cliente. La cita se sigue diciendo **solicitada**. El agente usa
-las seis funciones de la tool (revisar, listar, ver detalle, crear, editar y eliminar) y el prompt
-lo acota: del calendario solo dice espacios libres, y solo edita o elimina la cita de su
-conversación (título con el WhatsApp del cliente, descripción con la referencia de la
-conversación). Por ahora eso depende solo del modelo; RGM casi no usa ese calendario.
+plantilla entregada. Con este patrón, un prospecto que nunca contesta cuesta 3 plantillas (pasos 3
+a 5). La organización debe saberlo y aprobar el texto de su plantilla con Meta.
 
 ## Para salir a producción
 
@@ -577,20 +569,21 @@ Tomadas el 2026-11-25:
    organización en la base; reglas por canal en `channel-policies.ts`.
 8. **La tool es opcional por agente** y concentra toda la lógica de eventos.
 9. **Eventos en cualquier canal con conversación iniciada**, incluido el panel.
-10. **RGM:** calendario 3 h / día / semana / mes / mes en su prompt, con un solo seguimiento
-    pendiente que no se mueve en cada mensaje.
+10. **Seguimientos de ventas:** el calendario de pasos va en el prompt del agente, con un solo
+    seguimiento pendiente que no se mueve en cada mensaje (ver el ejemplo).
 
 11. **Sin horario de envío.** Los eventos salen a su hora, a cualquier hora del día.
 12. **Permisos:** `OWNER`/`ADMIN` todo; `VIEWER` solo ver.
 13. **Cobro:** una ejecución por turno de evento según la categoría del workflow; la plataforma
     absorbe el costo de las plantillas.
 14. **Fallas:** a la bitácora.
-15. **RGM:** seguimiento a 3 h confirmado; su plantilla la gestiona la plataforma.
+15. **Plantillas de eventos:** las gestiona la plataforma (se capturan en las plantillas de la
+    organización y se eligen por workflow).
 16. **Planes:** solo planes de pago, todos con 3 pendientes y 30 días; el gratuito en `0`.
 
 Pendientes:
 
-- Messenger: permiso `page_utility_messaging` (para Autos).
+- Messenger: permiso `page_utility_messaging`.
 
 Relacionado, fuera de este plan:
 

@@ -134,6 +134,10 @@
 
   /* Overlay y sombras */
   --overlay: rgba(0, 0, 0, 0.5);
+  /* Visor de imágenes: oscuro en ambos temas, como cualquier visor de fotos. */
+  --lightbox-backdrop: rgba(0, 0, 0, 0.85);
+  --lightbox-text: rgba(255, 255, 255, 0.8);
+  --lightbox-hover: rgba(255, 255, 255, 0.1);
   --shadow-sm: rgba(0, 0, 0, 0.05);
   --shadow-md: rgba(0, 0, 0, 0.1);
   --shadow-lg: rgba(0, 0, 0, 0.2);

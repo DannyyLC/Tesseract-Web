@@ -1,6 +1,6 @@
 import { UserRole } from '@tesseract/database';
 import { AuditActorScope, OrganizationAuditActorKind } from '@tesseract/types';
-import { AuditEvent, AuditService } from './audit.service';
+import { AUDIT_LOG_RETENTION_DAYS, AuditEvent, AuditService } from './audit.service';
 
 describe('AuditService', () => {
   const prisma = {
@@ -362,33 +362,15 @@ describe('AuditService', () => {
   });
 
   describe('purgeExpired', () => {
-    const original = process.env.AUDIT_LOG_RETENTION_DAYS;
-    afterEach(() => {
-      if (original === undefined) delete process.env.AUDIT_LOG_RETENTION_DAYS;
-      else process.env.AUDIT_LOG_RETENTION_DAYS = original;
-    });
-
-    it('sin AUDIT_LOG_RETENTION_DAYS no borra nada', async () => {
-      delete process.env.AUDIT_LOG_RETENTION_DAYS;
-      expect(await service.purgeExpired()).toBe(0);
-      expect(prisma.auditLog.deleteMany).not.toHaveBeenCalled();
-    });
-
-    it('con un valor inválido tampoco', async () => {
-      process.env.AUDIT_LOG_RETENTION_DAYS = 'un año';
-      expect(await service.purgeExpired()).toBe(0);
-      expect(prisma.auditLog.deleteMany).not.toHaveBeenCalled();
-    });
-
-    it('con días válidos borra lo anterior al corte', async () => {
-      process.env.AUDIT_LOG_RETENTION_DAYS = '30';
+    it('borra lo anterior a cinco años', async () => {
       prisma.auditLog.deleteMany.mockResolvedValue({ count: 5 });
 
       expect(await service.purgeExpired()).toBe(5);
       const { where } = prisma.auditLog.deleteMany.mock.calls[0][0] as {
         where: { timestamp: { lt: Date } };
       };
-      const expected = Date.now() - 30 * 24 * 60 * 60 * 1000;
+      const expected = Date.now() - AUDIT_LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+      expect(AUDIT_LOG_RETENTION_DAYS).toBe(1826);
       expect(Math.abs(where.timestamp.lt.getTime() - expected)).toBeLessThan(5000);
     });
   });

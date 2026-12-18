@@ -173,7 +173,8 @@ Ninguna desde el punto de vista del agente. El Gateway inyecta en runtime:
 
 - `from_number` — número remitente (E.164), tomado del `WhatsAppConfig`
 - `api_key` — YCloud API key, tomado de `Y_CLOUD_API_KEY` en `.env`
-- `available_templates` — mapa de templates activos del `WhatsAppConfig`
+- `available_templates` — mapa de templates activos del `WhatsAppConfig`: nombre, idioma, texto, campos y si llevan imagen
+- Solo si alguno lleva imagen: `api_base`, `catalog_images` y un token con alcance para pedirla
 
 ### Configuracion del tenant (`TenantTool.config`)
 
@@ -191,9 +192,60 @@ Ninguna desde el punto de vista del agente. El Gateway inyecta en runtime:
 
 ### Funciones disponibles
 
-| Nombre               | Descripcion                                                                                                                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `send_bulk_whatsapp` | Envia mensajes de plantilla a una lista de destinatarios. Requiere `to` (número E.164), `template_id` (UUID del `WhatsAppTemplate`), y `variables` (dict con claves `body`, `header`, `buttons`) |
+| Nombre               | Descripcion                                                |
+| -------------------- | ---------------------------------------------------------- |
+| `send_bulk_whatsapp` | Envia mensajes de plantilla a una lista de destinatarios   |
+
+Cada mensaje lleva:
+
+| Campo       | Requerido | Que es                                                                     |
+| ----------- | --------- | -------------------------------------------------------------------------- |
+| `to`        | Sí        | Número E.164                                                               |
+| `plantilla` | Sí        | Nombre del template; si existe en varios idiomas, `nombre (es_MX)`         |
+| `campos`    | Sí        | Valor de cada campo, por nombre                                            |
+| `imagen`    | No        | `{ fila, columna }` de un catalogo; solo en templates con imagen           |
+
+```json
+{
+  "messages": [
+    {
+      "to": "+521234567890",
+      "plantilla": "promo_vehiculo",
+      "campos": { "nombre_cliente": "Ana", "modelo": "Sedán 2024" },
+      "imagen": { "fila": "<id de la fila>", "columna": "foto" }
+    }
+  ]
+}
+```
+
+### Que se escribe en el system prompt y que no
+
+La descripcion de la tool se arma **en cada ejecucion** con lo que hay en la base: el texto de cada
+template, sus campos y si lleva imagen. Editar un template no obliga a tocar ningun prompt.
+
+- **En el system prompt:** cuando usar cada template ("si el cliente pide ver un modelo, usa
+  `promo_vehiculo`").
+- **No en el system prompt:** UUID, texto, campos, orden de las variables ni URLs de imagenes.
+
+Conviene que los campos tengan un nombre que se entienda (`nombre_cliente`, no `variable_1`): es lo
+que el modelo lee para saber que poner. Se cambian en el template, desde el superadmin.
+
+### Templates con imagen
+
+1. El agente busca en el catalogo y lee la descripcion de cada imagen.
+2. Manda `imagen` con la fila y la columna. Si la omite, va la predeterminada del template.
+3. Al enviar, el Gateway valida que el catalogo sea de la organizacion y este conectado al workflow,
+   y devuelve un enlace firmado que el modelo nunca ve.
+
+### Cuando un mensaje no se envia
+
+Los demas mensajes de la lista salen igual, y el agente recibe el motivo para corregirlo: falta un
+campo, el template no esta disponible, la imagen no existe o el template no lleva imagen.
+
+### Formato anterior
+
+`template_id` (UUID) con `variables: { "body": [...] }`, por posicion, sigue funcionando. Lo usan los
+nodos `tool` deterministas; el modelo ya no lo ve en la firma.
 
 ### Ejemplo de config en workflow
 
@@ -221,10 +273,11 @@ Con `TenantTool.config`:
 
 Los templates se administran en `WhatsAppConfig > Templates` (CRUD via `/whatsapp-config/:configId/templates`). Cada template tiene:
 
-- `id` — UUID que el agente usa como `template_id`
-- `name` — nombre registrado en Meta Business Manager
+- `name` — nombre registrado en Meta Business Manager; es como lo llama el agente
+- `id` — UUID, para los nodos `tool` deterministas
 - `language` — código de idioma (ej: `es_MX`, `en_US`)
-- `variables` — descripcion de los campos por componente
+- `variables` — nombre de los campos por componente
+- `headerFormat` — `IMAGE` si lleva imagen
 
 ---
 
@@ -268,6 +321,7 @@ ademas mantiene el dato vivo — si el cliente corrige un precio, el siguiente m
 | `number` | `<columna>_min`, `<columna>_max`      | Rango y ordenamiento                             |
 | `date`   | `<columna>_desde`, `<columna>_hasta`  | Rango por fecha (`AAAA-MM-DD`, sin hora)         |
 | `text`   | contribuye al unico parametro `query` | Busqueda libre sobre todas las columnas de texto |
+| `image`  | contribuye a `query`                  | Busqueda por la descripcion de la imagen         |
 
 Los valores validos de un `select` viajan **dentro** de la firma. Es lo que evita el fallo mas caro:
 con un lenguaje de consulta libre el modelo puede pedir `nivel_blindaje = "NIJ 4"` cuando en los
@@ -285,6 +339,7 @@ fallar.
 | `search_dataset`      | Busca filas combinando filtros y texto libre. Devuelve `total` y las primeras filas |
 | `get_dataset_item`    | Ficha completa de una fila por su id                                                |
 | `list_dataset_values` | Valores distintos de una columna con su conteo; responde "que marcas manejan"       |
+| `send_dataset_image`  | Envia al chat la imagen de una fila; solo si el catalogo tiene columnas de imagen   |
 
 `search_dataset` devuelve el **total de coincidencias** aparte de las filas, para poder contestar
 "cuantos tienes" sin traerse doscientas filas.
@@ -292,6 +347,20 @@ fallar.
 `list_dataset_values` es la excepcion, no la regla: con los valores del `select` ya dentro de la
 firma, solo hace falta para catalogos con demasiadas opciones para caber (200 marcas) o para
 columnas de texto.
+
+### Imagenes
+
+El modelo no ve la imagen: lee la **descripcion** que escribio la persona al subirla (maximo 300
+caracteres) y elige por ella. Por eso es obligatoria:
+
+- Sin descripcion no se guarda una imagen nueva, ni desde la fila ni al importar; se dice el motivo.
+- Las imagenes anteriores que no la tienen siguen funcionando. El panel las señala y el agente lee
+  "imagen disponible (sin descripción)".
+- Al exportar, cada columna de imagen trae al lado `<Columna> (descripción)`. El mismo archivo se
+  puede volver a importar.
+
+En un turno de evento programado no existe `send_dataset_image`: la imagen se manda con
+`responder_evento`.
 
 ### Ejemplo de firma generada
 

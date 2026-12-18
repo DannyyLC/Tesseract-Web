@@ -77,24 +77,30 @@ export const searchIconClass =
 export const filterSelectClass =
   'flex w-full items-center justify-between rounded-full border-none bg-[var(--surface-tint)] px-4 py-2 text-sm text-text-primary outline-none transition-all hover:bg-[var(--surface-tint-md)] focus:ring-2 focus:ring-[var(--border-subtle)]';
 
-/** Filtro segmentado en píldora (Todos / Activos / …), como el de Contactos. */
+/**
+ * Filtro segmentado en píldora (Todos / Activos / …). Mismo criterio que las pestañas: la
+ * opción activa invertida (`accent`) sobre el fondo de la página, sin gris.
+ */
 export const segmentedTrackClass =
-  'flex shrink-0 items-center gap-1 rounded-full bg-[var(--surface-tint)] p-1';
+  'flex shrink-0 items-center gap-1 rounded-full border border-border bg-dashboard-background p-1';
 export const segmentedItemClass = (active: boolean) =>
   `rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
     active
-      ? 'bg-surface-elevated text-text-primary shadow-sm'
-      : 'text-text-tertiary hover:text-text-secondary'
+      ? 'bg-accent text-text-inverse shadow-sm'
+      : 'text-text-tertiary hover:bg-[var(--surface-tint)] hover:text-text-secondary'
   }`;
 
-/** Pestañas de una pantalla de detalle, como el selector de Integraciones. */
+/**
+ * Pestañas de una pantalla de detalle. La activa va invertida (`accent`: blanca en oscuro,
+ * negra en claro) sobre una pista del color de la superficie, para el máximo contraste.
+ */
 export const tabsTrackClass =
-  'flex w-full gap-1 overflow-x-auto rounded-2xl bg-[var(--surface-tint)] p-1 sm:w-fit';
+  'flex w-full gap-1 overflow-x-auto rounded-2xl border border-border bg-surface p-1 sm:w-fit';
 export const tabItemClass = (active: boolean) =>
   `inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-medium transition-all ${
     active
-      ? 'bg-surface-elevated text-text-primary shadow-sm'
-      : 'text-text-secondary hover:text-text-primary'
+      ? 'bg-accent text-text-inverse shadow-sm'
+      : 'text-text-secondary hover:bg-[var(--surface-tint)] hover:text-text-primary'
   }`;
 
 /** Barra fija superior de las pantallas de detalle, como el top bar del panel de usuario. */

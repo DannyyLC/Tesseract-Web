@@ -372,6 +372,7 @@ export default async function PrivacyPage() {
                 t.rich('retention.bullet2', rich),
                 t.rich('retention.bullet3', rich),
                 t('retention.bullet4'),
+                t.rich('retention.bullet5', rich),
               ]}
             />
           </Section>

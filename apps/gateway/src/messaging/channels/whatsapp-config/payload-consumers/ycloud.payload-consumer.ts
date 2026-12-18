@@ -22,7 +22,11 @@ export class YCloudPayloadConsumer extends BaseWBPayloadConsumer<WhatsAppInbound
    * SHA-256 de `<timestamp>.<payload>` con `Y_CLOUD_WEBHOOK_SECRET`. Acepta `s` como alias
    * de `v1`. `rawBody` debe ser el body crudo, no un `JSON.stringify` del body parseado.
    */
-  async verifySignature(rawBody: string, headers: object): Promise<boolean> {
+  verifySignature(rawBody: string, headers: object): Promise<boolean> {
+    return Promise.resolve(this.signatureMatches(rawBody, headers));
+  }
+
+  private signatureMatches(rawBody: string, headers: object): boolean {
     const secret = process.env.Y_CLOUD_WEBHOOK_SECRET ?? '';
     const signatureHeader = this.headerValue(headers, 'ycloud-signature');
     if (!secret || !signatureHeader) return false;
@@ -124,25 +128,25 @@ export class YCloudPayloadConsumer extends BaseWBPayloadConsumer<WhatsAppInbound
   }
 
   /** YCloud ya entrega el `link` del audio, descargable sin credenciales. */
-   async audioSource(): Promise<WBMediaSource | undefined> {
+  audioSource(): Promise<WBMediaSource | undefined> {
     const audio = this.message?.audio;
-    if (!audio) return undefined;
-    return {
+    if (!audio) return Promise.resolve(undefined);
+    return Promise.resolve({
       url: audio.link || '',
       mimeType: audio.mime_type || 'audio/ogg',
       sha256: audio.sha256,
-    };
+    });
   }
 
   /** Igual que el audio: YCloud ya entrega el `link` de la imagen, descargable sin credenciales. */
-  async imageSource(): Promise<WBMediaSource | undefined> {
+  imageSource(): Promise<WBMediaSource | undefined> {
     const image = this.message?.image;
-    if (!image) return undefined;
-    return {
+    if (!image) return Promise.resolve(undefined);
+    return Promise.resolve({
       url: image.link || '',
       mimeType: image.mime_type || 'image/jpeg',
       sha256: image.sha256,
-    };
+    });
   }
 
   /** Cada tipo de evento trae el mensaje bajo una llave distinta. */

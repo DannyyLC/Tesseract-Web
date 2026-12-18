@@ -419,7 +419,7 @@ describe('TelegramConfigController (config CRUD)', () => {
       service.getTelegramConfigById.mockResolvedValue(approvedActiveConfig);
       const res = response();
 
-      await controller.handleWebhook(CONFIG_ID, { update_id: 1 } as any, res, SECRET_HEADER);
+      await controller.handleWebhook(CONFIG_ID, { update_id: 1 }, res, SECRET_HEADER);
 
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ ignored: 'no-message' }));

@@ -23,6 +23,7 @@
     "prisma:seed:generate": "pnpm --filter @tesseract/database seed:generate",
     "stripe:catalog": "dotenv -e .env -- ts-node -P scripts/tsconfig.json scripts/stripe/sync-catalog.ts",
     "env:diff": "./scripts/diff-env.sh",
+    "db:pendientes": "./scripts/migraciones-pendientes.sh",
     "test:all": "pnpm -r --if-present run test",
     "test:gateway": "pnpm --filter @tesseract/gateway test",
     "test:gateway:unit": "pnpm --filter @tesseract/gateway test:unit",

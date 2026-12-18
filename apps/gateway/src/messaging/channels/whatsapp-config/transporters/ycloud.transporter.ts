@@ -34,7 +34,10 @@ export class YCloudTransporter extends BaseWBTransporter {
       template: {
         name: template.name,
         language: { code: template.language, policy: 'deterministic' },
-        components: this.buildTemplateComponents(template.variables),
+        components: this.buildTemplateComponents(
+          template.variables,
+          template.bodyParameterNames,
+        ),
       },
     });
   }

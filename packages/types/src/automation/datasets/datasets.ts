@@ -146,11 +146,19 @@ export interface DatasetDto extends Omit<DatasetSummaryDto, 'fieldCount' | 'work
    * resolverlos, que es justo lo que hacía la versión anterior de la pantalla.
    */
   workflows: DatasetWorkflowRef[];
+  /**
+   * Imágenes guardadas antes de que la descripción fuera obligatoria. Siguen funcionando, pero el
+   * agente no sabe qué muestran y no se pueden volver a importar: el detalle lo avisa.
+   */
+  imagesWithoutDescription: number;
 }
 
 export interface DatasetRecordDto {
   id: string;
-  /** En las columnas `image`, el valor es el id de la imagen (o `null` si la celda está vacía). */
+  /**
+   * En las columnas `image`, el valor es el id de la imagen (o `null` si la celda está vacía). Su
+   * descripción va en la llave que da `datasetImageDescriptionKey`.
+   */
   data: Record<string, string | number | null>;
   createdAt: Date | string;
   updatedAt: Date | string;

@@ -39,7 +39,6 @@ export class AgentMessageDto {
  *
  * CAMPOS QUE PYTHON ENVÍA:
  * - execution_time_ms: Duración de la ejecución en milisegundos
- * - graph_type: Tipo de grafo ejecutado (react, supervisor, etc) - útil para analytics
  * - agents_count: Número de agentes que participaron - útil para métricas
  * - input_tokens, output_tokens, total_tokens: Contadores totales agregados
  * - usage_by_model: Desglose de tokens por modelo (crítico para calcular costos multi-modelo)
@@ -54,14 +53,6 @@ export class ExecutionMetadataDto {
   })
   @IsOptional()
   execution_time_ms?: number;
-
-  @ApiPropertyOptional({
-    description: 'Tipo de grafo ejecutado (react, supervisor, router, sequential, parallel)',
-    example: 'react',
-  })
-  @IsOptional()
-  @IsString()
-  graph_type?: string;
 
   @ApiPropertyOptional({
     description: 'Número de agentes que participaron en la ejecución',
@@ -92,11 +83,12 @@ export class ExecutionMetadataDto {
   total_tokens?: number;
 
   @ApiPropertyOptional({
-    description: `Usage detallado por modelo - para workflows multi-agente con diferentes modelos.
-            IMPORTANTE: Python calcula esto correctamente evitando duplicados:
-            - input_tokens: Máximo acumulado (LangChain reporta el total acumulativo)
-            - output_tokens: Suma de todas las generaciones del modelo
-            Ejemplo: Si un modelo se usa 3 veces, output_tokens = sum(gen1+gen2+gen3)`,
+    description: `Tokens por modelo, sumados sobre todas sus llamadas en la ejecución (cada llamada
+            se factura completa). La llave es el nombre del modelo en el catálogo.
+            - input_tokens: entrada sin caché
+            - cache_read_tokens / cache_write_tokens: entrada leída de / escrita en caché. Los
+              manda el motor con conectores propios; un motor anterior no los manda (0).
+            - output_tokens: salida, incluido el razonamiento`,
     example: {
       'gpt-6-luna': { input_tokens: 350, output_tokens: 80, total_tokens: 430 },
       'gpt-5.6-luna': { input_tokens: 50, output_tokens: 20, total_tokens: 70 },
@@ -106,7 +98,13 @@ export class ExecutionMetadataDto {
   @IsObject()
   usage_by_model?: Record<
     string,
-    { input_tokens: number; output_tokens: number; total_tokens: number }
+    {
+      input_tokens: number;
+      output_tokens: number;
+      total_tokens: number;
+      cache_read_tokens?: number;
+      cache_write_tokens?: number;
+    }
   >;
 
   @ApiPropertyOptional({
@@ -144,6 +142,20 @@ export class ExecutionMetadataDto {
   @IsOptional()
   @IsString()
   outbound_images_json?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'El proveedor bloqueó una respuesta por seguridad en este turno. No es un error: el ' +
+      'gateway contesta con el mensaje configurado (contentPolicy.blockedMessage).',
+    example: { blocked: true, reason: 'refusal', agent: 'general' },
+  })
+  @IsOptional()
+  @IsObject()
+  content_blocked?: {
+    blocked: boolean;
+    reason: string;
+    agent: string;
+  };
 }
 
 export class AgentExecutionResponseDto {

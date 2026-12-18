@@ -14,7 +14,7 @@ Soporta dos tipos de usuarios:
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Literal, ClassVar
+from typing import Any, Literal
 
 # Tipos de usuario soportados
 UserType = Literal['internal', 'external']
@@ -76,9 +76,8 @@ class TenantContext:
     # ==========================================
     # Configuración del Workflow
     # ==========================================
-    # Configuración del grafo
-    # Viene de: Workflow.config.graph
-    # Ejemplo: {"type": "react", "config": {"max_iterations": 10, "allow_interrupts": false}}
+    # Grafo del pipeline (nodos, aristas, variables). Viene de: Workflow.config.graph.
+    # Contrato en docs/reference/pipeline-graph-schema.md. Si trae `type`, se ignora.
     graph_config: dict[str, Any] = field(default_factory=dict)
     
     # Configuración de agentes

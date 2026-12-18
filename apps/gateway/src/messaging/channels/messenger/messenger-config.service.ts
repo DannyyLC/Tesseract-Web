@@ -36,7 +36,8 @@ const MESSENGER_MAX_TEXT_LENGTH = 2000;
  * dato que prueba la propiedad. https://developers.facebook.com/docs/graph-api/reference/debug_token
  */
 interface DebugTokenData {
-  type?: 'PAGE' | 'USER' | 'APP' | 'SYSTEM_USER' | string;
+  /** 'PAGE' | 'USER' | 'APP' | 'SYSTEM_USER', o lo que Meta agregue. */
+  type?: string;
   profile_id?: string;
   is_valid?: boolean;
   /** Epoch en segundos; 0 o ausente significa que no caduca. */
@@ -908,44 +909,5 @@ export class MessengerConfigService {
     if (receivedBuffer.length !== expectedBuffer.length) return false;
 
     return crypto.timingSafeEqual(receivedBuffer, expectedBuffer);
-  }
-
-  async updateConnectionStatusByPageId(
-    pageId: string,
-    connectionStatus: MessengerConnectionStatus,
-  ): Promise<boolean> {
-    try {
-      await this.prismaService.messengerConfig.updateMany({
-        where: { pageId },
-        data: {
-          connectionStatus,
-          lastConnectedAt:
-            connectionStatus === MessengerConnectionStatus.CONNECTED ? new Date() : undefined,
-        },
-      });
-      return true;
-    } catch (error) {
-      this.logger.error(
-        `Error updating Messenger config connection status for pageId ${pageId}:`,
-        error,
-      );
-      return false;
-    }
-  }
-
-  async updateConnectionErrorByPageId(pageId: string, connectionError: string): Promise<boolean> {
-    try {
-      await this.prismaService.messengerConfig.updateMany({
-        where: { pageId },
-        data: { connectionError },
-      });
-      return true;
-    } catch (error) {
-      this.logger.error(
-        `Error updating Messenger config connection error for pageId ${pageId}:`,
-        error,
-      );
-      return false;
-    }
   }
 }

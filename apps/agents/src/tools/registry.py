@@ -21,22 +21,14 @@ FLUJO DE TOOLS:
          ↓
     Retorna lista de LangChain Tools
 
-FLUJO DE LLM (con LiteLLM):
-    TenantContext
-    └─ model_configs: {
-         "default": {
-           "model": "gpt-6-luna",
-           "temperature": 1,
-           "fallbacks": ["gpt-5.6-luna"],
-           ...
-         }
-       }
+FLUJO DE LLM:
+    config del agente (model, provider, provider_params, fallback_models, ...)
          ↓
-    get_llm(ctx, "default")
+    core.llm.specs_for_agent → ModelSpec del principal y de cada fallback
          ↓
-    LiteLLM maneja TODOS los providers automáticamente
+    core.llm.build_chat_model → el conector del proveedor construye el modelo
          ↓
-    Retorna ChatLiteLLM (funciona con 100+ modelos)
+    chain_fallbacks → tools enlazadas en cada uno y fallbacks encadenados
 """
 
 from typing import Any, List
@@ -47,6 +39,7 @@ import re
 import unicodedata
 
 from core.context import TenantContext
+from core.llm import ModelSpec, build_chat_model, specs_for_agent
 
 # ==========================================
 # Logger
@@ -133,180 +126,45 @@ def _normalize_tool_names(tools: List[BaseTool], workflow_id: str) -> List[BaseT
 
 
 # ==========================================
-# GET LLM - Inicializa el modelo con LiteLLM
+# GET LLM - El modelo de un agente, por el router de proveedores
 # ==========================================
-def get_llm(ctx: TenantContext, model_key: str = "default") -> BaseChatModel:
-    """
-    Inicializa el LLM usando LiteLLM 
-    
-    LiteLLM detecta el provider automáticamente por el nombre del modelo:
-    - "gpt-6-luna" → OpenAI
-    - "claude-sonnet-5-5" → Anthropic
-    - "command-r-plus" → Cohere
-    - Y 100+ más...
-    
-    Args:
-        ctx: TenantContext con configuración del workflow
-        model_key: Qué configuración de modelo usar ("default", "classifier", etc)
-    
-    Returns:
-        ChatLiteLLM inicializado
-        
-    Raises:
-        ValueError: Si la configuración es inválida
-        
-    Example:
-        ctx = TenantContext(
-            model_configs={
-                "default": {
-                    "model": "gpt-6-luna",
-                    "temperature": 1,
-                    "max_tokens": 1000,
-                    "fallbacks": ["gpt-5.6-luna"],  # Si el principal falla
-                    "max_retries": 2
-                }
-            },
-            ...
-        )
-        
-        llm = get_llm(ctx)
-        # → ChatLiteLLM que funciona con cualquier modelo
-    
-    Configuración avanzada (opcional):
-        {
-            "model": "gpt-6-luna",
-            "temperature": 1,
-            "max_tokens": 1000,
-            
-            # Fallbacks si el modelo principal falla
-            "fallbacks": ["gpt-5.6-luna"],
-            
-            # Reintentos con exponential backoff
-            "max_retries": 2,
-            
-            # Timeout por request
-            "timeout": 60,
-            
-            # API base custom (para proxies)
-            "api_base": "https://custom-proxy.com/v1"
-        }
-    """
-    
-    # ==========================================
-    # 1. Obtener configuración del modelo
-    # ==========================================
+def _agent_specs(ctx: TenantContext, model_key: str) -> list[ModelSpec]:
     model_config = ctx.get_agent_config(model_key)
-    
     if not model_config:
         raise ValueError(
             f"No model configuration found for key '{model_key}'. "
             f"Available keys: {list(ctx.agents_config.keys())}"
         )
-    
-    model_name = model_config.get("model")
-    if not model_name:
-        raise ValueError(
-            f"Model configuration for '{model_key}' missing 'model' field"
-        )
-    
-    # ==========================================
-    # 2. Extraer parámetros
-    # ==========================================
-    # temperature es opcional: None = no especificado → no se envía al proveedor
-    # (necesario para modelos reasoning que rechazan temperature != 1).
-    logger.info(
-        f"[{ctx.workflow_id}] Initializing LLM with LiteLLM: {model_name} "
-        f"(temperature={model_config.get('temperature')}, "
-        f"fallbacks={len(model_config.get('fallbacks') or [])}, "
-        f"model_params={list((model_config.get('model_params') or {}).keys()) or None})"
+    if not model_config.get("model"):
+        raise ValueError(f"Model configuration for '{model_key}' missing 'model' field")
+    return specs_for_agent(
+        model_config,
+        streaming=ctx.streaming,
+        cache_key=f"{ctx.workflow_id}:{model_key}",
     )
-    return _build_chat_model(ctx, model_name, model_config)
 
 
-def _build_chat_model(ctx: TenantContext, model_name: str, model_config: dict) -> BaseChatModel:
-    """Un ChatLiteLLM para `model_name` con los parámetros del agente.
+def get_llm(ctx: TenantContext, model_key: str = "default") -> BaseChatModel:
+    """El modelo principal del agente `model_key`.
 
-    Los fallbacks se construyen con esta misma función y los mismos parámetros: el
-    validador del gateway ya comprobó que cada fallback los acepta.
+    Lo construye el conector de su proveedor (`core.llm.build_chat_model`); el proveedor sale
+    del catálogo vía el gateway. Ver docs/plans/router-proveedores-llm.md.
     """
-    # temperature es opcional: None = no especificado → no se envía al proveedor
-    # (necesario para modelos reasoning que rechazan temperature != 1).
-    temperature = model_config.get("temperature")
-    max_tokens = model_config.get("max_tokens")
-    max_retries = model_config.get("max_retries", 2)
-    timeout = model_config.get("timeout", 60)
-    api_base = model_config.get("api_base")
-    # Parámetros extra por-proveedor (p.ej. {"reasoning_effort": "none"}). Se mergean
-    # como model_kwargs del LLM. Genérico: no requiere cambios de código por parámetro.
-    model_params = model_config.get("model_params") or {}
-
-    try:
-        from langchain_community.chat_models import ChatLiteLLM
-
-        llm_kwargs = {
-            "model": model_name,
-            "max_retries": max_retries,
-            "request_timeout": timeout,
-            "streaming": ctx.streaming,  # Habilitar/deshabilitar streaming
-        }
-
-        # temperature solo si se especificó (omitirlo deja el default del proveedor)
-        if temperature is not None:
-            llm_kwargs["temperature"] = temperature
-
-        # Parámetros extra del proveedor → model_kwargs (p.ej. reasoning_effort).
-        # `allowed_openai_params` le dice a LiteLLM que los mande tal cual: sin eso,
-        # LiteLLM decide por el NOMBRE del modelo qué acepta y bloquea lo que no reconoce
-        # antes de llamar al proveedor (así falló gpt-6-luna con LiteLLM 1.83). Quién
-        # acepta qué lo declara el catálogo (llm_models.allowedParams) y lo hace cumplir
-        # el validador del gateway al guardar el workflow.
-        if model_params:
-            llm_kwargs["model_kwargs"] = {
-                **model_params,
-                "allowed_openai_params": list(model_params.keys()),
-            }
-
-        if max_tokens:
-            llm_kwargs["max_tokens"] = max_tokens
-
-        if api_base:
-            llm_kwargs["api_base"] = api_base
-            logger.debug(
-                f"[{ctx.workflow_id}] Custom API base: {api_base}"
-            )
-
-        llm = ChatLiteLLM(**llm_kwargs)
-
-        logger.info(
-            f"[{ctx.workflow_id}] LLM initialized successfully: {model_name}"
-        )
-
-        return llm
-
-    except ImportError:
-        logger.error(
-            "ChatLiteLLM not available. Install with: pip install langchain-community litellm"
-        )
-        raise
-
-    except Exception as e:
-        logger.error(
-            f"[{ctx.workflow_id}] Failed to initialize LLM '{model_name}': {e}",
-            exc_info=True
-        )
-        raise
+    spec = _agent_specs(ctx, model_key)[0]
+    # Solo nombres de parámetros: sus valores vienen del config del cliente.
+    logger.info(
+        f"[{ctx.workflow_id}] Initializing LLM: {spec.model} ({spec.provider}, "
+        f"temperature={spec.temperature}, params={list(spec.params.keys()) or None})"
+    )
+    return build_chat_model(spec)
 
 
 def get_fallback_llms(ctx: TenantContext, model_key: str = "default") -> List[BaseChatModel]:
-    """Un LLM por cada modelo de `fallbacks`, en orden, con los parámetros del agente.
+    """Un modelo por cada fallback del agente, en orden, cada uno con su conector.
 
-    ChatLiteLLM no tiene campo `fallbacks`: pasárselo al constructor (como se hacía
-    antes) lo descartaba en silencio, así que los fallbacks configurados nunca se
-    usaron. Ahora se encadenan con `.with_fallbacks()` de LangChain en `build_runnable`.
+    Se encadenan con `.with_fallbacks()` de LangChain en `chain_fallbacks`.
     """
-    model_config = ctx.get_agent_config(model_key) or {}
-    fallbacks = [f for f in (model_config.get("fallbacks") or []) if isinstance(f, str) and f]
-    return [_build_chat_model(ctx, name, model_config) for name in fallbacks]
+    return [build_chat_model(spec) for spec in _agent_specs(ctx, model_key)[1:]]
 
 
 def build_runnable(ctx: TenantContext, model_key: str = "default", tools: List[BaseTool] | None = None):

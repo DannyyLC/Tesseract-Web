@@ -19,7 +19,7 @@ interface Props {
 export function OrganizationsMarginTable({ items, page, totalPages, onPageChange }: Props) {
   const t = useTranslations('Admin.Dashboard.OrgMargin');
   return (
-    <section className="rounded-2xl border border-border bg-surface">
+    <section className="rounded-2xl border border-border bg-dashboard-background">
       <div className="border-b border-border p-5">
         <h3 className="text-lg font-semibold text-text-primary">{t('title')}</h3>
         <p className="mt-1 text-xs text-text-secondary">{t('subtitle')}</p>

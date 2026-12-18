@@ -59,6 +59,8 @@ export function useDatasetMutations() {
   const invalidateRecords = (id?: string) => {
     if (id) {
       queryClient.invalidateQueries({ queryKey: ['datasets', 'records', id] });
+      // El detalle cuenta las filas y las imágenes sin descripción.
+      invalidateDetail(id);
     }
   };
 
@@ -198,8 +200,11 @@ export function useDatasetMedia(id: string) {
   const queryClient = useQueryClient();
   const media = useMemo(() => new DatasetMediaApi(`/datasets/${id}`), [id]);
 
-  const invalidateRecords = () =>
-    queryClient.invalidateQueries({ queryKey: ['datasets', 'records', id] });
+  // El detalle cuenta las filas y las imágenes sin descripción.
+  const invalidateRecords = () => {
+    void queryClient.invalidateQueries({ queryKey: ['datasets', 'records', id] });
+    void queryClient.invalidateQueries({ queryKey: ['datasets', 'detail', id] });
+  };
 
   /**
    * Antes de navegar a la descarga se hace una petición normal: si la sesión venció, el cliente
@@ -218,7 +223,7 @@ export function useDatasetMedia(id: string) {
     exportPackage,
     onImagesChanged: invalidateRecords,
     onImported: () => {
-      void invalidateRecords();
+      invalidateRecords();
       void queryClient.invalidateQueries({ queryKey: ['datasets', 'list'] });
     },
   };

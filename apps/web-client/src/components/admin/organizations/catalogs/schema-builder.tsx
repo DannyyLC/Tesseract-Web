@@ -11,6 +11,7 @@ import {
   ROUND_FUNCTION,
   slugifyKey,
 } from '@tesseract/types';
+import { InfiniteSelect } from '@/components/ui/infinite-select';
 
 /**
  * Clon admin de `(dashboard)/datasets/_components/schema-builder.tsx`. Misma lógica; se clona en
@@ -178,25 +179,26 @@ export function SchemaBuilder({ fields, onChange, savedFields = [] }: SchemaBuil
                   className="min-w-0 flex-1 rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors"
                 />
 
-                <select
-                  value={field.type}
-                  disabled={locked}
-                  onChange={(event) =>
-                    update(index, {
-                      type: event.target.value as DatasetFieldType,
-                      options: event.target.value === 'select' ? (field.options ?? []) : undefined,
-                      formula: event.target.value === 'number' ? field.formula : undefined,
-                    })
-                  }
-                  className="w-full rounded-xl border border-border bg-surface focus:bg-surface-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors disabled:opacity-60 sm:w-44 sm:shrink-0"
+                {/* Envoltura para el tooltip: un botón deshabilitado no recibe el puntero. */}
+                <div
+                  className="w-full sm:w-44 sm:shrink-0"
                   data-tooltip={locked ? t('typeLockedHint') : undefined}
                 >
-                  {DATASET_FIELD_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {TYPE_LABEL[type]}
-                    </option>
-                  ))}
-                </select>
+                  <InfiniteSelect
+                    value={field.type}
+                    disabled={locked}
+                    ariaLabel={t('columnTypeLabel')}
+                    options={DATASET_FIELD_TYPES.map((type) => ({ value: type, label: TYPE_LABEL[type] }))}
+                    onChange={(next) =>
+                      update(index, {
+                        type: next as DatasetFieldType,
+                        options: next === 'select' ? (field.options ?? []) : undefined,
+                        formula: next === 'number' ? field.formula : undefined,
+                      })
+                    }
+                    triggerClassName="flex w-full items-center justify-between rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none transition-colors focus:bg-surface-secondary"
+                  />
+                </div>
               </div>
 
               {field.type === 'select' && (

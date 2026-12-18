@@ -194,3 +194,93 @@ describe('MessengerController · gestión', () => {
     expect(roles).toContain(UserRole.VIEWER);
   });
 });
+
+/**
+ * Hasta que la firma cuadra, el cuerpo no es de fiar: los IDs de página son públicos y
+ * cualquiera puede hacer POST al webhook. Un POST sin firma válida no debe escribir nada,
+ * ni siquiera el estado de conexión que ven el cliente y el super admin.
+ */
+describe('MessengerController · webhook sin firma válida', () => {
+  const PAGE = 'p-1';
+  const calls: string[] = [];
+  const reads: Record<string, jest.Mock> = {
+    getMessengerConfigByPageId: jest.fn().mockResolvedValue({ id: 'ms-1', pageId: PAGE }),
+    verifySignature: jest.fn().mockResolvedValue(false),
+  };
+  // Cualquier método que no sea de lectura queda registrado para comprobar que no se llamó.
+  const service = new Proxy(reads, {
+    get: (target, prop: string) => {
+      if (prop in target) return target[prop];
+      return jest.fn(() => {
+        calls.push(prop);
+        return Promise.resolve(true);
+      });
+    },
+  });
+  const logger = { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() };
+  const controller = new MessengerController(
+    service as any,
+    logger as any,
+    {} as any,
+    {} as any,
+    {} as any,
+    {} as any,
+    {} as any,
+    {} as any,
+  );
+
+  const send = (body: unknown, rawBody?: Buffer) => {
+    const r: any = { req: { rawBody } };
+    r.status = jest.fn().mockReturnValue(r);
+    r.send = jest.fn().mockReturnValue(r);
+    r.json = jest.fn().mockReturnValue(r);
+    return controller
+      .handleWebhook(body, r, { 'x-hub-signature-256': 'sha256=falsa' })
+      .then(() => r);
+  };
+
+  const message = {
+    object: 'page',
+    entry: [
+      {
+        id: PAGE,
+        time: 1,
+        messaging: [
+          {
+            sender: { id: 'u-1' },
+            recipient: { id: PAGE },
+            timestamp: 1,
+            message: { mid: 'm-1', text: 'hola' },
+          },
+        ],
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    calls.length = 0;
+    jest.clearAllMocks();
+  });
+
+  it('firma inválida: responde 401 y no escribe nada', async () => {
+    const r = await send(message, Buffer.from(JSON.stringify(message)));
+
+    expect(reads.verifySignature).toHaveBeenCalled();
+    expect(r.status).toHaveBeenCalledWith(HttpStatus.UNAUTHORIZED);
+    expect(calls).toEqual([]);
+  });
+
+  it('object ajeno: no guarda el texto que manda quien llama', async () => {
+    const body = { object: 'Llama a soporte al 555 0000', entry: [{ id: PAGE }] };
+    await send(body, Buffer.from(JSON.stringify(body)));
+
+    expect(calls).toEqual([]);
+  });
+
+  it('sin raw body: responde 401 y no escribe nada', async () => {
+    const r = await send(message, undefined);
+
+    expect(r.status).toHaveBeenCalledWith(HttpStatus.UNAUTHORIZED);
+    expect(calls).toEqual([]);
+  });
+});

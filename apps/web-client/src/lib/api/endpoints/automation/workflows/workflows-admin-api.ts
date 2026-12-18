@@ -1,7 +1,7 @@
 import { unwrapData } from '@/lib/api/unwrap-data';
 import ApiRequestManager from '@/lib/api/api-request-manager';
 import { DEFAULT_PAGE_SIZE } from '@tesseract/types';
-import type { ApiResponse } from '@tesseract/types';
+import type { AcceptedModelParam, ApiResponse } from '@tesseract/types';
 
 import type { WorkflowConfig } from '@/lib/workflow-config/config-edit';
 
@@ -65,7 +65,6 @@ export interface AdminWorkflowDetail extends Omit<AdminWorkflowListItem, '_count
 
 export interface EditorContext {
   nodeCatalog: {
-    graph_type: string;
     schema_version: number;
     node_types: Record<
       string,
@@ -87,8 +86,15 @@ export interface EditorContext {
     tier: string;
     /** Si acepta `temperature` (los modelos de razonamiento rechazan valores ≠ default). */
     supportsTemperature: boolean;
+    /** Si el modelo tiene caché de prompts en el catálogo (habilita `prompt_cache`). */
+    supportsPromptCache: boolean;
     /** `model_params` aceptados: `{ param: [valores] }`, lista vacía = cualquier valor. */
     allowedParams: Record<string, string[]>;
+    /**
+     * Lo que el editor ofrece: el contrato del proveedor filtrado por el catálogo
+     * (`acceptedModelParams`). Es lo mismo que exige el validador del gateway al guardar.
+     */
+    params: AcceptedModelParam[];
   }[];
 }
 
@@ -154,7 +160,12 @@ export interface AdminWorkflowIntegration {
   status: string;
   isConnected: boolean;
   connectionError: string | null;
-  toolCatalog: { toolName: string; displayName: string; provider: string | null; icon: string | null };
+  toolCatalog: {
+    toolName: string;
+    displayName: string;
+    provider: string | null;
+    icon: string | null;
+  };
   /** Vinculada a ESTE workflow. */
   linked: boolean;
   /** Workflows vivos de la organización que la usan. */
@@ -165,6 +176,49 @@ export interface WorkflowIntegrationsPage {
   organization: { id: string; name: string };
   data: AdminWorkflowIntegration[];
   meta: { total: number; page: number; limit: number; totalPages: number };
+}
+
+export type AdminChannelConnectionStatus = 'CONNECTED' | 'DISCONNECTED' | 'ERROR';
+
+export interface AdminWorkflowMessengerPage {
+  id: string;
+  pageId: string;
+  pageName: string | null;
+  isActive: boolean;
+  connectionStatus: AdminChannelConnectionStatus;
+  connectionError: string | null;
+  lastConnectedAt: string | null;
+}
+
+export interface AdminWorkflowTelegramBot {
+  id: string;
+  botUsername: string | null;
+  displayName: string | null;
+  isActive: boolean;
+  /** Null = el cliente lo dio de alta y falta que el super admin lo apruebe. */
+  approvedAt: string | null;
+  connectionStatus: AdminChannelConnectionStatus;
+  connectionError: string | null;
+  lastConnectedAt: string | null;
+}
+
+export interface AdminWorkflowApiKey {
+  id: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+/** Solo lectura: el servidor nunca manda tokens, secretos ni el hash de la key. */
+export interface AdminWorkflowChannels {
+  messengerPages: AdminWorkflowMessengerPage[];
+  telegramBots: AdminWorkflowTelegramBot[];
+  apiKeys: AdminWorkflowApiKey[];
+  /** Cuántos hay de verdad: cada lista trae como mucho 50. */
+  totals: { messengerPages: number; telegramBots: number; apiKeys: number };
 }
 
 export interface UnlinkIntegrationResult {
@@ -384,6 +438,13 @@ class WorkflowsAdminApi {
     params.set('limit', String(query.limit ?? DEFAULT_PAGE_SIZE));
     const result = await this.apiRequestManager.get<ApiResponse<WorkflowIntegrationsPage>>(
       `${WorkflowsAdminApi.BASE_URL}/${id}/integrations?${params.toString()}`,
+    );
+    return unwrapData(result);
+  }
+
+  public async listChannels(id: string): Promise<AdminWorkflowChannels> {
+    const result = await this.apiRequestManager.get<ApiResponse<AdminWorkflowChannels>>(
+      `${WorkflowsAdminApi.BASE_URL}/${id}/channels`,
     );
     return unwrapData(result);
   }

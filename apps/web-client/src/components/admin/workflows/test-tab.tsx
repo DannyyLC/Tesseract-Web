@@ -30,6 +30,11 @@ import { useDictation } from '@/hooks/use-dictation';
 import RecordingBar from '@/components/ui/recording-bar';
 import { useApiErrorMessage } from '@/hooks/shared/use-api-error-message';
 import { ConversationHistoryMenu } from './conversation-history-menu';
+import {
+  CatalogImagesPreview,
+  adminConversationImageUrl,
+  readCatalogImageCaptions,
+} from '@/components/datasets/catalog-images-preview';
 import type {
   AdminTestExecutionDetail,
   AdminWorkflowDetail,
@@ -45,6 +50,10 @@ interface ThreadMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  /** Descripciones de las imágenes de catálogo que mandó el agente, en orden. */
+  images?: string[];
+  /** Id real del mensaje guardado: el local de streaming es temporal y no sirve para pedirlas. */
+  imagesMessageId?: string;
 }
 
 interface ExecRecord {
@@ -219,6 +228,23 @@ export function TestTab({ workflow }: Props) {
       { message: trimmed },
       conversationId ? { conversationId } : undefined,
       (event, data) => {
+        if (event === 'images') {
+          // Mismo evento que el chat del panel de usuario: el gateway guardó la respuesta antes de
+          // cerrar el stream y manda su id real para pedir las fotos.
+          const payload = data as { messageId?: string; images?: { caption?: string }[] };
+          if (payload?.messageId && payload.images?.length) {
+            const captions = payload.images.map((image) => image.caption ?? '');
+            setThread((prev) => {
+              const last = prev[prev.length - 1];
+              if (last?.role !== 'assistant') return prev;
+              return [
+                ...prev.slice(0, -1),
+                { ...last, images: captions, imagesMessageId: payload.messageId },
+              ];
+            });
+          }
+          return;
+        }
         const value = eventString(data);
         if (event === 'conversation_id') setConversationId(value);
         if (event === 'execution_id') {
@@ -282,6 +308,7 @@ export function TestTab({ workflow }: Props) {
           id: m.id,
           role: m.role === 'USER' ? 'user' : 'assistant',
           content: m.content,
+          images: readCatalogImageCaptions(m.metadata ?? undefined, m.role),
         })),
       );
       setExecHistory(
@@ -439,6 +466,16 @@ export function TestTab({ workflow }: Props) {
                         </div>
                       ) : (
                         <Loader2 size={14} className="animate-spin text-text-secondary" />
+                      )}
+                      {msg.images && conversationId && (
+                        <CatalogImagesPreview
+                          imageUrl={adminConversationImageUrl(
+                            workflow.organization.id,
+                            conversationId,
+                            msg.imagesMessageId ?? msg.id,
+                          )}
+                          captions={msg.images}
+                        />
                       )}
                     </div>
                   </div>

@@ -1,3 +1,4 @@
+import { AxiosError, AxiosHeaders } from 'axios';
 import { of, throwError } from 'rxjs';
 import { MetaTransporter } from './meta.transporter';
 import { WBTransporterResolver } from './wb-transporter.resolver';
@@ -113,7 +114,9 @@ describe('WhatsApp transporters', () => {
           type: 'text',
           text: { body: 'hola', preview_url: false },
         },
-        expect.objectContaining({ headers: expect.objectContaining({ 'X-API-Key': expect.any(String) }) }),
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'X-API-Key': expect.any(String) }),
+        }),
       );
     });
 
@@ -163,6 +166,26 @@ describe('WhatsApp transporters', () => {
       );
     });
 
+    it('plantilla NAMED: cada valor del cuerpo viaja con su parameter_name', async () => {
+      await transporter.sendTemplate(sender, '+525522222222', {
+        name: 'seguimiento',
+        language: 'es_MX',
+        variables: { body: ['Carlos', 'el stand'] },
+        bodyParameterNames: ['nombre', 'producto'],
+      });
+
+      const [, body] = mockHttpService.post.mock.calls[0];
+      expect(body.template.components).toEqual([
+        {
+          type: 'body',
+          parameters: [
+            { type: 'text', parameter_name: 'nombre', text: 'Carlos' },
+            { type: 'text', parameter_name: 'producto', text: 'el stand' },
+          ],
+        },
+      ]);
+    });
+
     it('falla con un error claro si la config no tiene phoneNumberId', async () => {
       await expect(
         transporter.sendTxtMessage({ ...sender, sessionData: null }, '+525522222222', 'hola'),
@@ -177,7 +200,25 @@ describe('WhatsApp transporters', () => {
     it('agrega filename solo a documentos y sigue aunque falle un archivo', async () => {
       jest.useFakeTimers();
       mockHttpService.post
-        .mockReturnValueOnce(throwError(() => ({ response: { data: { code: 'bad' } } })))
+        // Como lo lanza @nestjs/axios: un AxiosError con la respuesta del proveedor.
+        .mockReturnValueOnce(
+          throwError(
+            () =>
+              new AxiosError(
+                'Request failed with status code 400',
+                'ERR_BAD_REQUEST',
+                undefined,
+                undefined,
+                {
+                  data: { code: 'bad' },
+                  status: 400,
+                  statusText: 'Bad Request',
+                  headers: {},
+                  config: { headers: new AxiosHeaders() },
+                },
+              ),
+          ),
+        )
         .mockReturnValueOnce(of({ data: {} }));
 
       const pending = transporter.sendFiles(sender, '+525522222222', [
@@ -208,7 +249,9 @@ describe('WhatsApp transporters', () => {
       expect(mockHttpService.post).toHaveBeenCalledWith(
         `${YCloudTransporter.api_base_url}/whatsapp/inboundMessages/m-1/typingIndicator`,
         {},
-        expect.objectContaining({ headers: expect.objectContaining({ 'X-API-Key': expect.any(String) }) }),
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'X-API-Key': expect.any(String) }),
+        }),
       );
       expect(mockHttpService.post).toHaveBeenCalledWith(
         `${YCloudTransporter.api_base_url}/whatsapp/inboundMessages/m-2/typingIndicator`,

@@ -12,13 +12,13 @@ import pytest
 import re
 import sys
 from pathlib import Path
-from unittest.mock import patch, Mock, MagicMock
+from unittest.mock import patch, Mock
 
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
-from core.context import TenantContext
-from tools.registry import _filter_tool_functions, load_specific_tool, load_tools
+from core.context import TenantContext  # noqa: E402
+from tools.registry import _filter_tool_functions, load_specific_tool, load_tools  # noqa: E402
 
 
 # ──────────────────────────────────────────────
@@ -459,11 +459,7 @@ class TestToolNameNormalization:
 
 class TestGetLlm:
 
-    @patch("langchain_community.chat_models.ChatLiteLLM")
-    def test_returns_llm_with_model_config(self, mock_chat_class):
-        mock_llm = Mock()
-        mock_chat_class.return_value = mock_llm
-
+    def test_returns_llm_with_model_config(self):
         ctx = make_ctx(agents_config={
             "default": {
                 "model": "gpt-4o",
@@ -474,11 +470,10 @@ class TestGetLlm:
         from tools.registry import get_llm
         result = get_llm(ctx, "default")
 
-        mock_chat_class.assert_called_once()
-        call_kwargs = mock_chat_class.call_args[1]
-        assert call_kwargs["model"] == "gpt-4o"
-        assert call_kwargs["temperature"] == 0.5
-        assert result is mock_llm
+        # OpenAI: conector propio (Responses API).
+        assert result.spec.model == "gpt-4o"
+        assert result.spec.provider == "openai"
+        assert result.spec.temperature == 0.5
 
     def test_raises_when_no_model_config(self):
         ctx = make_ctx(agents_config={})
@@ -487,8 +482,7 @@ class TestGetLlm:
         with pytest.raises(ValueError, match="No model configuration"):
             get_llm(ctx, "default")
 
-    @patch("langchain_community.chat_models.ChatLiteLLM")
-    def test_raises_when_model_name_missing(self, mock_chat_class):
+    def test_raises_when_model_name_missing(self):
         ctx = make_ctx(agents_config={
             "default": {"temperature": 0.7}  # sin "model"
         })
@@ -497,17 +491,19 @@ class TestGetLlm:
         with pytest.raises(ValueError, match="missing 'model'"):
             get_llm(ctx, "default")
 
-    @patch("langchain_community.chat_models.ChatLiteLLM")
-    def test_passes_streaming_flag(self, mock_chat_class):
-        mock_chat_class.return_value = Mock()
-
+    def test_passes_streaming_flag(self):
         ctx = make_ctx(
             agents_config={"default": {"model": "gpt-4o"}},
             streaming=True,
         )
 
         from tools.registry import get_llm
-        get_llm(ctx, "default")
 
-        call_kwargs = mock_chat_class.call_args[1]
-        assert call_kwargs["streaming"] is True
+        assert get_llm(ctx, "default").spec.streaming is True
+
+    def test_cache_key_por_workflow_y_agente(self):
+        ctx = make_ctx(agents_config={"ventas": {"model": "gpt-4o"}})
+
+        from tools.registry import get_llm
+
+        assert get_llm(ctx, "ventas").spec.cache_key == f"{ctx.workflow_id}:ventas"

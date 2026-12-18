@@ -34,7 +34,9 @@ const models: EditorContext['models'] = [
     provider: 'anthropic',
     tier: 'STANDARD',
     supportsTemperature: false,
+    supportsPromptCache: false,
     allowedParams: {},
+    params: [],
   },
   {
     id: '2',
@@ -42,7 +44,11 @@ const models: EditorContext['models'] = [
     provider: 'openai',
     tier: 'STANDARD',
     supportsTemperature: true,
+    supportsPromptCache: false,
     allowedParams: { reasoning_effort: ['low', 'medium', 'high', 'xhigh'] },
+    params: [
+      { name: 'reasoning_effort', type: 'string', values: ['low', 'medium', 'high', 'xhigh'] },
+    ],
   },
   {
     id: '3',
@@ -50,7 +56,19 @@ const models: EditorContext['models'] = [
     provider: 'openai',
     tier: 'BASIC',
     supportsTemperature: true,
-    allowedParams: { reasoning_effort: [] },
+    supportsPromptCache: false,
+    allowedParams: { reasoning_effort: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] },
+    params: [{ name: 'reasoning_effort', type: 'string', values: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] }],
+  },
+  {
+    id: '4',
+    modelName: 'claude-haiku-5-5',
+    provider: 'anthropic',
+    tier: 'BASIC',
+    supportsTemperature: false,
+    supportsPromptCache: true,
+    allowedParams: {},
+    params: [{ name: 'prompt_cache', type: 'boolean', values: [] }],
   },
 ];
 
@@ -112,12 +130,12 @@ describe('AgentsTab — capacidades del modelo', () => {
     expect(latest.agents?.ventas?.model_params).toEqual({ reasoning_effort: 'high' });
   });
 
-  it('con lista vacía ofrece un campo de texto libre', () => {
+  it('ofrece solo los valores que el modelo declara', () => {
     render(<Harness agent={{ model: 'gpt-6-luna', model_params: { reasoning_effort: 'none' } }} />);
 
-    const input = screen.getByLabelText('reasoning_effort');
-    expect(input.tagName).toBe('INPUT');
-    expect(input).toHaveValue('none');
+    const select = screen.getByLabelText('reasoning_effort');
+    expect(select.tagName).toBe('SELECT');
+    expect(select).toHaveValue('none');
   });
 
   it('al cambiar a un modelo que no los acepta quita temperature y model_params y lo avisa', async () => {
@@ -145,6 +163,30 @@ describe('AgentsTab — capacidades del modelo', () => {
     expect(screen.getByText(/notAcceptedByModel/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'removeNotAccepted' }));
+
+    expect(latest.agents?.ventas?.model_params).toBeUndefined();
+  });
+
+  it('un parámetro booleano es una casilla: marcar escribe true y desmarcar borra la llave', async () => {
+    render(<Harness agent={{ model: 'claude-haiku-5-5' }} />);
+
+    const checkbox = screen.getByLabelText('prompt_cache');
+    expect(checkbox).not.toBeChecked();
+
+    await userEvent.click(checkbox);
+    expect(latest.agents?.ventas?.model_params).toEqual({ prompt_cache: true });
+
+    await userEvent.click(checkbox);
+    expect(latest.agents?.ventas?.model_params).toBeUndefined();
+  });
+
+  it('al cambiar a un modelo sin caché quita prompt_cache', async () => {
+    render(<Harness agent={{ model: 'claude-haiku-5-5', model_params: { prompt_cache: true } }} />);
+
+    await userEvent.selectOptions(
+      screen.getByDisplayValue(/claude-haiku-5-5/),
+      'claude-sonnet-5-5',
+    );
 
     expect(latest.agents?.ventas?.model_params).toBeUndefined();
   });

@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { DatasetField } from '@tesseract/types';
 import PermissionGuard from '@/components/auth/permission-guard';
 import { DatasetDangerZone } from '@/components/datasets/dataset-danger-zone';
+import { MissingDescriptionsNotice } from '@/components/datasets/dataset-image-cell';
 import { DatasetDetailsModal } from '@/components/datasets/dataset-details-modal';
 import { ImportDatasetModal } from '@/components/datasets/import-dataset-modal';
 import { RecordsGrid } from '@/components/datasets/records-grid';
@@ -285,6 +286,8 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
             canDelete={canEdit}
           />
 
+          <MissingDescriptionsNotice count={dataset.imagesWithoutDescription} />
+
           <RecordsGrid
             fields={dataset.fields}
             records={records?.items ?? []}
@@ -293,9 +296,7 @@ export default function DatasetDetailPage({ params }: { params: Promise<{ id: st
             readOnly={!canEdit}
             createDisabledReason={atRowLimit ? t('writesBlocked') : undefined}
             selection={canEdit ? selection : undefined}
-            onCreate={async (data) => {
-              await createRecord.mutateAsync({ id, data });
-            }}
+            onCreate={(data) => createRecord.mutateAsync({ id, data })}
             onUpdate={async (recordId, data) => {
               await updateRecord.mutateAsync({ id, recordId, data });
             }}

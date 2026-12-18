@@ -52,10 +52,11 @@ const NOT_SUPER_ADMIN: Prisma.AuditLogWhereInput = {
 };
 
 /**
- * Días que se conservan los eventos. Sin la variable la purga no borra nada: el plazo se decide
- * con fundamento legal (ver docs/todo.md), no por defecto en el código.
+ * Días que se conservan los eventos: cinco años. La LFPDPPP (art. 2, fr. III) permite conservar
+ * datos bloqueados hasta que prescriban las responsabilidades, y la facultad de sancionar prescribe
+ * en cinco años (LFPA art. 79, supletoria por el art. 4 de la LFPDPPP).
  */
-const RETENTION_ENV = 'AUDIT_LOG_RETENTION_DAYS';
+export const AUDIT_LOG_RETENTION_DAYS = 1826;
 
 /** Correo con el que se registran las acciones que ejecuta la plataforma, sin usuario detrás. */
 export const SYSTEM_ACTOR_EMAIL = 'sistema@tesseract.internal';
@@ -301,18 +302,11 @@ export class AuditService {
   }
 
   /**
-   * Purga según `AUDIT_LOG_RETENTION_DAYS`. La ejecuta a diario el evento de plataforma
-   * `PURGE_AUDIT_LOGS`. Sin la variable (o con un valor inválido) no
-   * hace nada: borrar evidencia con un plazo equivocado no tiene vuelta atrás.
+   * Borra los eventos de más de `AUDIT_LOG_RETENTION_DAYS` días. La ejecuta a diario el evento de
+   * plataforma `PURGE_AUDIT_LOGS`, así que cada corrida solo alcanza un día de eventos.
    */
   async purgeExpired(): Promise<number> {
-    const raw = process.env[RETENTION_ENV];
-    const days = Number(raw);
-    if (!raw || !Number.isInteger(days) || days <= 0) {
-      this.logger.debug(`${RETENTION_ENV} sin definir: la bitácora no se purga`);
-      return 0;
-    }
-
+    const days = AUDIT_LOG_RETENTION_DAYS;
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const { count } = await this.prisma.auditLog.deleteMany({
       where: { timestamp: { lt: cutoff } },

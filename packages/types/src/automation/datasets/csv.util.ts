@@ -1,4 +1,5 @@
 import type { DatasetField } from './datasets';
+import { datasetImageDescriptionHeader, datasetImageDescriptionKey } from './images';
 
 /**
  * Lectura y mapeo de CSV para la importación de filas.
@@ -137,6 +138,11 @@ export interface CsvHeaderMatch {
    * Es lo que la importación usa para leer cada celda por su índice.
    */
   columns: (DatasetField | null)[];
+  /**
+   * Posicional, igual que `columns`: la columna de imagen a la que describe cada columna del
+   * archivo (`Foto (descripción)`), o `null` si no es una columna de descripciones.
+   */
+  descriptions: (DatasetField | null)[];
   /** Campos del catálogo que el archivo sí trae. */
   recognized: DatasetField[];
   /** Encabezados del archivo que no mapean a ninguna columna: se van a ignorar. */
@@ -157,6 +163,9 @@ export interface CsvHeaderMatch {
  *   espacios en el borde. Pedirle al cliente que conozca las keys sería absurdo cuando la UI se las
  *   esconde, y un espacio de más al copiar de Excel no debería costarle una columna.
  *
+ * Una columna de imagen acepta además su columna de descripciones, `<nombre> (descripción)`, tal
+ * como la escribe la exportación.
+ *
  * Cualquier otra diferencia —un acento, un plural, una palabra de más— deja la columna sin mapear.
  * Eso no es un descuido: adivinar cuál quiso decir es lo que llevaría a importar precios en la
  * columna equivocada.
@@ -174,6 +183,15 @@ export function matchCsvHeader(fields: DatasetField[], header: string[]): CsvHea
   const names = header.map((name) => fromCsvCell(name.trim()).toLowerCase());
   const columns = names.map((name) => byHeader.get(name) ?? null);
 
+  const byDescriptionHeader = new Map<string, DatasetField>();
+  for (const field of capturable.filter((candidate) => candidate.type === 'image')) {
+    byDescriptionHeader.set(datasetImageDescriptionKey(field.key).toLowerCase(), field);
+    byDescriptionHeader.set(datasetImageDescriptionHeader(field.label).toLowerCase(), field);
+  }
+  const descriptions = names.map((name, index) =>
+    columns[index] ? null : (byDescriptionHeader.get(name) ?? null),
+  );
+
   const recognizedKeys = new Set(
     columns.filter((column): column is DatasetField => column !== null).map((column) => column.key),
   );
@@ -188,11 +206,15 @@ export function matchCsvHeader(fields: DatasetField[], header: string[]): CsvHea
 
   return {
     columns,
+    descriptions,
     recognized: capturable.filter((field) => recognizedKeys.has(field.key)),
     // Una coma final deja un encabezado vacío que no es una columna mal escrita: no se reporta.
     unknownHeaders: header.filter(
       (name, index) =>
-        columns[index] === null && name.trim() !== '' && !computed.has(names[index]),
+        columns[index] === null &&
+        descriptions[index] === null &&
+        name.trim() !== '' &&
+        !computed.has(names[index]),
     ),
     missingFields: capturable.filter((field) => !recognizedKeys.has(field.key)),
   };

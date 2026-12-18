@@ -2,7 +2,7 @@
 gRPC Servicer — implementación del contrato AgentsService.
 
 Adapta la lógica existente de api/routes.py al transporte gRPC.
-La lógica de negocio (build_context, create_agent_graph, tokens) no cambia.
+La lógica de negocio (build_context, create_pipeline_agent, tokens) no cambia.
 """
 
 import json
@@ -13,16 +13,16 @@ import grpc
 from agents.v1 import agents_pb2, agents_pb2_grpc
 from langchain_core.messages import HumanMessage, ToolMessage
 from api.deps import AgentExecutionRequest, validate_request, build_context
-from core.agent_factory import build_initial_state, create_agent_graph
 from core.message_utils import (
     convert_message_history_to_langchain,
     convert_langchain_messages_to_dict,
     extract_human_handoff_from_messages,
     extract_outbound_images_from_messages,
 )
+from core.llm import visible_text
 from core.llm_errors import LLMCallError
-from core.usage import UsageAccumulator
-from graphs.pipeline import NO_STREAM_TAG, get_node_catalog
+from core.usage import UsageAccumulator, execution_totals
+from graphs.pipeline import NO_STREAM_TAG, create_pipeline_agent, get_node_catalog, initial_state
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,28 @@ logger = logging.getLogger(__name__)
 
 # ── Proto ↔ dict converters ───────────────────────────────────────────────────
 
+def _provider_params_to_dict(cfg: agents_pb2.AgentConfig) -> dict:
+    """Los parámetros del `oneof provider_params`, solo los que vienen puestos.
+
+    Los campos son `optional`: ausente = no se manda al proveedor, así que se copian solo los
+    presentes (`ListFields`) y nunca los defaults del proto. Si el oneof es de otro proveedor
+    que el del modelo, el gateway mandó una config incoherente: se descarta con un WARNING
+    (solo nombres, nunca valores) en lugar de pasarle a un proveedor parámetros de otro.
+    """
+    which = cfg.WhichOneof("provider_params")
+    if which is None:
+        return {}
+    if cfg.provider and which != cfg.provider:
+        logger.warning(
+            "provider_params de %s para un modelo de %s (%s): se ignoran",
+            which,
+            cfg.provider,
+            cfg.model,
+        )
+        return {}
+    return {field.name: value for field, value in getattr(cfg, which).ListFields()}
+
+
 def _agent_config_to_dict(cfg: agents_pb2.AgentConfig) -> dict:
     """
     Un AgentConfig proto → dict del agente.
@@ -47,6 +69,9 @@ def _agent_config_to_dict(cfg: agents_pb2.AgentConfig) -> dict:
     rechazan temperature != 1). model_params_json (JSON object) → model_params
     (model_kwargs del LLM). signal_tools_json (JSON array) → signal_tools, que el
     motor construye y bindea vía tools.signals.load_signal_tools.
+
+    provider, fallback_models y provider_params son el contrato de los conectores por
+    proveedor. Un gateway viejo no los manda: provider queda en None y las listas vacías.
     """
     def _parse_json(raw: str, expected_type):
         if not raw:
@@ -68,6 +93,17 @@ def _agent_config_to_dict(cfg: agents_pb2.AgentConfig) -> dict:
         "api_base": cfg.api_base or None,
         "model_params": _parse_json(cfg.model_params_json, dict),
         "signal_tools": _parse_json(cfg.signal_tools_json, list),
+        "provider": cfg.provider or None,
+        "max_output_tokens": cfg.max_output_tokens or None,
+        "fallback_models": [
+            {
+                "model": f.model,
+                "provider": f.provider or None,
+                "max_output_tokens": f.max_output_tokens or None,
+            }
+            for f in cfg.fallback_models
+        ],
+        "provider_params": _provider_params_to_dict(cfg),
     }
 
 
@@ -123,23 +159,33 @@ def _filter_persistent_variables(variables: dict, ctx) -> str:
     return json.dumps(persisted)
 
 
+def _first_block(state: dict) -> dict | None:
+    """El primer bloqueo de seguridad del turno ({agent, reason}), o None."""
+    blocks = state.get("content_blocked") or []
+    if not blocks:
+        return None
+    first = blocks[0]
+    return {"agent": first.get("agent", ""), "reason": first.get("reason", "")}
+
+
 def _build_execution_metadata(
     execution_time_ms: int,
-    graph_type: str,
     agents_count: int,
     usage_by_model: dict,
     human_handoff: dict | None,
     variables_json: str = "{}",
+    content_blocked: dict | None = None,
     outbound_images_json: str = "[]",
 ) -> agents_pb2.ExecutionMetadata:
-    total_input = sum(v["input_tokens"] for v in usage_by_model.values())
-    total_output = sum(v["output_tokens"] for v in usage_by_model.values())
+    total_input, total_output = execution_totals(usage_by_model)
 
     model_usage_proto = {
         name: agents_pb2.ModelUsage(
             input_tokens=v["input_tokens"],
             output_tokens=v["output_tokens"],
             total_tokens=v["total_tokens"],
+            cache_read_tokens=v.get("cache_read_tokens", 0),
+            cache_write_tokens=v.get("cache_write_tokens", 0),
         )
         for name, v in usage_by_model.items()
     }
@@ -152,7 +198,6 @@ def _build_execution_metadata(
 
     return agents_pb2.ExecutionMetadata(
         execution_time_ms=execution_time_ms,
-        graph_type=graph_type,
         agents_count=agents_count,
         input_tokens=total_input,
         output_tokens=total_output,
@@ -160,6 +205,15 @@ def _build_execution_metadata(
         usage_by_model=model_usage_proto,
         human_handoff_requested=handoff_proto,
         variables_json=variables_json,
+        content_blocked=(
+            agents_pb2.ContentBlocked(
+                blocked=True,
+                reason=content_blocked.get("reason", ""),
+                agent=content_blocked.get("agent", ""),
+            )
+            if content_blocked
+            else None
+        ),
         outbound_images_json=outbound_images_json,
     )
 
@@ -190,13 +244,6 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
         context: grpc.aio.ServicerContext,
     ) -> agents_pb2.NodeCatalogResponse:
         """Catálogo autodescriptivo de tipos de nodo (ver graphs/pipeline/catalog.py)."""
-        graph_type = request.graph_type or "pipeline"
-        if graph_type != "pipeline":
-            await context.abort(
-                grpc.StatusCode.INVALID_ARGUMENT,
-                f"No hay catálogo para graph_type '{graph_type}' (disponible: pipeline)",
-            )
-
         return agents_pb2.NodeCatalogResponse(catalog_json=json.dumps(get_node_catalog()))
 
     async def Execute(
@@ -211,7 +258,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
             pydantic_req = _proto_to_pydantic_request(request)
             validated = validate_request(pydantic_req)
             ctx = build_context(validated)
-            graph = create_agent_graph(ctx)
+            graph = create_pipeline_agent(ctx)
 
             messages = convert_message_history_to_langchain(validated.message_history)
             messages.append(HumanMessage(content=validated.user_message))
@@ -220,9 +267,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
             # Cargar variables persistidas de la conversación (las popula el Gateway). Las variables
             # efímeras (p.ej. reroute_count) no llegan aquí y el grafo las inicializa cuando las necesita.
             persisted_variables = validated.user_metadata.get("variables", {}) or {}
-            result = graph.invoke(build_initial_state(
-                ctx.graph_config.get("type", ""), messages, persisted_variables,
-            ))
+            result = graph.invoke(initial_state(messages, persisted_variables))
             execution_time_ms = int((time.time() - start_time) * 1000)
 
             output_messages = result.get("messages", [])
@@ -265,11 +310,11 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
 
             metadata = _build_execution_metadata(
                 execution_time_ms=execution_time_ms,
-                graph_type=ctx.graph_config.get("type", ""),
                 agents_count=len(ctx.agents_config),
                 usage_by_model=usage_by_model,
                 human_handoff=human_handoff,
                 variables_json=_filter_persistent_variables(result.get("variables", {}), ctx),
+                content_blocked=_first_block(result),
                 # Solo las llamadas de ESTE turno: el historial no trae tool calls, pero el recorte
                 # deja claro que una imagen pedida en otro turno nunca se reenvía.
                 outbound_images_json=json.dumps(
@@ -303,6 +348,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
 
         human_handoff: dict | None = None
         final_variables: dict = {}
+        content_blocked: dict | None = None
         # Las salidas de `send_dataset_image` de este turno, para la misma extracción que `Execute`.
         image_tool_outputs: list[ToolMessage] = []
 
@@ -310,7 +356,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
             pydantic_req = _proto_to_pydantic_request(request)
             validated = validate_request(pydantic_req)
             ctx = build_context(validated, streaming=True)
-            graph = create_agent_graph(ctx)
+            graph = create_pipeline_agent(ctx)
 
             default_model = (ctx.get_agent_config("default") or {}).get("model", "unknown")
             accumulator = UsageAccumulator(default_model)
@@ -322,9 +368,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
             persisted_variables = validated.user_metadata.get("variables", {}) or {}
 
             async for event in graph.astream_events(
-                build_initial_state(
-                    ctx.graph_config.get("type", ""), messages, persisted_variables,
-                ),
+                initial_state(messages, persisted_variables),
                 version="v2",
             ):
                 event_type = event.get("event", "")
@@ -337,6 +381,8 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
                         output = event.get("data", {}).get("output")
                         if isinstance(output, dict) and "variables" in output:
                             final_variables = output["variables"]
+                        if isinstance(output, dict):
+                            content_blocked = _first_block(output)
 
                 if event_type == "on_chat_model_stream":
                     # Las llamadas LLM de especialistas en modo paralelo van marcadas
@@ -344,9 +390,14 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
                     # synthesizer / agentes en modo single emiten tokens).
                     if NO_STREAM_TAG in (event.get("tags") or []):
                         continue
+                    # Solo texto visible: `content` puede ser una lista de bloques (preámbulo,
+                    # razonamiento) y el proto espera texto. Con los conectores propios cada
+                    # llamada llega en un solo fragmento, vacío si terminó en tool calls: el
+                    # panel ya no muestra preámbulos ni respuestas duplicadas.
                     chunk = event.get("data", {}).get("chunk")
-                    if chunk and hasattr(chunk, "content") and chunk.content:
-                        yield agents_pb2.AgentStreamEvent(type="token", content=chunk.content)
+                    text = visible_text(chunk) if chunk is not None else ""
+                    if text:
+                        yield agents_pb2.AgentStreamEvent(type="token", content=text)
 
                 elif event_type == "on_tool_start":
                     tool_name = event.get("name", "unknown")
@@ -402,8 +453,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
             usage_by_model = accumulator.totals()
 
             execution_time_ms = int((time.time() - start_time) * 1000)
-            total_input = sum(v["input_tokens"] for v in usage_by_model.values())
-            total_output = sum(v["output_tokens"] for v in usage_by_model.values())
+            total_input, total_output = execution_totals(usage_by_model)
 
             yield agents_pb2.AgentStreamEvent(
                 type="metadata",
@@ -416,6 +466,7 @@ class AgentsServicer(agents_pb2_grpc.AgentsServiceServicer):
                     "usage_by_model": usage_by_model,
                     "human_handoff_requested": human_handoff,
                     "variables_json": _filter_persistent_variables(final_variables, ctx),
+                    "content_blocked": content_blocked,
                     "outbound_images_json": json.dumps(
                         extract_outbound_images_from_messages(image_tool_outputs)
                     ),

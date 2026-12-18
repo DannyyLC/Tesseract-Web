@@ -10,7 +10,10 @@ import { SecretFieldsCipher } from '@/automation/tools/core/secret-fields-cipher
 import { CreditsService } from '@/billing/credits/credits.service';
 import { EndUsersService } from '@/identity/end-users/end-users.service';
 import { OrganizationsService } from '@/identity/organizations/organizations.service';
-import { IWBPayloadConsumer } from '@/messaging/channels/whatsapp-config/payload-consumers/wb-payload-consumer.interface';
+import {
+  EBMessageType,
+  IWBPayloadConsumer,
+} from '@/messaging/channels/whatsapp-config/payload-consumers/wb-payload-consumer.interface';
 import {
   WHATSAPP_SESSION_SECRET_FIELDS,
   whatsappSessionContext,
@@ -73,7 +76,7 @@ import { AgentsService } from '../agents/agents.service';
 import {
   AgentToolInstance,
   MessageHistoryDto,
-  UserType
+  UserType,
 } from '../agents/dto/agent-execution-request.dto';
 import { ExecutionMetadataDto } from '../agents/dto/agent-execution-response.dto';
 import { DatasetTokenService } from '../datasets/core/dataset-token.service';
@@ -83,13 +86,18 @@ import {
   EventTurnContext,
   ScheduledEventsContextService,
 } from '../scheduled-events/core/scheduled-events-context.service';
-import { TokenUsage } from '../llm-models/dto/types';
-import { ToolsService } from '../tools/core/tools.service';
 import {
-  assertMaxTokensWithinCategory,
-} from './category-token-ceiling';
+  costBreakdownEntry,
+  toTokenUsageByModel,
+  type CostBreakdownEntry,
+} from '../llm-models/dto/types';
+import { ToolsService } from '../tools/core/tools.service';
+import { assertMaxTokensWithinCategory } from './category-token-ceiling';
 import { selectMessagesToArchive } from './compaction-window';
 import { collectConfiguredModels, resolveContextWindowBudget } from './context-window-budget';
+import { withModelCatalog } from './agent-model-catalog';
+import { resolveContentBlockedMessage } from './content-policy';
+import type { ConnectorModelInfo } from '../llm-models/llm-models.service';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { UpdateWorkflowDto } from './dto/update-workflow.dto';
 import { resolvePresenceIndicators } from './presence-indicators';
@@ -99,6 +107,8 @@ import {
   resolveAssistantOutput,
 } from '@/messaging/interactive-options/interactive-options';
 import { WorkflowConfigValidator } from './workflow-config.validator';
+import { SENDABLE_TEMPLATE_WHERE } from '@/messaging/channels/whatsapp-config/templates/template-sendability';
+import { TemplateImageTokenService } from '@/messaging/channels/whatsapp-config/templates/template-image-token.service';
 
 /**
  * Variables reservadas de la plataforma. Un workflow las deja en sus variables
@@ -190,6 +200,7 @@ export class WorkflowsService {
     private readonly configValidator: WorkflowConfigValidator,
     private readonly datasetTokenService: DatasetTokenService,
     private readonly datasetImagesService: DatasetImagesService,
+    private readonly templateImageTokenService: TemplateImageTokenService,
     private readonly interventionTokenService: InterventionTokenService,
     private readonly endUsersService: EndUsersService,
     private readonly secretFieldsCipher: SecretFieldsCipher,
@@ -972,9 +983,7 @@ export class WorkflowsService {
       | undefined;
     // Metadata del mensaje del cliente que solo conoce el canal (p. ej. qué botón tocó en
     // WhatsApp). Se guarda tal cual; el agente no la ve.
-    const userMessageMetadata = metadata?.userMessageMetadata as
-      | Prisma.InputJsonObject
-      | undefined;
+    const userMessageMetadata = metadata?.userMessageMetadata as Prisma.InputJsonObject | undefined;
     let attachments:
       | {
           type: MessageAttachmentType;
@@ -1024,7 +1033,7 @@ export class WorkflowsService {
       // el mismo audio y guardando el texto duplicado en el historial.
       if (preProcessedAttachments) {
         attachments = undefined;
-      } else if (whatsappData.getMessageType() === 'image') {
+      } else if (whatsappData.getMessageType() === EBMessageType.Image) {
         const imageSource = await whatsappData.imageSource();
         const imageLink = imageSource?.url;
         if (imageLink) {
@@ -1037,7 +1046,7 @@ export class WorkflowsService {
             },
           ];
         }
-      } else if (whatsappData.getMessageType() === 'audio') {
+      } else if (whatsappData.getMessageType() === EBMessageType.Audio) {
         const audioSource = await whatsappData.audioSource();
         const audioLink = audioSource?.url;
         if (audioLink) {
@@ -1300,6 +1309,28 @@ export class WorkflowsService {
       this.logger.debug(`Llamando al AgentsService`);
       const agentResponse = await this.agentsService.execute(payload);
 
+      // Bloqueo de seguridad del proveedor: no es un error. Si no quedó ninguna respuesta, el
+      // cliente recibe el mensaje que configuró el workflow; se guarda y se cobra como cualquier
+      // turno (ver content-policy.ts).
+      const contentBlocked = agentResponse.metadata?.content_blocked;
+      if (contentBlocked?.blocked) {
+        this.logger.warn(
+          `Ejecución ${execution.id}: el proveedor bloqueó la respuesta del agente ` +
+            `"${contentBlocked.agent}" (${contentBlocked.reason})`,
+        );
+        const hasAnswer = (agentResponse.messages ?? []).some(
+          (m) => m.role?.toUpperCase() === ChatRole.ASSISTANT && m.content?.trim(),
+        );
+        if (!hasAnswer) {
+          agentResponse.messages = [
+            {
+              role: 'assistant',
+              content: resolveContentBlockedMessage(workflow.config),
+            },
+          ];
+        }
+      }
+
       // 6. GUARDAR SOLO EL ÚLTIMO MENSAJE (RESPUESTA DEL ASISTENTE)
       const messages = agentResponse.messages || [];
       const lastMessage = messages[messages.length - 1]; // Último mensaje = respuesta del asistente
@@ -1313,7 +1344,9 @@ export class WorkflowsService {
       // intervenida, la respuesta no se guarda ni sale (`skipped: 'hitl'` hace que los
       // workers no envíen nada), pero la ejecución sí ocurrió: costo y créditos siguen igual.
       const suppressedByHitl =
-        !!conversation.endUserId && !userId && (await this.isConversationIntervened(conversation.id));
+        !!conversation.endUserId &&
+        !userId &&
+        (await this.isConversationIntervened(conversation.id));
 
       if (suppressedByHitl) {
         this.logger.log(
@@ -1383,28 +1416,19 @@ export class WorkflowsService {
       const usageByModel = responseMetadata.usage_by_model ?? {};
 
       let costUSD = 0;
-      const costBreakdown: { model: string; cost: number }[] = [];
+      const costBreakdown: CostBreakdownEntry[] = [];
 
       // Si hay usage_by_model, usar batch query (1 query para todos los modelos)
       if (Object.keys(usageByModel).length > 0) {
         try {
-          // Convertir formato para batch query
-          const usageForBatch: Record<string, TokenUsage> = {};
-          for (const [modelName, usage] of Object.entries(usageByModel)) {
-            usageForBatch[modelName] = {
-              inputTokens: (usage as { input_tokens?: number })?.input_tokens ?? 0,
-              outputTokens: (usage as { output_tokens?: number })?.output_tokens ?? 0,
-              totalTokens: (usage as { total_tokens?: number })?.total_tokens ?? 0,
-            };
-          }
+          // BATCH QUERY: costos de todos los modelos en 1 query, con su caché.
+          const calculations = await this.llmModelsService.calculateCostBatch(
+            toTokenUsageByModel(usageByModel),
+          );
 
-          // BATCH QUERY: Obtener costos de todos los modelos en 1 query
-          const calculations = await this.llmModelsService.calculateCostBatch(usageForBatch);
-
-          // Sumar costos
           for (const calc of calculations) {
             costUSD += calc.totalCost;
-            costBreakdown.push({ model: calc.model, cost: calc.totalCost });
+            costBreakdown.push(costBreakdownEntry(calc));
           }
         } catch (error) {
           this.logger.error(`Error en batch calculation de costos: ${(error as Error).message}`);
@@ -1425,7 +1449,7 @@ export class WorkflowsService {
               totalTokens,
             });
             costUSD = costCalculation.totalCost;
-            costBreakdown.push({ model: modelUsed, cost: costUSD });
+            costBreakdown.push(costBreakdownEntry(costCalculation));
           } catch (error) {
             this.logger.error(
               `Error calculando costo para modelo ${modelUsed}: ${(error as Error).message}`,
@@ -1462,6 +1486,10 @@ export class WorkflowsService {
       const updates: Promise<unknown>[] = [
         // Update execution: TODOS los campos en 1 query (evita race condition)
         this.executionsService.updateStatus(execution.id, ExecutionStatus.COMPLETED, {
+          ...(contentBlocked?.blocked && {
+            contentBlocked: true,
+            contentBlockReason: contentBlocked.reason,
+          }),
           result: {
             ...agentResponse,
             // Descartada: los consumidores leen `messages`, así que se vacía para que nadie
@@ -1887,6 +1915,13 @@ export class WorkflowsService {
         assistantMessageBuilder += toText(event.content);
       } else if (event.type === 'metadata') {
         metadataEvent = event.metadata ? JSON.parse(event.metadata) : null;
+        // Bloqueo de seguridad sin respuesta: el mensaje configurado sale como la respuesta
+        // (llega antes del cierre, así que se guarda y se cobra igual que en `execute`).
+        if (metadataEvent?.content_blocked?.blocked && !assistantMessageBuilder.trim()) {
+          const blockedMessage = resolveContentBlockedMessage(workflow.config);
+          clientStream.write(`data: ${JSON.stringify(blockedMessage)}\n\n`);
+          assistantMessageBuilder = blockedMessage;
+        }
       } else if (event.type === 'error') {
         agentErrorContent =
           typeof event.content === 'string' ? event.content : JSON.stringify(event.content);
@@ -1915,16 +1950,61 @@ export class WorkflowsService {
       clientStream.destroy(err);
     });
 
+    /** Guarda la respuesta del asistente con las imágenes de catálogo que pidió el agente. */
+    const saveAssistantMessage = async () => {
+      // El stream es del panel: nunca hay botones, pero el bloque `[[opciones: …]]`
+      // tampoco debe quedar crudo en el historial. Las imágenes sí: el panel las muestra.
+      const images = await this.resolveOutboundImages(
+        organizationId,
+        workflow.id,
+        metadataEvent?.outbound_images_json,
+      );
+      const message = await this.conversationsService.addMessage(
+        conversation.id,
+        ChatRole.ASSISTANT,
+        resolveAssistantOutput(assistantMessageBuilder, { interactiveAllowed: false }).content,
+        images.length > 0 ? { images: images as unknown as Prisma.InputJsonArray } : undefined,
+      );
+      return { id: message.id, images };
+    };
+
     rawStream.on('end', () => {
       // Limpiar el heartbeat al finalizar
       clearInterval(keepAliveInterval);
 
-      // Cerrar el stream del cliente inmediatamente para que el front reciba
-      // el fin de la respuesta (reader done). El post-procesamiento (guardado en
-      // DB, cálculo de costos, créditos) continúa en background y no escribe al cliente.
-      clientStream.end();
-
       void (async () => {
+        // Con imágenes, el mensaje se guarda ANTES de cerrar: el panel necesita su id real para
+        // pedirlas (`/conversations/:id/messages/:messageId/images/:i`) y así las pinta en el
+        // mensaje que ya tiene en pantalla, sin volver a pedir la conversación (eso remonta los
+        // mensajes y los re-anima). Solo esos turnos esperan el guardado; los demás cierran ya.
+        let assistantMessageSaved = false;
+        const outboundImages = metadataEvent?.outbound_images_json?.trim();
+        if (assistantMessageBuilder && outboundImages && outboundImages !== '[]') {
+          try {
+            const saved = await saveAssistantMessage();
+            assistantMessageSaved = true;
+            if (saved.images.length > 0) {
+              clientStream.write(
+                `event: images\ndata: ${JSON.stringify({
+                  conversationId: conversation.id,
+                  messageId: saved.id,
+                  images: saved.images.map((image) => ({ caption: image.caption })),
+                })}\n\n`,
+              );
+            }
+          } catch (error) {
+            // Se reintenta abajo como cualquier turno; el panel las verá al recargar.
+            this.logger.error(
+              `Error guardando el mensaje con imágenes de ${execution.id}: ${(error as Error).message}`,
+            );
+          }
+        }
+
+        // Cerrar el stream del cliente para que el front reciba el fin de la respuesta
+        // (reader done). El post-procesamiento (costos, créditos, estadísticas) continúa
+        // en background y no escribe al cliente.
+        clientStream.end();
+
         this.logger.log(`Stream finalizado para ejecución ${execution.id}`);
 
         try {
@@ -1940,23 +2020,17 @@ export class WorkflowsService {
           const usageByModel = metadataEvent?.usage_by_model ?? {};
           const totalTokens = metadataEvent?.total_tokens ?? 0;
           let costUSD = 0;
-          const costBreakdown: { model: string; cost: number }[] = [];
+          const costBreakdown: CostBreakdownEntry[] = [];
 
           // 3. Calcular Costos
           if (Object.keys(usageByModel).length > 0) {
-            const usageForBatch: Record<string, TokenUsage> = {};
-            for (const [modelName, usage] of Object.entries(usageByModel)) {
-              usageForBatch[modelName] = {
-                inputTokens: (usage as { input_tokens?: number })?.input_tokens ?? 0,
-                outputTokens: (usage as { output_tokens?: number })?.output_tokens ?? 0,
-                totalTokens: (usage as { total_tokens?: number })?.total_tokens ?? 0,
-              };
-            }
             try {
-              const calculations = await this.llmModelsService.calculateCostBatch(usageForBatch);
+              const calculations = await this.llmModelsService.calculateCostBatch(
+                toTokenUsageByModel(usageByModel),
+              );
               for (const calc of calculations) {
                 costUSD += calc.totalCost;
-                costBreakdown.push({ model: calc.model, cost: calc.totalCost });
+                costBreakdown.push(costBreakdownEntry(calc));
               }
             } catch (e) {
               this.logger.error(`Error calculando costos stream: ${(e as Error).message}`);
@@ -1977,7 +2051,7 @@ export class WorkflowsService {
                   totalTokens,
                 });
                 costUSD = costCalculation.totalCost;
-                costBreakdown.push({ model: modelUsed, cost: costUSD });
+                costBreakdown.push(costBreakdownEntry(costCalculation));
               } catch (error) {
                 this.logger.error(
                   `Error calculando costo stream para modelo ${modelUsed}: ${(error as Error).message}`,
@@ -1986,24 +2060,9 @@ export class WorkflowsService {
             }
           }
 
-          // 4. Guardar mensaje asistente
-          if (assistantMessageBuilder) {
-            // El stream es del panel: nunca hay botones, pero el bloque `[[opciones: …]]`
-            // tampoco debe quedar crudo en el historial. Las imágenes sí: el panel las muestra.
-            const streamImages = await this.resolveOutboundImages(
-              organizationId,
-              workflow.id,
-              metadataEvent?.outbound_images_json,
-            );
-            await this.conversationsService.addMessage(
-              conversation.id,
-              ChatRole.ASSISTANT,
-              resolveAssistantOutput(assistantMessageBuilder, { interactiveAllowed: false })
-                .content,
-              streamImages.length > 0
-                ? { images: streamImages as unknown as Prisma.InputJsonArray }
-                : undefined,
-            );
+          // 4. Guardar mensaje asistente (si no se guardó ya arriba por traer imágenes)
+          if (assistantMessageBuilder && !assistantMessageSaved) {
+            await saveAssistantMessage();
           }
 
           // 4b. Persistir el estado del workflow (ya filtrado por el servicer vía persist_variables)
@@ -2028,6 +2087,10 @@ export class WorkflowsService {
               cost: costUSD,
               tokensUsed: totalTokens,
               ...(agentErrorContent ? { error: agentErrorContent } : {}),
+              ...(metadataEvent?.content_blocked?.blocked && {
+                contentBlocked: true,
+                contentBlockReason: metadataEvent.content_blocked.reason,
+              }),
             },
           );
 
@@ -2168,6 +2231,42 @@ export class WorkflowsService {
     }
   }
 
+  /**
+   * Lo que necesita `send_bulk_whatsapp` para pedir la imagen de una plantilla al enviarla. `null`
+   * si no se puede firmar el token: se ofrecen las demás plantillas y queda en el log.
+   */
+  private async templateImageAccess(
+    workflow: Pick<WorkflowForPayload, 'id' | 'organizationId' | 'timeout'>,
+    whatsAppConfigId: string,
+  ): Promise<{ config: Record<string, unknown>; credentials: Record<string, unknown> } | null> {
+    try {
+      const [accessToken, hasCatalogImages] = await Promise.all([
+        this.templateImageTokenService.sign(
+          {
+            organizationId: workflow.organizationId,
+            workflowId: workflow.id,
+            whatsAppConfigId,
+          },
+          workflow.timeout ?? 300,
+        ),
+        this.datasetImagesService.hasCatalogImages(workflow.organizationId, workflow.id),
+      ]);
+      return {
+        config: {
+          api_base: this.configService.get<string>('GATEWAY_INTERNAL_URL', ''),
+          catalog_images: hasCatalogImages,
+        },
+        credentials: { access_token: accessToken },
+      };
+    } catch (error) {
+      this.logger.error(
+        `No se pudo dar acceso a las imágenes de plantillas del workflow ${workflow.id}; se omiten: ` +
+          (error as Error).message,
+      );
+      return null;
+    }
+  }
+
   private async buildAgentPayload(
     workflow: WorkflowForPayload,
     conversation: Conversation,
@@ -2189,10 +2288,8 @@ export class WorkflowsService {
       graph?: Record<string, unknown>;
       agents?: Record<string, unknown>;
     };
-    const graphConfig = config.graph ?? {
-      type: 'react',
-      config: { max_iterations: 10, allow_interrupts: false },
-    };
+    // Siempre un pipeline. Sin `graph`, el motor responde con un error claro.
+    const graphConfig = config.graph ?? {};
     const agentsConfig = config.agents ?? {};
 
     // 2. Construir tool_instances con UUIDs como keys
@@ -2283,16 +2380,31 @@ export class WorkflowsService {
               deletedAt: null,
               approvedAt: { not: null },
             },
-            include: { templates: { where: { isActive: true } } },
+            include: { templates: { where: { isActive: true, ...SENDABLE_TEMPLATE_WHERE } } },
           });
 
           if (wac) {
+            const imageAccess = wac.templates.some((tpl) => tpl.headerFormat === 'IMAGE')
+              ? await this.templateImageAccess(workflow, wac.id)
+              : null;
             const availableTemplates: Record<string, unknown> = {};
             for (const tpl of wac.templates) {
+              // Con `name`, `body`, `variables` y `header_format` la tool se describe sola en cada
+              // ejecución: el agente sabe qué texto manda, qué campos llena y si lleva imagen, sin
+              // copiarlo en el system prompt, que se quedaría viejo al editar la plantilla.
+              //
+              // La imagen se pide al gateway al momento de enviar (`TemplateHeaderImageController`).
+              // Sin token para pedirla, se omiten solo esas plantillas: el resto del workflow sigue.
+              const hasImage = tpl.headerFormat === 'IMAGE';
+              if (hasImage && !imageAccess) continue;
               availableTemplates[tpl.id] = {
                 name: tpl.name,
                 language: tpl.language,
+                body: tpl.body,
                 variables: tpl.variables,
+                // `NAMED`: la tool manda cada valor con el nombre de su variable (`parameter_name`).
+                parameter_format: tpl.parameterFormat ?? 'POSITIONAL',
+                ...(hasImage && { header_format: 'IMAGE' }),
               };
             }
             // Meta no manda su credencial por env var global como YCloud: vive por número
@@ -2314,7 +2426,9 @@ export class WorkflowsService {
               phone_number_id: sessionData.phoneNumberId,
               access_token: sessionData.accessToken,
               available_templates: availableTemplates,
+              ...(imageAccess?.config ?? {}),
             };
+            if (imageAccess) toolInstances[toolId].credentials = imageAccess.credentials;
           } else {
             this.logger.warn(
               `send_bulk_whatsapp tool ${toolId}: whatsAppConfigId ${configId} not found`,
@@ -2367,6 +2481,9 @@ export class WorkflowsService {
               dataset_description: dataset.description ?? '',
               fields,
               api_base: this.configService.get<string>('GATEWAY_INTERNAL_URL', ''),
+              // En un turno de evento lo único que sale es lo que se entrega en `responder_evento`:
+              // la tool que manda imágenes tras la respuesta prometería una que nunca se envía.
+              can_send_images: !eventTurn,
             };
 
             // El token va por `credentials` para que la redacción de logs ya existente lo tape.
@@ -2478,11 +2595,16 @@ export class WorkflowsService {
     }
 
     // 4. Limpiar agents_config - remover campo 'tools' (redundante, ya está en agent_tool_instances)
-    const cleanedAgentsConfig: Record<string, unknown> = {};
+    //    y agregar el proveedor de cada modelo, que el motor usa para elegir el conector.
+    const agentsWithoutTools: Record<string, unknown> = {};
     for (const [agentName, agentConfig] of Object.entries(agentsConfig)) {
       const { tools: _tools, ...configWithoutTools } = agentConfig as Record<string, unknown>;
-      cleanedAgentsConfig[agentName] = configWithoutTools;
+      agentsWithoutTools[agentName] = configWithoutTools;
     }
+    const cleanedAgentsConfig = withModelCatalog(
+      agentsWithoutTools,
+      await this.resolveModelCatalog(workflow.id, workflow.config),
+    );
 
     // 5. Determinar tipo de usuario
     const userType = conversation.userId ? UserType.INTERNAL : UserType.EXTERNAL;
@@ -2629,6 +2751,37 @@ export class WorkflowsService {
       this.logger.warn(
         `Failed to persist conversation variables for ${conversation.id}: ${(e as Error).message}`,
       );
+    }
+  }
+
+  /**
+   * Proveedor y tope de salida de cada modelo del workflow, desde el catálogo.
+   *
+   * Nunca lanza, por la misma razón que `resolveEffectiveMaxTokens`: corre en la ruta de
+   * ejecución. Un modelo sin datos viaja con proveedor vacío y el motor lo resuelve por su
+   * cuenta (lo deduce del nombre o falla con un error explícito).
+   */
+  private async resolveModelCatalog(
+    workflowId: string,
+    config: unknown,
+  ): Promise<Map<string, ConnectorModelInfo>> {
+    try {
+      const modelNames = collectConfiguredModels(config);
+      const catalog = await this.llmModelsService.getConnectorInfo(modelNames);
+
+      const missing = modelNames.filter((name) => !catalog.has(name));
+      if (missing.length > 0) {
+        this.logger.warn(
+          `Workflow ${workflowId}: sin datos en el catálogo para ${missing.join(', ')}.`,
+        );
+      }
+      return catalog;
+    } catch (error) {
+      this.logger.warn(
+        `Workflow ${workflowId}: no se pudo consultar el catálogo de sus modelos. ` +
+          `${error instanceof Error ? error.message : String(error)}`,
+      );
+      return new Map();
     }
   }
 
@@ -2992,8 +3145,8 @@ export class WorkflowsService {
    * Valida la estructura del config según su tipo
    */
   /** Catálogo de tipos de nodo del motor (proxy del RPC GetNodeCatalog). */
-  async getNodeCatalog(graphType = 'pipeline'): Promise<Record<string, unknown>> {
-    return this.agentsService.getNodeCatalog(graphType);
+  async getNodeCatalog(): Promise<Record<string, unknown>> {
+    return this.agentsService.getNodeCatalog();
   }
 
   private async validateConfig(config: unknown) {

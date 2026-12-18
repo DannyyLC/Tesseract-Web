@@ -1,6 +1,6 @@
 import { unwrapData } from '@/lib/api/unwrap-data';
 import ApiRequestManager from '@/lib/api/api-request-manager';
-import type { ApiResponse } from '@tesseract/types';
+import type { ApiResponse, MessageMetadata } from '@tesseract/types';
 import type { AdminTestExecutionDetail } from '@/lib/api/endpoints/automation/workflows/workflows-admin-api';
 
 export interface AdminConversationListItem {
@@ -28,6 +28,8 @@ export interface AdminConversationMessage {
   role: 'USER' | 'ASSISTANT';
   content: string;
   createdAt: string;
+  /** Trae, entre otras cosas, las imágenes de catálogo que mandó el agente (`images`). */
+  metadata?: MessageMetadata | null;
 }
 
 export interface AdminConversationDetail {

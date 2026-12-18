@@ -4,6 +4,8 @@ interface SwitchProps {
   checked: boolean;
   onChange: (value: boolean) => void;
   label?: string;
+  /** Nombre accesible cuando el texto visible va fuera del componente (sin `label`). */
+  ariaLabel?: string;
   hint?: string;
   disabled?: boolean;
   id?: string;
@@ -21,14 +23,14 @@ interface SwitchProps {
  * - El borde está SIEMPRE presente. Ponerlo solo en un estado cambiaba el box model
  *   entre encendido y apagado y hacía que el recorrido se viera desalineado.
  */
-export function Switch({ checked, onChange, label, hint, disabled, id }: SwitchProps) {
+export function Switch({ checked, onChange, label, ariaLabel, hint, disabled, id }: SwitchProps) {
   const control = (
     <button
       type="button"
       role="switch"
       id={id}
       aria-checked={checked}
-      aria-label={label}
+      aria-label={label ?? ariaLabel}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50 ${

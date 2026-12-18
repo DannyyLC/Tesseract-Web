@@ -54,6 +54,20 @@ interface Actor {
  * modelo de acceso es el opuesto: aquí no hay filtro por tenancy, la restricción es
  * el guard de SUPER_ADMIN en el controlador.
  */
+/** Tope por tipo (Messenger, Telegram, API keys) en la ficha de canales del workflow. */
+const CHANNELS_PER_KIND_LIMIT = 50;
+
+/**
+ * `connectionError` solo se manda si el canal está en ERROR. Con otro estado es un resto de
+ * un fallo anterior (reconectar no lo limpia) y no aporta nada; así sale del servidor lo
+ * mínimo que hace falta para monitorear.
+ */
+function withErrorOnlyWhenFailing<
+  T extends { connectionStatus: string; connectionError: string | null },
+>(channel: T): T {
+  return channel.connectionStatus === 'ERROR' ? channel : { ...channel, connectionError: null };
+}
+
 @Injectable()
 export class WorkflowsAdminService {
   private readonly logger = new Logger(WorkflowsAdminService.name);
@@ -83,7 +97,7 @@ export class WorkflowsAdminService {
    */
   async getEditorContext() {
     const [nodeCatalog, rows] = await Promise.all([
-      this.agentsService.getNodeCatalog('pipeline').catch((error) => {
+      this.agentsService.getNodeCatalog().catch((error) => {
         // Sin motor el editor sigue siendo usable: pierde ayudas, no la edición.
         this.logger.warn(`Node catalog unavailable: ${(error as Error).message}`);
         return null;
@@ -97,6 +111,7 @@ export class WorkflowsAdminService {
           tier: true,
           effectiveTo: true,
           supportsTemperature: true,
+          supportsPromptCache: true,
           allowedParams: true,
         },
         // effectiveFrom desc primero: `currentRowPerModel` se queda con la fila vigente.
@@ -109,7 +124,6 @@ export class WorkflowsAdminService {
     const models = currentRowPerModel(rows).map((row) => ({
       id: row.id,
       modelName: row.modelName,
-      provider: row.provider,
       tier: row.tier,
       ...toCapabilities(row),
     }));
@@ -864,6 +878,88 @@ export class WorkflowsAdminService {
       .map((ref) => ref.location);
 
     return { workflowId, toolId, linked: false, stillReferencedIn };
+  }
+
+  // ==========================================================
+  // Canales y API keys conectados al workflow (solo lectura)
+  // ==========================================================
+  //
+  // Para monitorear qué tiene conectado un workflow desde su ficha. WhatsApp no va aquí:
+  // la sección de canales ya lo trae con la query de la organización, que es la misma que
+  // invalida el alta de números. Los `select` son explícitos para que ni el token de la
+  // página, ni el del bot, ni el App Secret, ni el hash de la key salgan nunca: solo hace
+  // falta saber qué hay conectado y en qué estado está.
+
+  async listChannels(workflowId: string) {
+    const scope = await this.loadWorkflowScope(workflowId);
+    const owned = { organizationId: scope.organizationId, deletedAt: null };
+    // Un workflow real tiene un puñado de cada cosa; el tope solo evita respuestas sin fin.
+    // No se pagina: para monitorear importa saber cuántos hay, así que junto a cada lista
+    // va su total y la ficha avisa cuando muestra menos de los que existen.
+    const take = CHANNELS_PER_KIND_LIMIT;
+    const routedHere = { ...owned, defaultWorkflowId: workflowId };
+    const keysHere = { ...owned, workflowId };
+
+    const [messengerPages, telegramBots, apiKeys, messengerTotal, telegramTotal, apiKeysTotal] =
+      await Promise.all([
+        this.prisma.messengerConfig.findMany({
+          take,
+          where: routedHere,
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            pageId: true,
+            pageName: true,
+            isActive: true,
+            connectionStatus: true,
+            connectionError: true,
+            lastConnectedAt: true,
+          },
+        }),
+        this.prisma.telegramConfig.findMany({
+          take,
+          where: routedHere,
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            botUsername: true,
+            displayName: true,
+            isActive: true,
+            approvedAt: true,
+            connectionStatus: true,
+            connectionError: true,
+            lastConnectedAt: true,
+          },
+        }),
+        this.prisma.apiKey.findMany({
+          take,
+          where: keysHere,
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            isActive: true,
+            lastUsedAt: true,
+            expiresAt: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.messengerConfig.count({ where: routedHere }),
+        this.prisma.telegramConfig.count({ where: routedHere }),
+        this.prisma.apiKey.count({ where: keysHere }),
+      ]);
+
+    return {
+      messengerPages: messengerPages.map(withErrorOnlyWhenFailing),
+      telegramBots: telegramBots.map(withErrorOnlyWhenFailing),
+      apiKeys,
+      totals: {
+        messengerPages: messengerTotal,
+        telegramBots: telegramTotal,
+        apiKeys: apiKeysTotal,
+      },
+    };
   }
 
   private async loadWorkflowScope(workflowId: string) {

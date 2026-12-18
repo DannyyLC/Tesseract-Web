@@ -491,7 +491,8 @@ describe('WhatsApp payload consumers', () => {
     it('Meta resuelve el id contra la Graph API y baja el audio con el token descifrado', async () => {
       const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
         ok: true,
-        json: async () => ({ url: 'https://lookaside.fb/a', mime_type: 'audio/ogg; codecs=opus', sha256: 'h' }),
+        json: () =>
+          Promise.resolve({ url: 'https://lookaside.fb/a', mime_type: 'audio/ogg; codecs=opus', sha256: 'h' }),
       } as any);
       mediaProcessing.processIncomingAttachments.mockResolvedValue({ attachments: [transcribed] });
 

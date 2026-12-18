@@ -17,11 +17,31 @@ export type LlmModelSeed = {
   outputPricePer1m: number;
   contextWindow: number;
   recommendedMaxTokens: number;
+  /** Tope de salida por llamada, de la documentación del proveedor. Nunca mayor que contextWindow. */
+  maxOutputTokens: number;
+  /**
+   * Caché de prompts. Sin `promptCache` el modelo queda sin caché (precios en NULL). Las reglas
+   * (escritura solo si el proveedor la cobra) son las de `llmModelCatalogProblems`.
+   */
+  promptCache?: { readPricePer1m: number; writePricePer1m?: number };
   /** Default `true` (el de la columna). Los Claude 5.5 rechazan cualquier temperature. */
   supportsTemperature?: boolean;
   /** `model_params` aceptados: `{ param: [valores] }`, lista vacía = cualquier valor. */
   allowedParams?: Record<string, string[]>;
 };
+
+/** Columnas de caché de un modelo del seed, igual para `seed.ts` y `generate-seed-sql.ts`. */
+export function promptCacheColumns(model: LlmModelSeed): {
+  supportsPromptCache: boolean;
+  cacheReadPricePer1m: number | null;
+  cacheWritePricePer1m: number | null;
+} {
+  return {
+    supportsPromptCache: model.promptCache !== undefined,
+    cacheReadPricePer1m: model.promptCache?.readPricePer1m ?? null,
+    cacheWritePricePer1m: model.promptCache?.writePricePer1m ?? null,
+  };
+}
 
 export type ToolFunctionSeed = {
   functionName: string;
@@ -74,7 +94,8 @@ export const llmModels: LlmModelSeed[] = [
     outputPricePer1m: 0.5,
     contextWindow: 1050000,
     recommendedMaxTokens: 128000,
-    allowedParams: { reasoning_effort: [] },
+    maxOutputTokens: 128000,
+    allowedParams: { reasoning_effort: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] },
   },
   {
     provider: 'openai',
@@ -85,6 +106,7 @@ export const llmModels: LlmModelSeed[] = [
     outputPricePer1m: 10.0,
     contextWindow: 1050000,
     recommendedMaxTokens: 128000,
+    maxOutputTokens: 128000,
     // No acepta "none" (verificado contra OpenAI en octubre 2026).
     allowedParams: { reasoning_effort: ['low', 'medium', 'high', 'xhigh'] },
   },
@@ -97,7 +119,8 @@ export const llmModels: LlmModelSeed[] = [
     outputPricePer1m: 4.5,
     contextWindow: 400000,
     recommendedMaxTokens: 128000,
-    allowedParams: { reasoning_effort: [] },
+    maxOutputTokens: 128000,
+    allowedParams: { reasoning_effort: ['none', 'low', 'medium', 'high', 'xhigh'] },
   },
   {
     provider: 'openai',
@@ -108,7 +131,8 @@ export const llmModels: LlmModelSeed[] = [
     outputPricePer1m: 1.2,
     contextWindow: 1050000,
     recommendedMaxTokens: 128000,
-    allowedParams: { reasoning_effort: [] },
+    maxOutputTokens: 128000,
+    allowedParams: { reasoning_effort: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] },
   },
   {
     provider: 'anthropic',
@@ -119,6 +143,7 @@ export const llmModels: LlmModelSeed[] = [
     outputPricePer1m: 0.5,
     contextWindow: 1000000,
     recommendedMaxTokens: 128000,
+    maxOutputTokens: 128000,
     supportsTemperature: false,
   },
   {
@@ -130,6 +155,7 @@ export const llmModels: LlmModelSeed[] = [
     outputPricePer1m: 10.0,
     contextWindow: 1000000,
     recommendedMaxTokens: 128000,
+    maxOutputTokens: 128000,
     supportsTemperature: false,
   },
   {
@@ -141,6 +167,7 @@ export const llmModels: LlmModelSeed[] = [
     outputPricePer1m: 20.0,
     contextWindow: 1000000,
     recommendedMaxTokens: 128000,
+    maxOutputTokens: 128000,
     supportsTemperature: false,
   },
 ];

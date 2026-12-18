@@ -325,6 +325,7 @@ export class DatasetsAdminController {
     @Param('id') id: string,
     @Param('recordId') recordId: string,
     @Param('fieldKey') fieldKey: string,
+    @Query('description') description: string | undefined,
     @Req() req: Request,
   ): Promise<ApiResponse> {
     const record = await this.datasetsService.setRecordImage(
@@ -333,6 +334,7 @@ export class DatasetsAdminController {
       recordId,
       fieldKey,
       uploadedImageOf(req),
+      description,
     );
     return new ApiResponseBuilder().setData(record).setMessage('Image saved').build();
   }

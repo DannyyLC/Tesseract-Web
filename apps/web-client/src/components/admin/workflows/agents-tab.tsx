@@ -8,6 +8,7 @@ import { Search, Plus, Trash2, ChevronRight, AlertTriangle } from 'lucide-react'
 import { PromptEditor } from './prompt-editor';
 import { AgentToolsPicker } from './agent-tools-picker';
 import { Modal } from '@/components/ui/modal';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   deleteAtPath,
   nodesReferencingAgent,
@@ -186,8 +187,15 @@ export function AgentsTab({ config, onChange, models, tenantTools }: Props) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-      {/* Lista lateral */}
-      <div className="flex flex-col overflow-hidden rounded-2xl border border-border">
+      {/*
+        Lista lateral. En escritorio queda fija y con scroll propio, para cambiar de agente sin
+        volver arriba desde un prompt largo. `top` es donde ya está al cargar (barra superior,
+        `--editor-header-h`, que mide la página, más su `mb-6`), así que no se mueve al bajar.
+        Un sticky no sale de su contenedor: al final del scroll la grilla termina 7rem antes del
+        borde (`pb-20` de la página + `p-8` del layout). Si la lista fuera más alta que el espacio
+        hasta ahí, la grilla la empujaría hacia arriba, debajo de la barra; de ahí el tope.
+      */}
+      <div className="flex flex-col overflow-hidden rounded-2xl border border-border lg:sticky lg:top-[calc(var(--editor-header-h,7rem)_+_1.5rem)] lg:max-h-[calc(100vh_-_var(--editor-header-h,7rem)_-_9.5rem)] lg:self-start">
         <div className="relative border-b border-border p-2">
           <Search
             size={14}
@@ -197,11 +205,11 @@ export function AgentsTab({ config, onChange, models, tenantTools }: Props) {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('searchAgentPlaceholder')}
-            className="w-full rounded-full border-none bg-[var(--surface-tint)] py-1.5 pl-8 pr-3 text-xs text-text-primary transition-all placeholder:text-input-placeholder hover:bg-[var(--surface-tint-md)] outline-none focus:ring-2 focus:ring-[var(--border-subtle)]"
+            className="w-full rounded-full border-none bg-[var(--surface-tint)] py-1.5 pl-8 pr-3 text-xs text-text-primary outline-none transition-all placeholder:text-input-placeholder hover:bg-[var(--surface-tint-md)] focus:ring-2 focus:ring-[var(--border-subtle)]"
           />
         </div>
 
-        <ul className="max-h-[560px] space-y-1 overflow-y-auto p-2">
+        <ul className="max-h-[560px] min-h-0 flex-1 space-y-1 overflow-y-auto p-2 lg:max-h-none">
           {visible.map((key) => (
             <li key={key}>
               <button
@@ -320,45 +328,50 @@ export function AgentsTab({ config, onChange, models, tenantTools }: Props) {
             </div>
           </div>
 
-          {caps && Object.keys(caps.allowedParams).length > 0 && (
+          {caps && caps.params.length > 0 && (
             <div>
               <span className={labelClass}>{t('modelParamsTitle')}</span>
               <div className="grid gap-3 sm:grid-cols-2">
-                {Object.entries(caps.allowedParams).map(([param, values]) => {
+                {caps.params.map(({ name: param, type, values }) => {
                   const value = modelParamsOf(current)[param];
+                  if (type === 'boolean') {
+                    // Ausente = apagado (p. ej. prompt_cache): desmarcar borra la llave.
+                    return (
+                      <div key={param} className="flex items-end">
+                        <Checkbox
+                          size="md"
+                          checked={value === true}
+                          onChange={(checked) =>
+                            onChange(setModelParam(config, selected, param, checked))
+                          }
+                          aria-label={param}
+                        >
+                          <span className="text-sm text-text-primary">{param}</span>
+                        </Checkbox>
+                      </div>
+                    );
+                  }
                   const text = value === undefined || value === null ? '' : String(value);
                   return (
                     <div key={param}>
                       <label className={labelClass} htmlFor={`model-param-${param}`}>
                         {param}
                       </label>
-                      {values.length > 0 ? (
-                        <select
-                          id={`model-param-${param}`}
-                          className={inputClass}
-                          value={values.includes(text) ? text : ''}
-                          onChange={(e) =>
-                            onChange(setModelParam(config, selected, param, e.target.value))
-                          }
-                        >
-                          <option value="">{t('modelParamUnset')}</option>
-                          {values.map((v) => (
-                            <option key={v} value={v}>
-                              {v}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          id={`model-param-${param}`}
-                          className={inputClass}
-                          value={text}
-                          placeholder={t('modelParamUnset')}
-                          onChange={(e) =>
-                            onChange(setModelParam(config, selected, param, e.target.value.trim()))
-                          }
-                        />
-                      )}
+                      <select
+                        id={`model-param-${param}`}
+                        className={inputClass}
+                        value={values.includes(text) ? text : ''}
+                        onChange={(e) =>
+                          onChange(setModelParam(config, selected, param, e.target.value))
+                        }
+                      >
+                        <option value="">{t('modelParamUnset')}</option>
+                        {values.map((v) => (
+                          <option key={v} value={v}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   );
                 })}

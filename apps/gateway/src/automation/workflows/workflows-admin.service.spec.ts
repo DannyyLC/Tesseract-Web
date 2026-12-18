@@ -125,7 +125,9 @@ describe('WorkflowsAdminService', () => {
           provider: 'anthropic',
           tier: 'STANDARD',
           supportsTemperature: false,
+          supportsPromptCache: false,
           allowedParams: {},
+          params: [],
         },
         {
           id: 'luna-nuevo',
@@ -133,7 +135,10 @@ describe('WorkflowsAdminService', () => {
           provider: 'openai',
           tier: 'BASIC',
           supportsTemperature: true,
+          supportsPromptCache: false,
           allowedParams: { reasoning_effort: ['none', 'low'] },
+          // Lo que el editor ofrece: el contrato de OpenAI filtrado por el catálogo.
+          params: [{ name: 'reasoning_effort', type: 'string', values: ['none', 'low'] }],
         },
       ]);
     });
@@ -495,6 +500,120 @@ describe('WorkflowsAdminService', () => {
     it('sin tocar el campo no recalcula nada', async () => {
       await service.updateMeta('wf-1', { name: 'Otro nombre' });
       expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('listChannels', () => {
+    const WF = 'wf-1';
+    const ORG = 'org-a';
+    const connected = (id: string) => ({
+      id,
+      connectionStatus: 'CONNECTED',
+      connectionError: null,
+    });
+
+    beforeEach(() => {
+      prisma.workflow.findUnique.mockResolvedValue({
+        id: WF,
+        organizationId: ORG,
+        deletedAt: null,
+        organization: { name: 'Cliente A', deletedAt: null },
+      });
+      prisma.messengerConfig = {
+        findMany: jest.fn().mockResolvedValue([connected('m1')]),
+        count: jest.fn().mockResolvedValue(1),
+      };
+      prisma.telegramConfig = {
+        findMany: jest.fn().mockResolvedValue([connected('t1')]),
+        count: jest.fn().mockResolvedValue(1),
+      };
+      prisma.apiKey = {
+        findMany: jest.fn().mockResolvedValue([{ id: 'k1' }]),
+        count: jest.fn().mockResolvedValue(1),
+      };
+    });
+
+    it('acota cada canal al workflow y a su organización, sin borrados', async () => {
+      const result = await service.listChannels(WF);
+
+      expect(prisma.messengerConfig.findMany.mock.calls[0][0].where).toEqual({
+        organizationId: ORG,
+        deletedAt: null,
+        defaultWorkflowId: WF,
+      });
+      expect(prisma.telegramConfig.findMany.mock.calls[0][0].where).toEqual({
+        organizationId: ORG,
+        deletedAt: null,
+        defaultWorkflowId: WF,
+      });
+      expect(prisma.apiKey.findMany.mock.calls[0][0].where).toEqual({
+        organizationId: ORG,
+        deletedAt: null,
+        workflowId: WF,
+      });
+      expect(result).toEqual({
+        messengerPages: [connected('m1')],
+        telegramBots: [connected('t1')],
+        apiKeys: [{ id: 'k1' }],
+        totals: { messengerPages: 1, telegramBots: 1, apiKeys: 1 },
+      });
+    });
+
+    it('nunca selecciona tokens, secretos ni el hash de la key', async () => {
+      await service.listChannels(WF);
+
+      const selects = [
+        prisma.messengerConfig.findMany.mock.calls[0][0].select,
+        prisma.telegramConfig.findMany.mock.calls[0][0].select,
+        prisma.apiKey.findMany.mock.calls[0][0].select,
+      ];
+      for (const select of selects) {
+        for (const secret of [
+          'pageAccessToken',
+          'appSecret',
+          'botToken',
+          'webhookSecretToken',
+          'keyHash',
+        ]) {
+          expect(select).not.toHaveProperty(secret);
+        }
+      }
+    });
+
+    it('responde 404 si el workflow no existe', async () => {
+      prisma.workflow.findUnique.mockResolvedValue(null);
+      await expect(service.listChannels(WF)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('pone un tope a cada lista y cuenta el total con el mismo filtro', async () => {
+      prisma.apiKey.count.mockResolvedValue(120);
+
+      const result = await service.listChannels(WF);
+
+      for (const model of [prisma.messengerConfig, prisma.telegramConfig, prisma.apiKey]) {
+        const { take, where } = model.findMany.mock.calls[0][0];
+        expect(take).toBe(50);
+        expect(model.count).toHaveBeenCalledWith({ where });
+      }
+      expect(result.totals.apiKeys).toBe(120);
+    });
+
+    it('solo manda connectionError cuando el canal está en ERROR', async () => {
+      prisma.messengerConfig.findMany.mockResolvedValue([
+        { id: 'm1', connectionStatus: 'DISCONNECTED', connectionError: 'texto viejo' },
+        { id: 'm2', connectionStatus: 'ERROR', connectionError: 'token vencido' },
+      ]);
+      prisma.telegramConfig.findMany.mockResolvedValue([
+        { id: 't1', connectionStatus: 'CONNECTED', connectionError: 'texto viejo' },
+      ]);
+
+      const result = await service.listChannels(WF);
+
+      expect(result.messengerPages.map((p: any) => p.connectionError)).toEqual([
+        null,
+        'token vencido',
+      ]);
+      expect(result.telegramBots[0].connectionError).toBeNull();
     });
   });
 

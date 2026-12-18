@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsNotEmpty, IsOptional, IsString, ValidateIf } from 'class-validator';
+import { IsIn, IsNotEmpty, IsOptional, IsString, Matches, ValidateIf } from 'class-validator';
 import { NormalizePhone } from '@/platform/common/utils/normalize-phone';
 import { WHATSAPP_PROVIDERS, WhatsAppProvider } from '../transporters/wb-transporter.interface';
 
@@ -44,6 +44,16 @@ export class CreateAdminConfigDto {
   @IsOptional()
   @IsIn(WHATSAPP_PROVIDERS)
   provider?: WhatsAppProvider;
+
+  /**
+   * WABA del número. Opcional: sin él el número funciona igual, pero no se pueden importar sus
+   * plantillas. Los números de Embedded Signup lo traen solos.
+   */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || undefined : value))
+  @IsString()
+  @Matches(/^\d{5,25}$/, { message: 'wabaId must be the numeric WhatsApp Business Account ID' })
+  wabaId?: string;
 
   @ValidateIf((o: CreateAdminConfigDto) => o.provider === 'meta')
   @IsNotEmpty()

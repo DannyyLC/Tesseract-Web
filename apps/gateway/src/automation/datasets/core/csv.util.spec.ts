@@ -137,6 +137,22 @@ describe('matchCsvHeader', () => {
     expect(match.unknownHeaders).toEqual([]);
   });
 
+  it('reconoce la columna de descripciones de una imagen por su nombre o su llave', () => {
+    const foto: DatasetField = { key: 'foto', label: 'Foto', type: 'image', order: 0 };
+
+    for (const header of ['Foto (descripción)', ' FOTO (DESCRIPCIÓN) ', '_desc_foto']) {
+      const match = matchCsvHeader([foto], ['Foto', header]);
+      expect(match.columns.map((column) => column?.key ?? null)).toEqual(['foto', null]);
+      expect(match.descriptions.map((column) => column?.key ?? null)).toEqual([null, 'foto']);
+      expect(match.unknownHeaders).toEqual([]);
+    }
+
+    // Solo las imágenes se describen.
+    expect(matchCsvHeader(FIELDS, ['Porcentaje (descripción)']).unknownHeaders).toEqual([
+      'Porcentaje (descripción)',
+    ]);
+  });
+
   it('conserva la posición de cada columna, incluidas las que no mapean', () => {
     const match = matchCsvHeader(FIELDS, ['ruido', 'precio_base']);
 
