@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   ConflictException,
   Injectable,
@@ -395,6 +396,17 @@ export class ConversationsService {
       }
     }
 
+    // La base exige exactamente un interlocutor (conversations_user_xor_enduser). Una llamada por
+    // API key no trae usuario ni contacto, así que la conversación nace con un contacto anónimo.
+    let contactId = endUserId;
+    if (!userId && !contactId) {
+      const anonymous = await this.prisma.endUser.create({
+        data: { organizationId: workflow.organizationId, sessionId: randomUUID() },
+        select: { id: true },
+      });
+      contactId = anonymous.id;
+    }
+
     // Si no existe o no viene conversationId, crear una nueva
     const newConversation = await this.prisma.conversation.create({
       data: {
@@ -402,7 +414,7 @@ export class ConversationsService {
         organizationId: workflow.organizationId, // Asignación obligatoria
         channel: this.resolveChannel(channel),
         userId,
-        endUserId,
+        endUserId: contactId,
         status: ConversationStatus.ACTIVE,
         messageCount: 0,
         totalTokens: 0,

@@ -37,6 +37,7 @@ const mockPrismaService = {
   },
   endUser: {
     upsert: jest.fn(),
+    create: jest.fn().mockResolvedValue({ id: 'anon-1' }),
   },
   message: {
     findMany: jest.fn(),
@@ -164,6 +165,22 @@ describe('ConversationsService', () => {
         },
       });
       expect(result).toEqual(mockNewConversation);
+    });
+
+    // Llamada por API key: sin usuario ni contacto, la restricción de la tabla la rechazaba.
+    it('crea un contacto anónimo cuando no llega usuario ni contacto', async () => {
+      mockPrismaService.workflow.findUnique.mockResolvedValue({ organizationId: 'org-1' });
+      mockPrismaService.conversation.create.mockResolvedValue({ id: 'new-conv-1' });
+
+      await service.findOrCreateConversation('wf-1', 'WEB');
+
+      expect(mockPrismaService.endUser.create).toHaveBeenCalledWith({
+        data: { organizationId: 'org-1', sessionId: expect.any(String) },
+        select: { id: true },
+      });
+      expect(mockPrismaService.conversation.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ endUserId: 'anon-1' }) }),
+      );
     });
 
     it('congela isInternalWorkflow en la fila al crearla', async () => {
