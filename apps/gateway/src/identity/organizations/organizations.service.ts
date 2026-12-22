@@ -828,7 +828,7 @@ export class OrganizationsService {
    */
   static async generateUniqueSlug(
     name: string,
-    prismaClient: Pick<Prisma.TransactionClient, 'organization'>,
+    prismaClient: Pick<PrismaService, 'organization'>,
   ): Promise<string> {
     const baseSlug = OrganizationsService.generateSlug(name);
 

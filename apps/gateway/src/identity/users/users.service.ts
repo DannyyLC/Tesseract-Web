@@ -5,12 +5,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ConversationStatus, Prisma, User, UserRole } from '@tesseract/database';
+import { ConversationStatus, Prisma, UserRole } from '@tesseract/database';
 import { DEFAULT_PAGE_SIZE, PaginatedResponse } from '@tesseract/types';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
 import { CursorPaginatedResponseUtils } from '@/platform/common/responses/cursor-paginated-response';
-import { PrismaService } from '@/platform/database/prisma.service';
+import { PrismaService, SafeUser } from '@/platform/database/prisma.service';
 import { NotificationEventDto } from './dto/notification.dto';
 import { EmailService } from '@/messaging/notifications/email/email.service';
 import { TwoFactorService } from '@/identity/two-factor/two-factor.service';
@@ -70,7 +70,7 @@ export class UsersService {
   /**
    * Obtener usuario por ID (solo si pertenece a la org)
    */
-  async findOne(userId: string, organizationId: string): Promise<User> {
+  async findOne(userId: string, organizationId: string): Promise<SafeUser> {
     const user = await this.prisma.user.findFirst({
       where: {
         id: userId,
@@ -92,7 +92,7 @@ export class UsersService {
   /**
    * Buscar usuario por email (dentro de la org)
    */
-  async findByEmail(email: string, organizationId: string): Promise<User | null> {
+  async findByEmail(email: string, organizationId: string): Promise<SafeUser | null> {
     return this.prisma.user.findFirst({
       where: {
         email,
@@ -123,7 +123,7 @@ export class UsersService {
     userId: string,
     organizationId: string,
     data: UpdateProfileDto,
-  ): Promise<User | null> {
+  ): Promise<SafeUser | null> {
     let user = null;
     try {
       // Verificar que el usuario existe y pertenece a la org
@@ -154,7 +154,7 @@ export class UsersService {
     organizationId: string,
     newRole: string,
     actorId: string,
-  ): Promise<User> {
+  ): Promise<SafeUser> {
     // Verificar que el usuario target existe
     const targetUser = await this.findOne(userId, organizationId);
 
@@ -183,7 +183,7 @@ export class UsersService {
   /**
    * Activar usuario
    */
-  async activate(userId: string, organizationId: string, actorId: string): Promise<User> {
+  async activate(userId: string, organizationId: string, actorId: string): Promise<SafeUser> {
     // Verificar que el usuario existe
     const user = await this.findOne(userId, organizationId);
 
@@ -202,7 +202,7 @@ export class UsersService {
   /**
    * Desactivar usuario
    */
-  async deactivate(userId: string, organizationId: string, actorId: string): Promise<User> {
+  async deactivate(userId: string, organizationId: string, actorId: string): Promise<SafeUser> {
     // Verificar que el usuario existe
     const user = await this.findOne(userId, organizationId);
 
@@ -289,7 +289,7 @@ export class UsersService {
   /**
    * Restaurar usuario eliminado
    */
-  async restore(userId: string, organizationId: string): Promise<User> {
+  async restore(userId: string, organizationId: string): Promise<SafeUser> {
     const user = await this.prisma.user.findFirst({
       where: {
         id: userId,
@@ -416,7 +416,7 @@ export class UsersService {
   /**
    * Usuarios inactivos (sin login en X días)
    */
-  async findInactive(organizationId: string, days: number): Promise<User[]> {
+  async findInactive(organizationId: string, days: number): Promise<SafeUser[]> {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - days);
 
@@ -608,6 +608,7 @@ export class UsersService {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: { organization: true },
+      omit: { twoFactorSecret: false },
     });
 
     // 1. Validar que el usuario existe

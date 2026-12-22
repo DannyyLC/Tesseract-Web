@@ -301,10 +301,14 @@ export class AuthService {
       }
 
       // 2b. Si NO está eliminado, flujo normal de vinculación
+      const { googleId: linkedGoogleId } = await this.prisma.user.findUniqueOrThrow({
+        where: { id: user.id },
+        select: { googleId: true },
+      });
       user = await this.prisma.user.update({
         where: { id: user.id },
         data: {
-          ...(!user.googleId && {
+          ...(!linkedGoogleId && {
             googleId: details.googleId,
             avatar: user.avatar ?? details.avatar,
           }),
@@ -389,12 +393,14 @@ export class AuthService {
    */
   async validateUser(email: string, password: string) {
     // 1. Buscar usuario por email con su organización
-    const user = await this.prisma.user.findUnique({
+    const found = await this.prisma.user.findUnique({
       where: { email },
       include: { organization: true },
+      omit: { password: false },
     });
+    const { password: passwordHash, ...user } = found ?? { password: null };
 
-    if (!user) {
+    if (!found || !('id' in user)) {
       this.logger.warn(`Usuario no encontrado: ${maskEmail(email)}`);
       throw new UnauthorizedException('Credenciales inválidas');
     }
@@ -406,11 +412,11 @@ export class AuthService {
     }
 
     // 3. Verificar contraseña
-    if (!user.password) {
+    if (!passwordHash) {
       this.logger.warn(`Usuario sin contraseña intentando login con password: userId=${user.id}`);
       throw new UnauthorizedException('Debe iniciar sesión con Google');
     }
-    const isPasswordValid = await bcrypt.compare(password, user.password);
+    const isPasswordValid = await bcrypt.compare(password, passwordHash);
     if (!isPasswordValid) {
       this.logger.warn(`Contraseña inválida para: userId=${user.id}`);
       throw new UnauthorizedException('Credenciales inválidas');
@@ -817,6 +823,7 @@ export class AuthService {
   async verify2FACode(userPayload: UserPayload, authCode: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userPayload.sub },
+      select: { twoFactorSecret: true },
     });
     const organization = await this.prisma.organization.findUnique({
       where: { id: userPayload.organizationId },
@@ -1229,7 +1236,10 @@ export class AuthService {
   // CHANGE PASSWORD (LOGGED IN)
   //==============================================================
   async changePassword(userId: string, dto: ChangePasswordDto) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      omit: { password: false, twoFactorSecret: false },
+    });
     if (!user) throw new NotFoundException('User not found');
 
     // 1. Verify current password logic

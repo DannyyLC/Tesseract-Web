@@ -25,6 +25,7 @@ describe('AuthService', () => {
   const mockPrismaService = {
     user: {
       findUnique: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
       findFirst: jest.fn(),
       update: jest.fn(),
       create: jest.fn(),
@@ -301,7 +302,18 @@ describe('AuthService', () => {
         prisma.user.findUnique = jest.fn().mockResolvedValue(validUser);
         (bcrypt.compare as jest.Mock).mockResolvedValue(true);
         const result = await service.validateUser('test@example.com', 'pwd');
-        expect(result).toEqual({ user: validUser, organization: validOrg });
+        const { password: _hash, ...safeUser } = validUser;
+        expect(result).toEqual({ user: safeUser, organization: validOrg });
+      });
+
+      it('never returns the password hash, which it has to ask for explicitly', async () => {
+        prisma.user.findUnique = jest.fn().mockResolvedValue(validUser);
+        (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+        const result = await service.validateUser('test@example.com', 'pwd');
+        expect(result.user).not.toHaveProperty('password');
+        expect(prisma.user.findUnique).toHaveBeenCalledWith(
+          expect.objectContaining({ omit: { password: false } }),
+        );
       });
     });
 
@@ -322,15 +334,16 @@ describe('AuthService', () => {
           deletedAt: null,
           organization: validOrg,
         });
+        prisma.user.findUniqueOrThrow = jest.fn().mockResolvedValue({ googleId: null });
         prisma.user.update = jest.fn().mockResolvedValue({
           id: 'u-google',
-          googleId: 'g123',
           organization: validOrg,
         });
 
-        const result = await service.validateGoogleUser(googleDetails);
-        expect(prisma.user.update).toHaveBeenCalled();
-        expect(result.user.googleId).toBe('g123');
+        await service.validateGoogleUser(googleDetails);
+        expect(prisma.user.update).toHaveBeenCalledWith(
+          expect.objectContaining({ data: expect.objectContaining({ googleId: 'g123' }) }),
+        );
       });
 
       it('should reactivate user and create new org if user is soft deleted', async () => {

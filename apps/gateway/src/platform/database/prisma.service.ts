@@ -5,12 +5,38 @@ import {
   OnModuleDestroy,
   Logger,
 } from '@nestjs/common';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { PrismaClient, Prisma, User } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 
+/**
+ * Columnas de `User` que ninguna consulta devuelve salvo que las pida: el hash de la contraseña,
+ * el segundo factor y los tokens de un solo uso. Sin esto, devolver un usuario desde un
+ * controlador los mandaba al navegador. Quien los necesite para verificar usa
+ * `omit: { <campo>: false }` en esa consulta, y no devuelve ese objeto.
+ */
+export const GLOBAL_OMIT = {
+  user: {
+    password: true,
+    googleId: true,
+    emailVerificationToken: true,
+    emailVerificationTokenExpires: true,
+    passwordResetToken: true,
+    passwordResetExpires: true,
+    twoFactorSecret: true,
+    twoFactorPendingSecret: true,
+    twoFactorLastUsedStep: true,
+  },
+} satisfies Prisma.GlobalOmitConfig;
+
+/** El usuario como sale de la base: sin las columnas de `GLOBAL_OMIT`. */
+export type SafeUser = Omit<User, keyof typeof GLOBAL_OMIT.user>;
+
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+export class PrismaService
+  extends PrismaClient<Prisma.PrismaClientOptions & { omit: typeof GLOBAL_OMIT }>
+  implements OnModuleInit, OnModuleDestroy
+{
   private readonly logger = new Logger(PrismaService.name);
 
   constructor() {
@@ -24,6 +50,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     });
     super({
       adapter: new PrismaPg(pool),
+      omit: GLOBAL_OMIT,
       log: [
         { emit: 'event', level: 'query' },
         { emit: 'event', level: 'error' },

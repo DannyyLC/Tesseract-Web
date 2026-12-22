@@ -1,3 +1,4 @@
+import type { PrismaService } from '@/platform/database/prisma.service';
 import { Prisma, SubscriptionPlan } from '@tesseract/database';
 import { PLATFORM_ORG_SLUG } from '@/platform/common/constants/platform-org.constant';
 
@@ -9,7 +10,7 @@ export const PLATFORM_ORG_NAME = 'Platform';
  * pueden ser los primeros en necesitarla.
  */
 export async function ensurePlatformOrganization(
-  prisma: Pick<Prisma.TransactionClient, 'organization'>,
+  prisma: Pick<PrismaService, 'organization'>,
 ): Promise<{ id: string; slug: string }> {
   return prisma.organization.upsert({
     where: { slug: PLATFORM_ORG_SLUG },

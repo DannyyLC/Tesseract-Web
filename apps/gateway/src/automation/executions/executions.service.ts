@@ -346,7 +346,7 @@ export class ExecutionsService {
             email: true,
           },
         },
-        apiKey: true,
+        apiKey: { omit: { keyHash: true } },
       },
     });
 
